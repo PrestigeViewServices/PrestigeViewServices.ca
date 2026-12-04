@@ -1,0 +1,707 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ChevronLeft,
+  ExternalLink,
+  FileText,
+  Lock,
+  Mail,
+  MapPin,
+  MessageSquare,
+  PawPrint,
+  Pencil,
+  Phone,
+  Pin,
+  Trash2,
+} from "lucide-react";
+import { getDb } from "@/lib/db";
+import { NotConfigured } from "@/components/admin/not-configured";
+import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
+import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
+import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
+import { FileUploader } from "@/components/admin/crm/file-uploader";
+import { PropertyFields } from "@/components/admin/crm/property-fields";
+import { CONSENT_BADGE, STATUS_BADGE, btnDanger, btnGhost, chip, chipOn, input, label, textarea } from "@/components/admin/crm/styles";
+import {
+  addMethodAction,
+  addNoteAction,
+  archiveClientAction,
+  archivePropertyAction,
+  consentAction,
+  deleteAttachmentAction,
+  deleteContactAction,
+  deleteNoteAction,
+  pinNoteAction,
+  removeMethodAction,
+  saveContactAction,
+  savePropertyAction,
+} from "@/app/admin/crm/actions";
+import { getCrmActor } from "@/lib/crm/access";
+import { activityFor } from "@/lib/crm/activity";
+import { SMS_CONSENT_LABEL, STATUS_LABEL, clientName, type ClientStatus, type SmsConsent } from "@/lib/crm/client-shared";
+import { ago, day, dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
+import { stagedWorkFor } from "@/lib/crm/jobber-import";
+import { JOBBER_KIND_LABEL, summarizeWork, type JobberKind, type WorkSummary } from "@/lib/crm/jobber-map";
+import { moduleSource } from "@/lib/crm/settings";
+
+export const dynamic = "force-dynamic";
+
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "properties", label: "Properties" },
+  { key: "work", label: "Work" },
+  { key: "messages", label: "Messages" },
+  { key: "notes", label: "Notes and files" },
+  { key: "activity", label: "Activity" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+const isImage = (t: string | null) => (t ?? "").startsWith("image/");
+
+export default async function ClientPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const db = getDb();
+  if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
+  const { id } = await params;
+  const tabParam = (await searchParams).tab;
+  const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : "overview";
+
+  const client = await db.customer.findUnique({
+    where: { id },
+    include: {
+      properties: { orderBy: [{ archivedAt: "asc" }, { createdAt: "asc" }] },
+      contacts: { orderBy: { createdAt: "asc" }, include: { methods: true } },
+      contactMethods: { where: { contactId: null }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
+      crmNotes: { orderBy: [{ pinned: "desc" }, { createdAt: "desc" }], take: 100, include: { property: { select: { streetAddress: true } } } },
+      attachments: { orderBy: { createdAt: "desc" }, take: 200 },
+      leads: { orderBy: { createdAt: "desc" }, take: 20, select: { id: true, status: true, message: true, createdAt: true, source: true } },
+    },
+  });
+  if (!client) notFound();
+
+  const [actor, clientsSource] = await Promise.all([getCrmActor(), moduleSource(db, "clients")]);
+  const owner = actor?.kind === "owner";
+  const locked = clientsSource === "jobber" && !!client.jobberClientId;
+  const name = clientName(client);
+  const liveProps = client.properties.filter((p) => !p.archivedAt);
+  const extraMethods = client.contactMethods.filter((m) => !m.isPrimary);
+
+  const needWork = tab === "overview" || tab === "work";
+  const staged = needWork ? await stagedWorkFor(db, client.jobberClientId) : [];
+  const work = staged
+    .map((r) => summarizeWork(r.kind as JobberKind, r.data))
+    .filter((w): w is WorkSummary => !!w)
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  const byKind = (k: JobberKind) => work.filter((w) => w.kind === k);
+  const now = new Date().toISOString();
+  const upcoming = byKind("visit").filter((v) => (v.date ?? "") >= now && v.status !== "completed").reverse();
+  const openQuotes = byKind("quote").filter((q) => /await|sent|draft|changes/.test(q.status ?? ""));
+  const owing = byKind("invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
+
+  const activity =
+    tab === "activity"
+      ? await activityFor(db, [{ entityType: "Customer", entityId: id }, ...client.properties.map((p) => ({ entityType: "Property", entityId: p.id }))], 150)
+      : [];
+
+  const tabHref = (k: TabKey) => `/admin/crm/clients/${id}${k === "overview" ? "" : `?tab=${k}`}`;
+
+  return (
+    <div className="space-y-5">
+      <AutoRefresh seconds={20} />
+      <Link href="/admin/crm/clients" className="inline-flex items-center gap-1 text-[13px] text-slate-400 hover:text-white">
+        <ChevronLeft className="h-4 w-4" /> Clients
+      </Link>
+
+      <PageHeader
+        title={name}
+        meta={
+          <>
+            <Badge cls={STATUS_BADGE[client.status]}>{STATUS_LABEL[client.status as ClientStatus] ?? client.status}</Badge>
+            <Badge>{client.kind === "commercial" ? "Commercial" : "Residential"}</Badge>
+            {client.jobberClientId && (
+              <Badge cls="border-sky-400/30 bg-sky-400/10 text-sky-200">{locked && <Lock className="h-3 w-3" />}Jobber</Badge>
+            )}
+          </>
+        }
+        description={
+          client.kind === "commercial" && client.companyName && client.firstName !== client.companyName
+            ? `Contact: ${[client.firstName, client.lastName].filter(Boolean).join(" ")}`
+            : `Client since ${day(client.createdAt)}`
+        }
+        actions={
+          <>
+            {client.phone && (
+              <a href={`tel:${client.phone}`} className={adminBtn.secondary}>
+                <Phone className="h-3.5 w-3.5" /> Call
+              </a>
+            )}
+            {client.phone && client.smsConsent !== "revoked" && (
+              <a href={`sms:${client.phone}`} className={adminBtn.secondary}>
+                <MessageSquare className="h-3.5 w-3.5" /> Text
+              </a>
+            )}
+            {client.email && (
+              <a href={`mailto:${client.email}`} className={adminBtn.secondary}>
+                <Mail className="h-3.5 w-3.5" /> Email
+              </a>
+            )}
+            <Link href={`/admin/crm/clients/${id}/edit`} className={adminBtn.primary}>
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </Link>
+          </>
+        }
+      />
+
+      <nav className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Client sections">
+        {TABS.map((t) => (
+          <Link key={t.key} href={tabHref(t.key)} scroll={false} className={t.key === tab ? chipOn : chip} aria-current={t.key === tab ? "page" : undefined}>
+            {t.label}
+            {t.key === "properties" && liveProps.length > 0 && <span className="text-slate-400">{liveProps.length}</span>}
+            {t.key === "notes" && client.crmNotes.length + client.attachments.length > 0 && (
+              <span className="text-slate-400">{client.crmNotes.length + client.attachments.length}</span>
+            )}
+          </Link>
+        ))}
+      </nav>
+
+      {/* ------------------------------------------------------------ Overview */}
+      {tab === "overview" && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            {client.crmNotes.filter((n) => n.pinned).map((n) => (
+              <div key={n.id} className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-3 text-[13.5px] text-amber-50">
+                <Pin className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <p className="whitespace-pre-wrap">{n.body}</p>
+              </div>
+            ))}
+
+            <div className="grid grid-cols-3 gap-3">
+              <Stat label="Upcoming visits" value={String(upcoming.length)} sub={upcoming[0]?.date ? `Next ${day(upcoming[0].date)}` : "None scheduled"} />
+              <Stat label="Open quotes" value={String(openQuotes.length)} sub={openQuotes.length ? money(openQuotes.reduce((s, q) => s + (q.totalCents ?? 0), 0)) : "None waiting"} />
+              <Stat label="Owing" value={money(owing) || "$0.00"} sub={owing > 0 ? "Unpaid invoices" : "Nothing outstanding"} warn={owing > 0} />
+            </div>
+
+            <Panel title="Properties" action={<Link href={tabHref("properties")} className={btnGhost}>Manage</Link>}>
+              {liveProps.length === 0 ? (
+                <p className="text-[13px] text-slate-500">No property on file yet.</p>
+              ) : (
+                <ul className="divide-y divide-white/[0.05]">
+                  {liveProps.map((p) => (
+                    <li key={p.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="text-[14px] text-slate-100">
+                          {oneLineAddress(p)} {p.label && <span className="text-slate-500">({p.label})</span>}
+                        </p>
+                        <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-slate-500">
+                          {p.gateCode && <span>Code: {p.gateCode}</span>}
+                          {p.petNotes && <span>Pets: {p.petNotes}</span>}
+                          {p.lat === null && <span className="text-amber-300">No map pin</span>}
+                        </p>
+                      </div>
+                      <a href={mapsLink(p)} target="_blank" rel="noreferrer" className={btnGhost + " shrink-0"}>
+                        <MapPin className="h-3.5 w-3.5" /> Map
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+
+            <Panel title="Recent work" subtitle={client.jobberClientId ? "Copied from Jobber by the import" : undefined} action={<Link href={tabHref("work")} className={btnGhost}>See all</Link>}>
+              {work.length === 0 ? (
+                <p className="text-[13px] text-slate-500">
+                  {client.jobberClientId ? "Nothing imported for this client yet." : "Quotes, jobs, visits and invoices will show here."}
+                </p>
+              ) : (
+                <WorkList rows={work.slice(0, 6)} />
+              )}
+            </Panel>
+          </div>
+
+          <div className="space-y-5">
+            <Panel title="Contact">
+              <dl className="space-y-2.5 text-[13.5px]">
+                <Row k="Phone" v={client.phone ? <a className="text-white hover:text-primary" href={`tel:${client.phone}`}>{client.phone}</a> : null} />
+                <Row k="Email" v={client.email ? <a className="break-all text-white hover:text-primary" href={`mailto:${client.email}`}>{client.email}</a> : null} />
+                <Row k="Prefers" v={client.contactPref ? (client.contactPref === "sms" ? "Text" : client.contactPref === "email" ? "Email" : "Phone call") : null} />
+                <Row k="Billing" v={client.billingStreet ? [client.billingStreet, client.billingCity, client.billingPostalCode].filter(Boolean).join(", ") : "Same as service address"} />
+                <Row k="Lead source" v={client.leadSource} />
+              </dl>
+
+              {extraMethods.length > 0 && (
+                <ul className="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3">
+                  {extraMethods.map((m) => (
+                    <li key={m.id} className="flex items-center justify-between gap-2 text-[13px]">
+                      <span className="min-w-0 truncate text-slate-200">
+                        {m.value} {m.label && <span className="text-slate-500">({m.label})</span>}
+                      </span>
+                      {m.source === "jobber" && locked ? (
+                        <Lock className="h-3 w-3 shrink-0 text-slate-600" />
+                      ) : (
+                        <ActionForm action={removeMethodAction} quiet>
+                          <input type="hidden" name="customerId" value={id} />
+                          <input type="hidden" name="methodId" value={m.id} />
+                          <SubmitButton className={btnGhost}>Remove</SubmitButton>
+                        </ActionForm>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <details className="mt-3 border-t border-white/[0.06] pt-3">
+                <summary className="cursor-pointer text-[12.5px] font-medium text-slate-400 hover:text-white">Add another phone or email</summary>
+                <ActionForm action={addMethodAction} className="mt-3 space-y-2" resetOnOk>
+                  <input type="hidden" name="customerId" value={id} />
+                  <div className="grid grid-cols-3 gap-2">
+                    <select name="kind" className={input} aria-label="Kind">
+                      <option value="phone">Phone</option>
+                      <option value="email">Email</option>
+                    </select>
+                    <input name="value" className={input + " col-span-2"} placeholder="Number or address" aria-label="Number or address" required />
+                  </div>
+                  <input name="label" className={input} placeholder="Label: work, spouse, billing" aria-label="Label" />
+                  <SubmitButton className={adminBtn.secondary}>Add</SubmitButton>
+                </ActionForm>
+              </details>
+            </Panel>
+
+            <Panel title="Other contacts" subtitle="Spouse, tenant, property manager, who pays">
+              {client.contacts.length === 0 && <p className="text-[13px] text-slate-500">Just the client so far.</p>}
+              <ul className="space-y-3">
+                {client.contacts.map((c) => {
+                  const phone = c.methods.find((m) => m.kind === "phone")?.value ?? "";
+                  const email = c.methods.find((m) => m.kind === "email")?.value ?? "";
+                  return (
+                    <li key={c.id} className="rounded-lg border border-white/[0.06] p-2.5">
+                      <p className="text-[13.5px] font-medium text-slate-100">
+                        {[c.firstName, c.lastName].filter(Boolean).join(" ")}
+                        {c.role && <span className="font-normal text-slate-500"> · {c.role}</span>}
+                        {c.isBilling && <Badge className="ml-2">Billing</Badge>}
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] text-slate-400">
+                        {phone && <a href={`tel:${phone}`} className="hover:text-white">{phone}</a>}
+                        {phone && email && "  ·  "}
+                        {email && <a href={`mailto:${email}`} className="hover:text-white">{email}</a>}
+                      </p>
+                      <details className="mt-1.5">
+                        <summary className="cursor-pointer text-[12px] text-slate-500 hover:text-white">Edit</summary>
+                        <ContactForm customerId={id} contact={{ id: c.id, firstName: c.firstName, lastName: c.lastName ?? "", role: c.role ?? "", isBilling: c.isBilling, phone, email }} />
+                        <ActionForm action={deleteContactAction} confirm="Remove this contact?" quiet className="mt-2">
+                          <input type="hidden" name="customerId" value={id} />
+                          <input type="hidden" name="contactId" value={c.id} />
+                          <SubmitButton className={btnGhost}>
+                            <Trash2 className="h-3.5 w-3.5" /> Remove contact
+                          </SubmitButton>
+                        </ActionForm>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-[12.5px] font-medium text-slate-400 hover:text-white">Add a contact</summary>
+                <ContactForm customerId={id} />
+              </details>
+            </Panel>
+
+            <Panel title="Tags">
+              {client.tags.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {client.tags.map((t) => (
+                    <Link key={t} href={`/admin/crm/clients?tag=${encodeURIComponent(t)}`}>
+                      <Badge>{t}</Badge>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[13px] text-slate-500">No tags. Add them from Edit.</p>
+              )}
+            </Panel>
+
+            {client.notes && (
+              <Panel title="General notes">
+                <p className="whitespace-pre-wrap text-[13.5px] text-slate-300">{client.notes}</p>
+              </Panel>
+            )}
+
+            {owner && (
+              <ActionForm action={archiveClientAction} confirm={client.status === "archived" ? "Restore this client?" : "Archive this client? They drop off the main list but nothing is deleted."}>
+                <input type="hidden" name="id" value={id} />
+                <input type="hidden" name="archived" value={client.status === "archived" ? "false" : "true"} />
+                <SubmitButton className={client.status === "archived" ? adminBtn.secondary : btnDanger}>
+                  {client.status === "archived" ? "Restore client" : "Archive client"}
+                </SubmitButton>
+              </ActionForm>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------------- Properties */}
+      {tab === "properties" && (
+        <div className="space-y-5">
+          {client.properties.map((p) => {
+            const propLocked = locked && !!p.jobberPropertyId;
+            const photos = client.attachments.filter((a) => a.propertyId === p.id && isImage(a.contentType));
+            return (
+              <Panel
+                key={p.id}
+                title={
+                  <>
+                    {oneLineAddress(p)}
+                    {p.label && <span className="font-normal text-slate-500">({p.label})</span>}
+                    {p.archivedAt && <Badge>Archived</Badge>}
+                  </>
+                }
+                action={
+                  <a href={mapsLink(p)} target="_blank" rel="noreferrer" className={btnGhost}>
+                    <MapPin className="h-3.5 w-3.5" /> Open map
+                  </a>
+                }
+              >
+                <dl className="grid gap-x-6 gap-y-2.5 text-[13.5px] sm:grid-cols-2">
+                  <Row k="Address" v={[p.street2, p.streetAddress, p.city, p.region, p.postalCode].filter(Boolean).join(", ")} />
+                  <Row k="Map pin" v={p.lat === null ? <span className="text-amber-300">Not found. Set it by hand below.</span> : p.geocodeSource === "manual" ? "Set by hand" : p.geocodeSource === "jobber" ? "From Jobber" : "Matched from the address"} />
+                  <Row k="Gate or door code" v={p.gateCode} />
+                  <Row k="Pets" v={p.petNotes ? <span className="inline-flex items-center gap-1"><PawPrint className="h-3.5 w-3.5 text-slate-500" />{p.petNotes}</span> : null} />
+                  <div className="sm:col-span-2">
+                    <Row k="Access notes" v={p.accessNotes ? <span className="whitespace-pre-wrap">{p.accessNotes}</span> : null} />
+                  </div>
+                </dl>
+
+                <div className="mt-4 border-t border-white/[0.06] pt-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">Photos</p>
+                    {!p.archivedAt && <FileUploader customerId={id} propertyId={p.id} label="Add photos" imagesOnly />}
+                  </div>
+                  {photos.length === 0 ? (
+                    <p className="text-[13px] text-slate-500">No photos of this property yet.</p>
+                  ) : (
+                    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                      {photos.map((a) => (
+                        <li key={a.id} className="group relative">
+                          <a href={a.url} target="_blank" rel="noreferrer">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={a.url.replace("/upload/", "/upload/c_fill,w_300,h_300,q_auto,f_auto/")} alt={a.fileName} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
+                          </a>
+                          <ActionForm action={deleteAttachmentAction} confirm="Delete this photo?" quiet className="absolute right-1 top-1">
+                            <input type="hidden" name="customerId" value={id} />
+                            <input type="hidden" name="attachmentId" value={a.id} />
+                            <SubmitButton className="rounded bg-black/70 p-1 text-slate-200 hover:text-rose-300">
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span className="sr-only">Delete photo</span>
+                            </SubmitButton>
+                          </ActionForm>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <details className="mt-4 border-t border-white/[0.06] pt-3">
+                  <summary className="cursor-pointer text-[13px] font-medium text-slate-300 hover:text-white">Edit this property</summary>
+                  {propLocked && (
+                    <p className="mt-3 flex items-start gap-2 text-[12.5px] text-amber-100/90">
+                      <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> The address comes from Jobber. Codes, pets, access notes and the map pin are yours to edit.
+                    </p>
+                  )}
+                  <ActionForm action={savePropertyAction} className="mt-3">
+                    <input type="hidden" name="customerId" value={id} />
+                    <input type="hidden" name="propertyId" value={p.id} />
+                    <PropertyFields property={p} locked={propLocked} idPrefix={`p-${p.id}`} />
+                    <div className="mt-4">
+                      <SubmitButton className={adminBtn.primary}>Save property</SubmitButton>
+                    </div>
+                  </ActionForm>
+                  <ActionForm action={archivePropertyAction} confirm={p.archivedAt ? "Restore this property?" : "Archive this property? Nothing is deleted."} quiet className="mt-3">
+                    <input type="hidden" name="customerId" value={id} />
+                    <input type="hidden" name="propertyId" value={p.id} />
+                    <input type="hidden" name="archived" value={p.archivedAt ? "false" : "true"} />
+                    <SubmitButton className={btnGhost}>{p.archivedAt ? "Restore property" : "Archive property"}</SubmitButton>
+                  </ActionForm>
+                </details>
+              </Panel>
+            );
+          })}
+
+          <Panel title="Add a property">
+            <ActionForm action={savePropertyAction} resetOnOk>
+              <input type="hidden" name="customerId" value={id} />
+              <PropertyFields idPrefix="p-new" />
+              <div className="mt-4">
+                <SubmitButton className={adminBtn.primary}>Add property</SubmitButton>
+              </div>
+            </ActionForm>
+          </Panel>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------------------- Work */}
+      {tab === "work" && (
+        <div className="space-y-5">
+          {client.jobberClientId ? (
+            <p className="rounded-lg border border-sky-400/20 bg-sky-400/[0.06] p-3 text-[12.5px] text-sky-100/90">
+              This is a read-only copy of what Jobber holds for this client, refreshed by the import. Quotes, jobs and invoices
+              are created in Jobber until those modules are switched to the CRM.
+            </p>
+          ) : (
+            <p className="rounded-lg border border-white/[0.07] bg-[#0E1322] p-3 text-[12.5px] text-slate-400">
+              This client is not linked to Jobber, so there is no history to show yet. CRM quotes, jobs and invoices arrive in the next phases.
+            </p>
+          )}
+          <Panel title="Requests" subtitle="From the website and field leads">
+            {client.leads.length === 0 ? (
+              <p className="text-[13px] text-slate-500">No requests on file.</p>
+            ) : (
+              <ul className="divide-y divide-white/[0.05]">
+                {client.leads.map((l) => (
+                  <li key={l.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] text-slate-200">{l.message || "Request"}</p>
+                      <p className="text-[12px] text-slate-500">{day(l.createdAt)} · {String(l.source).toLowerCase().replace(/_/g, " ")}</p>
+                    </div>
+                    <Link href="/admin/leads" className="shrink-0"><Badge>{String(l.status).toLowerCase().replace(/_/g, " ")}</Badge></Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          {(["quote", "job", "visit", "invoice"] as const).map((k) => (
+            <Panel key={k} title={JOBBER_KIND_LABEL[k]} subtitle={`${byKind(k).length} on file`}>
+              {byKind(k).length === 0 ? <p className="text-[13px] text-slate-500">None.</p> : <WorkList rows={byKind(k).slice(0, 60)} hideKind />}
+            </Panel>
+          ))}
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------ Messages */}
+      {tab === "messages" && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Panel title="Text consent" subtitle="Client texts only ever go to people marked as agreed">
+            <p className="mb-3 flex flex-wrap items-center gap-2 text-[13.5px] text-slate-300">
+              <Badge cls={CONSENT_BADGE[client.smsConsent]}>{SMS_CONSENT_LABEL[client.smsConsent as SmsConsent] ?? client.smsConsent}</Badge>
+              {client.smsConsentAt && <span className="text-slate-500">{day(client.smsConsentAt)}</span>}
+              {client.smsConsentSource && <span className="text-slate-500">{client.smsConsentSource}</span>}
+            </p>
+            <ActionForm action={consentAction} className="space-y-3">
+              <input type="hidden" name="id" value={id} />
+              <div>
+                <label className={label} htmlFor="consent">Can we text this client?</label>
+                <select id="consent" name="consent" defaultValue={client.smsConsent} className={input}>
+                  <option value="granted">Yes, they agreed</option>
+                  <option value="unknown">Not asked yet</option>
+                  <option value="revoked">No, do not text</option>
+                </select>
+              </div>
+              <div>
+                <label className={label} htmlFor="source">How do we know?</label>
+                <input id="source" name="source" className={input} placeholder="Verbal, at the door. Or: ticked the box on the quote form." />
+              </div>
+              <SubmitButton className={adminBtn.secondary}>Save consent</SubmitButton>
+            </ActionForm>
+          </Panel>
+          <Panel title="Messages">
+            <p className="text-[13.5px] text-slate-400">
+              Two-way texts and emails with this client will live here once the inbox is switched on (Phase 4). Until then
+              the Call, Text and Email buttons at the top open your own phone and mail apps.
+            </p>
+            <p className="mt-3 text-[13px] text-slate-500">Marketing emails: {client.emailMarketingOk ? "allowed" : "opted out"}</p>
+          </Panel>
+        </div>
+      )}
+
+      {/* --------------------------------------------------------------- Notes */}
+      {tab === "notes" && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            <Panel title="Add a note">
+              <ActionForm action={addNoteAction} className="space-y-3" resetOnOk>
+                <input type="hidden" name="customerId" value={id} />
+                <textarea name="body" rows={3} required className={textarea} placeholder="What should the next person know?" aria-label="Note" />
+                <div className="flex flex-wrap items-center gap-3">
+                  {liveProps.length > 1 && (
+                    <select name="propertyId" className={input + " max-w-[240px]"} aria-label="About which property">
+                      <option value="">About the client</option>
+                      {liveProps.map((p) => (
+                        <option key={p.id} value={p.id}>{p.streetAddress}</option>
+                      ))}
+                    </select>
+                  )}
+                  <label className="flex items-center gap-2 text-[13px] text-slate-300">
+                    <input type="checkbox" name="pinned" className="h-4 w-4 rounded border-white/20 bg-[#0A0E18]" /> Pin to the top of the client page
+                  </label>
+                  <SubmitButton className={adminBtn.primary}>Add note</SubmitButton>
+                </div>
+              </ActionForm>
+            </Panel>
+
+            {client.crmNotes.length === 0 ? (
+              <p className="text-[13px] text-slate-500">No notes yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {client.crmNotes.map((n) => (
+                  <li key={n.id} className={`rounded-xl border p-3 ${n.pinned ? "border-amber-400/25 bg-amber-400/[0.05]" : "border-white/[0.07] bg-[#0E1322]"}`}>
+                    <p className="whitespace-pre-wrap text-[14px] text-slate-100">{n.body}</p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[12px] text-slate-500">
+                        {n.authorName ?? "Someone"} · {ago(n.createdAt)}
+                        {n.property && ` · ${n.property.streetAddress}`}
+                      </p>
+                      <div className="flex gap-1">
+                        <ActionForm action={pinNoteAction} quiet>
+                          <input type="hidden" name="customerId" value={id} />
+                          <input type="hidden" name="noteId" value={n.id} />
+                          <input type="hidden" name="pinned" value={n.pinned ? "false" : "true"} />
+                          <SubmitButton className={btnGhost}><Pin className="h-3.5 w-3.5" />{n.pinned ? "Unpin" : "Pin"}</SubmitButton>
+                        </ActionForm>
+                        <ActionForm action={deleteNoteAction} confirm="Delete this note?" quiet>
+                          <input type="hidden" name="customerId" value={id} />
+                          <input type="hidden" name="noteId" value={n.id} />
+                          <SubmitButton className={btnGhost}><Trash2 className="h-3.5 w-3.5" />Delete</SubmitButton>
+                        </ActionForm>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <Panel title="Files" action={<FileUploader customerId={id} label="Upload" />}>
+            {client.attachments.length === 0 ? (
+              <p className="text-[13px] text-slate-500">Photos, signed forms, site sketches. Up to 4 MB each.</p>
+            ) : (
+              <ul className="space-y-2">
+                {client.attachments.map((a) => (
+                  <li key={a.id} className="flex items-center gap-2.5">
+                    <a href={a.url} target="_blank" rel="noreferrer" className="shrink-0">
+                      {isImage(a.contentType) ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={a.url.replace("/upload/", "/upload/c_fill,w_96,h_96,q_auto,f_auto/")} alt="" loading="lazy" className="h-11 w-11 rounded-md object-cover" />
+                      ) : (
+                        <span className="grid h-11 w-11 place-items-center rounded-md bg-white/[0.05] text-slate-400"><FileText className="h-5 w-5" /></span>
+                      )}
+                    </a>
+                    <div className="min-w-0 flex-1">
+                      <a href={a.url} target="_blank" rel="noreferrer" className="block truncate text-[13px] text-slate-200 hover:text-white">{a.fileName}</a>
+                      <p className="text-[11.5px] text-slate-500">{a.uploadedByName ?? "Someone"} · {ago(a.createdAt)}</p>
+                    </div>
+                    <ActionForm action={deleteAttachmentAction} confirm="Delete this file?" quiet>
+                      <input type="hidden" name="customerId" value={id} />
+                      <input type="hidden" name="attachmentId" value={a.id} />
+                      <SubmitButton className={btnGhost}><Trash2 className="h-3.5 w-3.5" /><span className="sr-only">Delete</span></SubmitButton>
+                    </ActionForm>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------ Activity */}
+      {tab === "activity" && (
+        <Panel title="Activity" subtitle="Who changed what, newest first">
+          {activity.length === 0 ? (
+            <p className="text-[13px] text-slate-500">Nothing logged yet.</p>
+          ) : (
+            <ol className="space-y-3">
+              {activity.map((a) => (
+                <li key={a.id} className="flex gap-3">
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.actorKind === "system" ? "bg-sky-400" : a.actorKind === "client" ? "bg-emerald-400" : "bg-primary"}`} />
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] text-slate-200">{a.summary ?? a.action}</p>
+                    <p className="text-[12px] text-slate-500">
+                      {a.actorName ?? "System"} · {dayTime(a.createdAt)}
+                      {a.entityType === "Property" && " · property"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, sub, warn = false }: { label: string; value: string; sub: string; warn?: boolean }) {
+  return (
+    <div className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-3">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className={`mt-1 text-[20px] font-semibold tabular-nums ${warn ? "text-amber-300" : "text-white"}`}>{value}</p>
+      <p className="mt-0.5 truncate text-[11.5px] text-slate-500">{sub}</p>
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <dt className="w-24 shrink-0 text-[12px] text-slate-500">{k}</dt>
+      <dd className="min-w-0 text-slate-200">{v || <span className="text-slate-600">none</span>}</dd>
+    </div>
+  );
+}
+
+function WorkList({ rows, hideKind = false }: { rows: WorkSummary[]; hideKind?: boolean }) {
+  return (
+    <ul className="divide-y divide-white/[0.05]">
+      {rows.map((w) => (
+        <li key={`${w.kind}-${w.jobberId}`} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+          <div className="min-w-0">
+            <p className="truncate text-[13.5px] text-slate-100">
+              {!hideKind && <span className="text-slate-500">{JOBBER_KIND_LABEL[w.kind].replace(/s$/, "")} </span>}
+              {w.number && <span className="text-slate-400">#{w.number} </span>}
+              {w.title}
+            </p>
+            <p className="text-[12px] text-slate-500">{w.kind === "visit" ? dayTime(w.date) : day(w.date)}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {w.totalCents !== null && <span className="text-[13px] tabular-nums text-slate-300">{money(w.totalCents)}</span>}
+            {w.status && <Badge>{w.status}</Badge>}
+            {w.url && (
+              <a href={w.url} target="_blank" rel="noreferrer" aria-label="Open in Jobber" className="text-slate-500 hover:text-white">
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ContactForm({
+  customerId,
+  contact,
+}: {
+  customerId: string;
+  contact?: { id: string; firstName: string; lastName: string; role: string; isBilling: boolean; phone: string; email: string };
+}) {
+  return (
+    <ActionForm action={saveContactAction} className="mt-3 space-y-2" resetOnOk={!contact}>
+      <input type="hidden" name="customerId" value={customerId} />
+      {contact && <input type="hidden" name="contactId" value={contact.id} />}
+      <div className="grid grid-cols-2 gap-2">
+        <input name="firstName" defaultValue={contact?.firstName} className={input} placeholder="First name" aria-label="First name" required />
+        <input name="lastName" defaultValue={contact?.lastName} className={input} placeholder="Last name" aria-label="Last name" />
+      </div>
+      <input name="role" defaultValue={contact?.role} className={input} placeholder="Role: spouse, tenant, property manager" aria-label="Role" />
+      <div className="grid grid-cols-2 gap-2">
+        <input name="phone" type="tel" defaultValue={contact?.phone} className={input} placeholder="Phone" aria-label="Phone" />
+        <input name="email" type="email" defaultValue={contact?.email} className={input} placeholder="Email" aria-label="Email" />
+      </div>
+      <label className="flex items-center gap-2 text-[13px] text-slate-300">
+        <input type="checkbox" name="isBilling" defaultChecked={contact?.isBilling} className="h-4 w-4 rounded border-white/20 bg-[#0A0E18]" /> Sends the payments
+      </label>
+      <SubmitButton className={adminBtn.secondary}>{contact ? "Save contact" : "Add contact"}</SubmitButton>
+    </ActionForm>
+  );
+}

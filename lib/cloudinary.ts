@@ -124,3 +124,34 @@ export async function deletePhotoByPublicId(publicId: string) {
     console.error("Cloudinary destroy failed for", publicId, err);
   }
 }
+
+export type UploadedFile = { url: string; publicId: string; bytes: number };
+
+/**
+ * Uploads a CRM attachment (photo or document) under pvs/crm/<folder>.
+ * `resource_type: auto` lets Cloudinary store PDFs as well as images.
+ */
+export async function uploadCrmFile(
+  buffer: Buffer,
+  folder: string
+): Promise<UploadedFile> {
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Cloudinary is not configured");
+  }
+  configure();
+  const safe = folder.toLowerCase().replace(/[^a-z0-9/_-]/g, "-");
+  return new Promise<UploadedFile>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: `pvs/crm/${safe}`, resource_type: "auto" },
+      (err, result) => {
+        if (err || !result) return reject(err ?? new Error("Upload failed"));
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+          bytes: result.bytes,
+        });
+      }
+    );
+    stream.end(buffer);
+  });
+}

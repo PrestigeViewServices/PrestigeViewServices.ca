@@ -36,6 +36,9 @@ import {
   AlertTriangle,
   Users,
   CloudSnow,
+  BookUser,
+  Building2,
+  Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +112,14 @@ const groups: NavGroup[] = [
         label: "Program Settings",
         icon: SlidersHorizontal,
       },
+    ],
+  },
+  {
+    title: "CRM",
+    items: [
+      { href: "/admin/crm", label: "CRM Home", icon: Building2 },
+      { href: "/admin/crm/clients", label: "Clients", icon: BookUser },
+      { href: "/admin/crm/settings", label: "CRM Settings", icon: Wrench },
     ],
   },
   {
