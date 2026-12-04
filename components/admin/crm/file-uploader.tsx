@@ -13,11 +13,13 @@ import { shrinkImage } from "@/components/crew/photo-utils";
 export function FileUploader({
   customerId,
   propertyId,
+  quoteId,
   label = "Add photos or files",
   imagesOnly = false,
 }: {
   customerId: string;
   propertyId?: string;
+  quoteId?: string;
   label?: string;
   imagesOnly?: boolean;
 }) {
@@ -42,6 +44,7 @@ export function FileUploader({
         const fd = new FormData();
         fd.set("customerId", customerId);
         if (propertyId) fd.set("propertyId", propertyId);
+        if (quoteId) fd.set("quoteId", quoteId);
         fd.set("file", file);
         const res = await fetch("/api/admin/crm/attachments", { method: "POST", body: fd });
         const json = (await res.json().catch(() => ({}))) as { error?: string };

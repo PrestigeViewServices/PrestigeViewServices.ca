@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { ArrowRight, MapPinOff, MessageSquareOff, Settings, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, UserPlus, Users } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { getCrmActor } from "@/lib/crm/access";
-import { ago } from "@/lib/crm/format";
+import { ago, money } from "@/lib/crm/format";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
 import { CRM_MODULES, LIVE_MODULES, MODULE_LABEL, moduleSources } from "@/lib/crm/settings";
 
@@ -18,7 +18,7 @@ export default async function CrmHomePage() {
   const actor = await getCrmActor();
   const owner = actor?.kind === "owner";
 
-  const [active, leads, properties, noPin, noConsent, sources, importStatus, recent] = await Promise.all([
+  const [active, leads, properties, noPin, noConsent, sources, importStatus, recent, openRequests, unassigned, quoteGroups] = await Promise.all([
     db.customer.count({ where: { status: "active" } }),
     db.customer.count({ where: { status: "lead" } }),
     db.property.count({ where: { archivedAt: null } }),
@@ -27,12 +27,31 @@ export default async function CrmHomePage() {
     moduleSources(db),
     jobberImportStatus(db),
     db.activityLog.findMany({
-      where: { entityType: { in: ["Customer", "Property"] }, actorKind: { in: ["owner", "office"] } },
+      where: { entityType: { in: ["Customer", "Property", "CrmRequest", "CrmQuote", "CrmJob"] }, actorKind: { in: ["owner", "office", "client"] } },
       orderBy: { createdAt: "desc" },
-      take: 8,
-      select: { id: true, entityType: true, entityId: true, summary: true, actorName: true, createdAt: true },
+      take: 10,
+      select: { id: true, entityType: true, entityId: true, summary: true, actorName: true, actorKind: true, createdAt: true },
     }),
+    db.crmRequest.count({ where: { status: { in: ["new", "assessment_scheduled"] } } }),
+    db.crmRequest.count({ where: { status: { in: ["new", "assessment_scheduled"] }, assignedEmail: null } }),
+    db.crmQuote.groupBy({ by: ["status"], _count: true, _sum: { totalCents: true } }),
   ]);
+  const qg = (...ss: string[]) => quoteGroups.filter((g) => ss.includes(g.status)).reduce((a, g) => ({ n: a.n + g._count, cents: a.cents + (g._sum.totalCents ?? 0) }), { n: 0, cents: 0 });
+  const waiting = qg("sent", "viewed");
+  const approved = qg("approved");
+  const changes = qg("changes_requested");
+  const pipeline = [
+    { label: "Open requests", value: String(openRequests), sub: unassigned ? `${unassigned} not assigned to anyone` : "All assigned", href: "/admin/crm/requests", icon: Inbox, warn: unassigned > 0 },
+    { label: "Quotes waiting on clients", value: money(waiting.cents), sub: `${waiting.n} out`, href: "/admin/crm/quotes?status=waiting", icon: FileText, warn: false },
+    { label: "Changes requested", value: String(changes.n), sub: changes.n ? "A client is waiting on you" : "None", href: "/admin/crm/quotes?status=changes_requested", icon: MessageSquareWarning, warn: changes.n > 0 },
+    { label: "Approved, not a job yet", value: money(approved.cents), sub: approved.n ? `${approved.n} to convert` : "Nothing waiting", href: "/admin/crm/quotes?status=approved", icon: BadgeCheck, warn: approved.n > 0 },
+  ];
+  const linkFor = (a: { entityType: string; entityId: string }) =>
+    a.entityType === "Customer" ? `/admin/crm/clients/${a.entityId}?tab=activity`
+    : a.entityType === "CrmRequest" ? `/admin/crm/requests/${a.entityId}`
+    : a.entityType === "CrmQuote" ? `/admin/crm/quotes/${a.entityId}`
+    : a.entityType === "CrmJob" ? `/admin/crm/jobs/${a.entityId}`
+    : null;
   const last = importStatus.state;
 
   const tiles = [
@@ -61,6 +80,17 @@ export default async function CrmHomePage() {
           </>
         }
       />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {pipeline.map((t) => (
+          <Link key={t.label} href={t.href} className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-4 transition-colors hover:bg-white/[0.03]">
+            <t.icon className={`h-4 w-4 ${t.warn ? "text-amber-300" : "text-slate-500"}`} />
+            <p className={`mt-2 text-[24px] font-semibold tabular-nums ${t.warn ? "text-amber-200" : "text-white"}`}>{t.value}</p>
+            <p className="text-[12.5px] text-slate-300">{t.label}</p>
+            <p className="truncate text-[11.5px] text-slate-500">{t.sub}</p>
+          </Link>
+        ))}
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map((t) => (
@@ -93,19 +123,22 @@ export default async function CrmHomePage() {
           </p>
         </Panel>
 
-        <Panel title="Latest changes by the team">
+        <Panel title="Latest activity" subtitle="The team, and clients opening or approving quotes">
           {recent.length === 0 ? (
             <p className="text-[13px] text-slate-500">Nothing yet.</p>
           ) : (
             <ul className="space-y-2.5">
               {recent.map((a) => (
                 <li key={a.id} className="text-[13px]">
-                  {a.entityType === "Customer" ? (
-                    <Link href={`/admin/crm/clients/${a.entityId}?tab=activity`} className="text-slate-200 hover:text-white">{a.summary}</Link>
+                  {linkFor(a) ? (
+                    <Link href={linkFor(a)!} className="text-slate-200 hover:text-white">{a.summary}</Link>
                   ) : (
                     <span className="text-slate-200">{a.summary}</span>
                   )}
-                  <p className="text-[12px] text-slate-500">{a.actorName} · {ago(a.createdAt)}</p>
+                  <p className="text-[12px] text-slate-500">
+                    {a.actorKind === "client" && <span className="text-emerald-300">Client · </span>}
+                    {a.actorName} · {ago(a.createdAt)}
+                  </p>
                 </li>
               ))}
             </ul>

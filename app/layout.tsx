@@ -12,7 +12,7 @@ import { ScrollProgress } from "@/components/scroll-progress";
 import { SeasonAmbience } from "@/components/season-ambience";
 import { GoogleAnalytics } from "@/components/analytics/google-analytics";
 import { MetaPixel } from "@/components/analytics/meta-pixel";
-import { HideOnAdmin } from "@/components/site-chrome";
+import { HideOnAdmin, HideOnPrivateLinks } from "@/components/site-chrome";
 import { SnowStatusBar } from "@/components/weather/snow-status-bar";
 import { siteConfig } from "@/lib/site";
 import { services } from "@/lib/content/services";
@@ -188,11 +188,14 @@ export default function RootLayout({
         </HideOnAdmin>
 
         {/* Analytics, providers self-disable when their env vars are unset */}
-        <VercelAnalytics />
-        <GoogleAnalytics />
-        <MetaPixel />
-        {/* First-party page views → our own DB, feeds /admin/traffic */}
-        <TrackPageview />
+        {/* Never on secret-link pages (a client's quote): the address is the key. */}
+        <HideOnPrivateLinks>
+          <VercelAnalytics />
+          <GoogleAnalytics />
+          <MetaPixel />
+          {/* First-party page views → our own DB, feeds /admin/traffic */}
+          <TrackPageview />
+        </HideOnPrivateLinks>
       </body>
     </html>
   );

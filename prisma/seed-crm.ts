@@ -4,7 +4,7 @@
  * example.com. No real customer appears in this file, and none ever should
  * (this repository is public).
  *
- *   npm run db:seed:crm              add the sample clients
+ *   npm run db:seed:crm              add the sample clients, price list, requests and quotes
  *   npm run db:seed:crm -- --remove  take them out again
  *
  * Safety: it refuses to touch a database that is not on this computer unless
@@ -13,6 +13,9 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { syncPrimaryMethods } from "../lib/crm/clients";
+import { createQuote, saveQuote } from "../lib/crm/quotes";
+import { createRequest } from "../lib/crm/requests";
+import type { QuoteInput } from "../lib/crm/quote-shared";
 
 const url = process.env.DATABASE_URL ?? "";
 const host = url ? new URL(url).hostname : "";
@@ -61,13 +64,89 @@ const phone = (n: number) => `613-555-01${String(n).padStart(2, "0")}`;
 const email = (s: Seed) => `${(s.company ?? `${s.first}.${s.last}`).toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`;
 
 async function remove() {
+  // Requests, quotes and jobs belong to their client and go with it.
   const gone = await db.customer.deleteMany({ where: { tags: { has: TAG } } });
   await db.jobberRecord.deleteMany({ where: { jobberId: { startsWith: J } } });
+  await db.crmCatalogItem.deleteMany({ where: { jobberProductId: { startsWith: J } } });
   console.log(`Removed ${gone.count} sample clients.`);
+}
+
+/* ---------- Phase 2: price list, requests and quotes (all invented) ---------- */
+
+const SAMPLE = { name: "Sample data", kind: "system" as const };
+
+// name, division, price, cost, unit. Costs are made-up round numbers so margins show on screen.
+const CATALOG: [string, string, number, number, string, string][] = [
+  ["Weekly lawn mowing", "lawn", 5500, 2400, "visit", "Mow, trim and blow off hard surfaces."],
+  ["Spring cleanup", "lawn", 28000, 13000, "each", "Leaves, sticks and winter debris removed and hauled away."],
+  ["Core aeration", "lawn", 12000, 4500, "each", "Relieves compaction so water and nutrients reach the roots."],
+  ["Overseeding", "lawn", 14000, 6500, "each", "Premium seed blend spread after aeration."],
+  ["Exterior window cleaning", "exterior", 22000, 9000, "each", "All exterior glass, frames wiped."],
+  ["Gutter cleaning", "exterior", 18000, 7000, "each", "Gutters and downspouts cleared and flushed."],
+  ["House wash", "exterior", 39000, 15000, "each", "Soft wash of siding, soffits and fascia."],
+  ["Seasonal snow clearing", "snow", 85000, 38000, "season", "Driveway cleared after every 5 cm snowfall, November to April."],
+  ["Walkway shovelling", "snow", 22000, 11000, "season", "Front walk and steps cleared with each visit."],
+  ["Holiday light installation", "lights", 65000, 30000, "each", "Install, take down and store. Lights supplied."],
+];
+
+const line = (c: Record<string, string>, name: string, over: Partial<QuoteInput["lines"][number]> = {}): QuoteInput["lines"][number] => {
+  const item = CATALOG.find((x) => x[0] === name)!;
+  return { catalogItemId: c[name] ?? null, name, description: item[5], qtyHundredths: 100, unitPriceCents: item[2], unitCostCents: item[3], taxable: true, kind: "item", packageKey: null, selected: false, ...over };
+};
+
+const quoteBase: Omit<QuoteInput, "title" | "lines"> = {
+  propertyId: "", message: "", internalNotes: "", terms: "This quote is valid for 30 days. Prices include all labour, equipment and disposal unless noted. HST is shown separately.",
+  discountKind: "none", discountValue: 0, depositKind: "none", depositValue: 0, selectedPackage: null, validUntil: "", followUpsOn: true,
+};
+
+async function addPhase2(ids: Record<number, string>) {
+  const c: Record<string, string> = {};
+  for (const [i, [name, category, price, cost, unit, description]] of CATALOG.entries()) {
+    const row = await db.crmCatalogItem.create({ data: { name, category, unitPriceCents: price, unitCostCents: cost, unit, description, sort: i, jobberProductId: `${J}prod${i}` } });
+    c[name] = row.id;
+  }
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+
+  // Requests at each stage of the pipeline.
+  await createRequest(db, SAMPLE, ids[3], { title: "Window cleaning, whole house", details: "Two storey. Wants it done before family visits.", services: ["Window cleaning"], source: "website", propertyId: "", assignedEmail: "", assessmentAt: "" });
+  await createRequest(db, SAMPLE, ids[7], { title: "Snow removal for the winter", details: "Double driveway. Asked about walkway shovelling too.", services: ["Snow removal"], source: "phone", propertyId: "", assignedEmail: "", assessmentAt: "" });
+  const lawnReq = await createRequest(db, SAMPLE, ids[4], { title: "Lawn care for the season", details: "Wants a price for weekly mowing with a spring cleanup.", services: ["Lawn mowing", "Spring or fall cleanup"], source: "referral", propertyId: "", assignedEmail: "", assessmentAt: "" });
+
+  // 1. Sent four days ago, waiting on the client: packages plus add-ons.
+  const sent = await createQuote(db, SAMPLE, { customerId: ids[4], requestId: lawnReq, title: "Lawn care for the season" });
+  await saveQuote(db, SAMPLE, sent, {
+    ...quoteBase, title: "Lawn care for the season", message: "Thanks for having us out. Pick the package that fits and tick any extras.",
+    lines: [
+      line(c, "Spring cleanup"),
+      line(c, "Weekly lawn mowing", { kind: "package", packageKey: "good", name: "Biweekly mowing, 12 visits", qtyHundredths: 1200 }),
+      line(c, "Weekly lawn mowing", { kind: "package", packageKey: "better", name: "Weekly mowing, 24 visits", qtyHundredths: 2400 }),
+      line(c, "Weekly lawn mowing", { kind: "package", packageKey: "best", name: "Weekly mowing, 24 visits, with edging", qtyHundredths: 2400, unitPriceCents: 6500 }),
+      line(c, "Core aeration", { kind: "optional" }),
+      line(c, "Overseeding", { kind: "optional" }),
+    ],
+  });
+  await db.crmQuote.update({ where: { id: sent }, data: { status: "sent", sentAt: daysAgo(4) } });
+  await db.crmRequest.update({ where: { id: lawnReq }, data: { status: "quoted" } });
+
+  // 2. A draft still being written.
+  const draft = await createQuote(db, SAMPLE, { customerId: ids[1], title: "Fall gutter cleaning and house wash" });
+  await saveQuote(db, SAMPLE, draft, { ...quoteBase, title: "Fall gutter cleaning and house wash", discountKind: "percent", discountValue: 1000, lines: [line(c, "Gutter cleaning"), line(c, "House wash")] });
+
+  // 3. The client asked for changes.
+  const changes = await createQuote(db, SAMPLE, { customerId: ids[10], title: "Holiday lights" });
+  await saveQuote(db, SAMPLE, changes, { ...quoteBase, title: "Holiday lights", lines: [line(c, "Holiday light installation"), line(c, "Gutter cleaning", { kind: "optional", selected: true })] });
+  await db.crmQuote.update({ where: { id: changes }, data: { status: "changes_requested", sentAt: daysAgo(6), viewedAt: daysAgo(5), changesRequestedAt: daysAgo(1), changeRequest: "Can you leave off the gutter cleaning, and do the lights the first week of December?" } });
+
+  // 4. Approved by phone and ready to become a job, with a deposit.
+  const approved = await createQuote(db, SAMPLE, { customerId: ids[5], title: "Seasonal snow contract" });
+  await saveQuote(db, SAMPLE, approved, { ...quoteBase, title: "Seasonal snow contract", depositKind: "percent", depositValue: 2500, internalNotes: "Lot must be clear by 7 a.m.", lines: [line(c, "Seasonal snow clearing", { qtyHundredths: 200 }), line(c, "Walkway shovelling")] });
+  await db.crmQuote.update({ where: { id: approved }, data: { status: "approved", sentAt: daysAgo(9), viewedAt: daysAgo(8), approvedAt: daysAgo(2), approvedName: "Front desk", approvedVia: "staff (Sample data), on the client's word" } });
+  console.log(`Added ${CATALOG.length} price list items, 3 requests and 4 quotes.`);
 }
 
 async function add() {
   await remove();
+  const ids: Record<number, string> = {};
   for (const s of CLIENTS) {
     const jobberClientId = s.jobber ? `${J}c${s.n}` : null;
     const c = await db.customer.create({
@@ -103,6 +182,7 @@ async function add() {
         },
       },
     });
+    ids[s.n] = c.id;
     await syncPrimaryMethods(db, c.id);
     if (s.note) await db.crmNote.create({ data: { customerId: c.id, body: s.note, pinned: true, authorName: "Sample data" } });
     await db.activityLog.create({ data: { entityType: "Customer", entityId: c.id, action: "created", summary: `Created sample client ${s.company ?? `${s.first} ${s.last}`}`, actorName: "Sample data", actorKind: "system" } });
@@ -123,6 +203,7 @@ async function add() {
       }
     }
   }
+  await addPhase2(ids);
   console.log(`Added ${CLIENTS.length} sample clients (tag "${TAG}"). Remove them with: npm run db:seed:crm -- --remove`);
 }
 

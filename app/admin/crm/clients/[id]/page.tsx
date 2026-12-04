@@ -36,12 +36,14 @@ import {
   saveContactAction,
   savePropertyAction,
 } from "@/app/admin/crm/actions";
+import { createQuoteAction } from "@/app/admin/crm/quote-actions";
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { SMS_CONSENT_LABEL, STATUS_LABEL, clientName, type ClientStatus, type SmsConsent } from "@/lib/crm/client-shared";
 import { ago, day, dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
 import { stagedWorkFor } from "@/lib/crm/jobber-import";
 import { JOBBER_KIND_LABEL, summarizeWork, type JobberKind, type WorkSummary } from "@/lib/crm/jobber-map";
+import { QUOTE_BADGE, QUOTE_STATUS_LABEL, REQUEST_BADGE, REQUEST_STATUS_LABEL, type QuoteStatus, type RequestStatus } from "@/lib/crm/quote-shared";
 import { moduleSource } from "@/lib/crm/settings";
 
 export const dynamic = "force-dynamic";
@@ -103,9 +105,28 @@ export default async function ClientPage({
   const openQuotes = byKind("quote").filter((q) => /await|sent|draft|changes/.test(q.status ?? ""));
   const owing = byKind("invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
 
+  const crmWork =
+    tab === "work" || tab === "activity"
+      ? await Promise.all([
+          db.crmRequest.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, number: true, title: true, status: true, createdAt: true, assignedName: true } }),
+          db.crmQuote.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, number: true, title: true, status: true, totalCents: true, sentAt: true, createdAt: true } }),
+          db.crmJob.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, number: true, title: true, totalCents: true } }),
+        ]).then(([requests, quotes, jobs]) => ({ requests, quotes, jobs }))
+      : { requests: [], quotes: [], jobs: [] };
+
   const activity =
     tab === "activity"
-      ? await activityFor(db, [{ entityType: "Customer", entityId: id }, ...client.properties.map((p) => ({ entityType: "Property", entityId: p.id }))], 150)
+      ? await activityFor(
+          db,
+          [
+            { entityType: "Customer", entityId: id },
+            ...client.properties.map((p) => ({ entityType: "Property", entityId: p.id })),
+            ...crmWork.requests.map((r) => ({ entityType: "CrmRequest", entityId: r.id })),
+            ...crmWork.quotes.map((q) => ({ entityType: "CrmQuote", entityId: q.id })),
+            ...crmWork.jobs.map((j) => ({ entityType: "CrmJob", entityId: j.id })),
+          ],
+          150
+        )
       : [];
 
   const tabHref = (k: TabKey) => `/admin/crm/clients/${id}${k === "overview" ? "" : `?tab=${k}`}`;
@@ -444,17 +465,72 @@ export default async function ClientPage({
       {/* ---------------------------------------------------------------- Work */}
       {tab === "work" && (
         <div className="space-y-5">
-          {client.jobberClientId ? (
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/admin/crm/requests/new?client=${client.id}`} className={adminBtn.secondary}>New request</Link>
+            <ActionForm action={createQuoteAction} quiet>
+              <input type="hidden" name="customerId" value={client.id} />
+              <SubmitButton className={adminBtn.primary}>New quote</SubmitButton>
+            </ActionForm>
+          </div>
+
+          <Panel title="CRM requests" subtitle={`${crmWork.requests.length} on file`}>
+            {crmWork.requests.length === 0 ? (
+              <p className="text-[13px] text-slate-500">None.</p>
+            ) : (
+              <ul className="divide-y divide-white/[0.05]">
+                {crmWork.requests.map((r) => (
+                  <li key={r.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <Link href={`/admin/crm/requests/${r.id}`} className="min-w-0 hover:text-white">
+                      <p className="truncate text-[13.5px] text-slate-200">#{r.number} {r.title}</p>
+                      <p className="text-[12px] text-slate-500">{day(r.createdAt)}{r.assignedName ? ` · ${r.assignedName}` : ""}</p>
+                    </Link>
+                    <Badge cls={REQUEST_BADGE[r.status]}>{REQUEST_STATUS_LABEL[r.status as RequestStatus] ?? r.status}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel title="CRM quotes" subtitle={`${crmWork.quotes.length} on file`}>
+            {crmWork.quotes.length === 0 ? (
+              <p className="text-[13px] text-slate-500">None.</p>
+            ) : (
+              <ul className="divide-y divide-white/[0.05]">
+                {crmWork.quotes.map((q) => (
+                  <li key={q.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <Link href={`/admin/crm/quotes/${q.id}`} className="min-w-0 hover:text-white">
+                      <p className="truncate text-[13.5px] text-slate-200">#{q.number} {q.title}</p>
+                      <p className="text-[12px] text-slate-500">{money(q.totalCents)} · {day(q.sentAt ?? q.createdAt)}</p>
+                    </Link>
+                    <Badge cls={QUOTE_BADGE[q.status]}>{QUOTE_STATUS_LABEL[q.status as QuoteStatus] ?? q.status}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          {crmWork.jobs.length > 0 && (
+            <Panel title="CRM jobs" subtitle={`${crmWork.jobs.length} on file`}>
+              <ul className="divide-y divide-white/[0.05]">
+                {crmWork.jobs.map((j) => (
+                  <li key={j.id} className="py-2.5 first:pt-0 last:pb-0">
+                    <Link href={`/admin/crm/jobs/${j.id}`} className="flex items-center justify-between gap-3 text-[13.5px] text-slate-200 hover:text-white">
+                      <span className="min-w-0 truncate">#{j.number} {j.title}</span>
+                      <span className="shrink-0 tabular-nums">{money(j.totalCents)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
+          {client.jobberClientId && (
             <p className="rounded-lg border border-sky-400/20 bg-sky-400/[0.06] p-3 text-[12.5px] text-sky-100/90">
-              This is a read-only copy of what Jobber holds for this client, refreshed by the import. Quotes, jobs and invoices
+              Everything below is a read-only copy of what Jobber holds for this client, refreshed by the import. Jobs and invoices
               are created in Jobber until those modules are switched to the CRM.
             </p>
-          ) : (
-            <p className="rounded-lg border border-white/[0.07] bg-[#0E1322] p-3 text-[12.5px] text-slate-400">
-              This client is not linked to Jobber, so there is no history to show yet. CRM quotes, jobs and invoices arrive in the next phases.
-            </p>
           )}
-          <Panel title="Requests" subtitle="From the website and field leads">
+          <Panel title="Website leads" subtitle="From the old website form and field leads">
             {client.leads.length === 0 ? (
               <p className="text-[13px] text-slate-500">No requests on file.</p>
             ) : (
@@ -619,6 +695,9 @@ export default async function ClientPage({
                     <p className="text-[12px] text-slate-500">
                       {a.actorName ?? "System"} · {dayTime(a.createdAt)}
                       {a.entityType === "Property" && " · property"}
+                      {a.entityType === "CrmRequest" && " · request"}
+                      {a.entityType === "CrmQuote" && " · quote"}
+                      {a.entityType === "CrmJob" && " · job"}
                     </p>
                   </div>
                 </li>

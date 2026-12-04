@@ -5,12 +5,17 @@ import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-head
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { JobberImportPanel } from "@/components/admin/crm/jobber-import-panel";
 import { OwnerOnly } from "@/components/admin/crm/owner-only";
-import { input } from "@/components/admin/crm/styles";
+import { hint, input, label, textarea } from "@/components/admin/crm/styles";
 import { setModuleSourceAction } from "@/app/admin/crm/actions";
+import { saveFollowUpsAction, saveQuoteTermsAction, setMessagingModeAction } from "@/app/admin/crm/quote-actions";
+import { linksConfigured } from "@/lib/crm/links";
+import { messagingMode } from "@/lib/crm/messaging";
+import { DEFAULT_QUOTE_TERMS } from "@/lib/crm/quote-shared";
+import { followUpSettings } from "@/lib/crm/quotes";
 import { getCrmActor } from "@/lib/crm/access";
 import { dayTime } from "@/lib/crm/format";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
-import { CRM_MODULES, LIVE_MODULES, MODULE_HELP, MODULE_LABEL, moduleSources } from "@/lib/crm/settings";
+import { CRM_MODULES, LIVE_MODULES, MODULE_HELP, MODULE_LABEL, getSetting, moduleSources } from "@/lib/crm/settings";
 import { jobberConnectionStatus } from "@/lib/jobber";
 
 export const dynamic = "force-dynamic";
@@ -22,16 +27,26 @@ export default async function CrmSettingsPage() {
   const actor = await getCrmActor();
   if (actor?.kind !== "owner") return <OwnerOnly what="CRM settings" />;
 
-  const [sources, status, connection, runs] = await Promise.all([
+  const [sources, status, connection, runs, mode, followUps, terms] = await Promise.all([
     moduleSources(db),
     jobberImportStatus(db),
     jobberConnectionStatus(db).catch(() => ({ connected: false })),
     db.crmSyncRun.findMany({ orderBy: { startedAt: "desc" }, take: 8 }),
+    messagingMode(db),
+    followUpSettings(db),
+    getSetting<string>(db, "quotes.defaultTerms", DEFAULT_QUOTE_TERMS),
   ]);
+  // Only whether each key is present. Values are never read into the page.
+  const ready = [
+    { name: "Client links", ok: linksConfigured(), fix: "Add CRM_LINK_SECRET in Vercel (any long random text, 32+ characters). Without it no quote link can be made." },
+    { name: "Email", ok: !!process.env.RESEND_API_KEY, fix: "RESEND_API_KEY is missing in Vercel." },
+    { name: "Texts", ok: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER), fix: "The three Twilio keys are missing in Vercel. Email still works without them." },
+    { name: "Where test copies go", ok: !!(process.env.OWNER_NOTIFY_EMAIL ?? "").trim(), fix: "OWNER_NOTIFY_EMAIL is missing, so test messages are saved in the outbox but not emailed to you." },
+  ];
 
   return (
     <div className="max-w-4xl space-y-6">
-      <PageHeader title="CRM settings" description="Where each part of the business is run from, and the Jobber import." />
+      <PageHeader title="CRM settings" description="Where each part of the business is run from, messages to clients, and the Jobber import." />
 
       <Panel title="Who runs what" subtitle="Jobber stays in charge of each module until you switch it here">
         <ul className="divide-y divide-white/[0.05]">
@@ -62,6 +77,75 @@ export default async function CrmSettingsPage() {
             );
           })}
         </ul>
+      </Panel>
+
+      <Panel title="Messages to clients" subtitle="Texts and emails the CRM sends: quotes and follow-ups now, reminders and invoices later">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge cls={mode === "live" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-amber-400/30 bg-amber-400/10 text-amber-200"}>
+            {mode === "live" ? "Live: clients receive messages" : "Test mode: clients receive nothing"}
+          </Badge>
+          <Link href="/admin/crm/outbox" className="text-[12.5px] text-slate-400 underline hover:text-white">See the outbox</Link>
+        </div>
+        <p className="mt-2 text-[12.5px] leading-relaxed text-slate-400">
+          In test mode every message is written exactly as the client would get it, then delivered to you instead, marked TEST. Going live
+          only affects modules that are run from the CRM above: a module still on Jobber always stays in test. No texts go out between
+          8 p.m. and 8 a.m., and never to a client who has not agreed to texts.
+        </p>
+        <ul className="mt-3 space-y-1.5 text-[13px]">
+          {ready.map((r) => (
+            <li key={r.name} className="flex items-start gap-2">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${r.ok ? "bg-emerald-400" : "bg-amber-400"}`} />
+              <span className="text-slate-200">
+                {r.name}: {r.ok ? "ready" : <span className="text-amber-200">{r.fix}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <ActionForm action={setMessagingModeAction} className="mt-4 border-t border-white/[0.06] pt-4">
+          <input type="hidden" name="mode" value={mode === "live" ? "test" : "live"} />
+          <div className="flex flex-wrap items-center gap-2">
+            {mode !== "live" && <input name="confirm" className={input + " max-w-[220px]"} placeholder="Type GO LIVE to confirm" aria-label="Type GO LIVE to confirm" autoComplete="off" />}
+            <SubmitButton className={adminBtn.secondary}>{mode === "live" ? "Back to test mode" : "Go live"}</SubmitButton>
+          </div>
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Automatic quote follow-ups" subtitle="A nudge when a sent quote has not been approved. Off until you switch it on.">
+        <ActionForm action={saveFollowUpsAction}>
+          <label className="flex min-h-9 items-center gap-2 text-[13.5px] text-slate-200">
+            <input type="checkbox" name="on" defaultChecked={followUps.on} className="h-4 w-4 accent-blue-500" />
+            Send follow-ups automatically
+          </label>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="fu-days" className={label}>Days after the quote was sent</label>
+              <input id="fu-days" name="days" defaultValue={followUps.days.join(", ")} placeholder="3, 7, 14" inputMode="numeric" className={input} />
+              <p className={hint}>Up to five. Each quote gets one follow-up per day listed, then they stop.</p>
+            </div>
+            <div className="space-y-1 pt-5">
+              <label className="flex min-h-9 items-center gap-2 text-[13.5px] text-slate-200">
+                <input type="checkbox" name="email" defaultChecked={followUps.email} className="h-4 w-4 accent-blue-500" />
+                By email
+              </label>
+              <label className="flex min-h-9 items-center gap-2 text-[13.5px] text-slate-200">
+                <input type="checkbox" name="sms" defaultChecked={followUps.sms} className="h-4 w-4 accent-blue-500" />
+                By text (only clients who agreed to texts)
+              </label>
+            </div>
+          </div>
+          <SubmitButton className={adminBtn.secondary + " mt-3"}>Save follow-ups</SubmitButton>
+          <p className={hint}>
+            They stop the moment a quote is approved, archived, expired or has changes requested, and can be switched off on any single quote.
+            The check runs once a day, so a follow-up goes out the morning after it comes due.
+          </p>
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Default quote terms" subtitle="Every new quote starts with this text. It can be changed on each quote.">
+        <ActionForm action={saveQuoteTermsAction}>
+          <textarea name="terms" rows={4} maxLength={3000} defaultValue={terms} aria-label="Default quote terms" className={textarea} />
+          <SubmitButton className={adminBtn.secondary + " mt-2"}>Save terms</SubmitButton>
+        </ActionForm>
       </Panel>
 
       <Panel title="Import from Jobber" subtitle="One way: reads from Jobber, never writes to it. Safe to run as often as you like.">
@@ -95,7 +179,7 @@ export default async function CrmSettingsPage() {
       <Panel title="Who can do what">
         <ul className="space-y-1.5 text-[13px] text-slate-400">
           <li><strong className="text-slate-200">Owner:</strong> everything, including this page, imports, exports and archiving clients.</li>
-          <li><strong className="text-slate-200">Office:</strong> clients, properties, notes and files. No settings, imports, exports or sign-in management.</li>
+          <li><strong className="text-slate-200">Office:</strong> clients, properties, notes, files, requests, quotes and the price list. They do not see your costs or margins. No settings, imports, exports or sign-in management.</li>
           <li><strong className="text-slate-200">Crew lead and crew:</strong> the crew app with their PIN. They only see their own day.</li>
         </ul>
         <Link href="/admin/account" className={adminBtn.secondary + " mt-3"}>Manage sign-ins and roles</Link>

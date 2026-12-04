@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Phone, Mail, MapPin, Clock } from "lucide-react";
 import { SectionHeading } from "@/components/section-heading";
-import { AuroraLeadForm } from "@/components/AuroraLeadForm";
+import { LeadForm } from "@/components/lead-form";
 import { QuotePhoto } from "@/components/quote-photo";
 import { siteConfig } from "@/lib/site";
 import { formatPhone } from "@/lib/utils";
@@ -64,7 +64,7 @@ export default function ContactPage() {
 
           <div className="lg:col-span-7">
             <h2 className="text-lg font-semibold mb-4">Request a callback</h2>
-            <AuroraLeadForm id="callback-form" />
+            <LeadForm id="callback-form" />
           </div>
         </div>
       </section>

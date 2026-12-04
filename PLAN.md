@@ -93,8 +93,8 @@ New tables by phase:
 | Phase | Tables |
 | --- | --- |
 | 1 | `CrmContact`, `CrmContactMethod`, `CrmNote`, `CrmAttachment`, `CrmSavedView`, `CrmSetting`, `JobberRecord`, `CrmSyncRun` |
-| 2 | `CrmRequest`, `CrmCatalogItem`, `CrmQuote`, `CrmQuoteLine`, `CrmOutbox` |
-| 3 | `CrmJob`, `CrmJobLine`, `CrmVisit`, `CrmTimeEntry` |
+| 2 | `CrmRequest`, `CrmCatalogItem`, `CrmQuote`, `CrmQuoteLine`, `CrmOutbox`, `CrmJob`, `CrmJobLine` (a converted quote needs somewhere to land) |
+| 3 | `CrmVisit`, `CrmTimeEntry`, plus scheduling columns on `CrmJob` |
 | 4 | `CrmThread`, `CrmMessage`, `CrmTemplate`, `CrmReminderRule` |
 | 5 | `CrmInvoice`, `CrmInvoiceLine`, `CrmPayment`, `CrmCreditEntry`, `CrmInstallment`, `CrmHubToken` |
 | 6 | none (reports read existing tables) |
@@ -109,17 +109,26 @@ Staff (`/admin/crm`, inside the existing admin shell):
 - `/admin/crm` overview and module switches status
 - `/admin/crm/clients`, `/new`, `/[id]`, `/[id]/edit`, `/import`
 - `/admin/crm/settings` (owner): switches, Jobber import, messaging mode
-- P2: `/admin/crm/requests`, `/admin/crm/catalog`, `/admin/crm/quotes`, `/[id]`
+- P2: `/admin/crm/requests`, `/admin/crm/catalog`, `/admin/crm/quotes`, `/[id]`,
+  `/admin/crm/jobs/[id]` (read only until P3), `/admin/crm/outbox`
 - P3: `/admin/crm/jobs`, `/[id]`, `/admin/crm/schedule` (month, week, day, list,
   map), `/admin/crm/routes`
 - P4: `/admin/crm/inbox`, `/admin/crm/templates`
 - P5: `/admin/crm/invoices`, `/[id]`, `/admin/crm/payments`
 - P6: `/admin/crm/reports`
 
-Public, by secure link (random token, only its hash stored):
+Public, by secure link. The link is `/q/<quote id>-<signature>`: the signature
+is an HMAC of the quote id and a per-quote version number, keyed by
+`CRM_LINK_SECRET`. Nothing secret is stored in the database, "Cancel links"
+bumps the version, and a wrong or old link gets one generic notice. These
+pages load no analytics, send no referrer and are closed to search engines.
 
-- P2: `/q/[token]` quote page (view, pick options, sign to approve, ask for changes)
-- P2: `/request-service` writes a `CrmRequest` as well as today's lead
+- P2: `/q/[slug]` quote page (view, pick options, sign to approve, ask for changes)
+- P2: the website's quote forms (`/request-service`, `/quote`, `/contact`,
+  `/fall-winter`, `/winter-packages`) keep today's form until the owner
+  switches Requests to the CRM. From then on all five show the CRM's own form,
+  which writes a `CrmRequest`. They switch together so leads never split
+  between two systems.
 - P5: `/pay/[token]` invoice page, `/hub/[token]` client hub
 
 Machine endpoints: `/api/cron/crm` (one idempotent runner for follow-ups,
@@ -152,6 +161,21 @@ Each PR carries its migration, fake seed data (`npm run db:seed:crm`), tests
 for the core logic (`npm test`), and a phone and laptop checklist in
 `docs/crm/`.
 
+## Messages to clients (from Phase 2 on)
+
+Everything a client could receive goes through one outbox (`CrmOutbox`).
+
+- **Test mode is the default.** In test mode the client receives nothing; a
+  copy marked TEST goes to the owner. A message reaches a real client only
+  when an owner has typed GO LIVE in CRM Settings *and* that module is
+  switched to the CRM.
+- Texts respect consent, STOP, and quiet hours (held until 8 a.m. Toronto
+  time). Every text carries the business name.
+- Each message has a key that can only exist once, so a retry or a second cron
+  run never sends twice. Failures stay visible in Message Outbox.
+- Automatic quote follow-ups are off until an owner turns them on and sets the
+  days. They run once a day (10 a.m. in winter, 11 a.m. in summer).
+
 ## What I cannot verify from here (you have to)
 
 - **Jobber field names.** I have no access to your Jobber account or its schema.
@@ -180,3 +204,12 @@ for the core logic (`npm test`), and a phone and laptop checklist in
    interlock and lights? Needed before the sync can post anything.
 8. Should crew leads be able to see what a visit is worth? Default: no prices
    in the crew app.
+9. Marketing consent for people who come in through the website form. Today
+   the record is created with "Marketing emails: allowed", the same default as
+   every other client, on the basis that an inquiry gives implied consent in
+   Canada for six months. Nothing sends marketing email yet. Before Phase 4
+   adds review requests and promotions: keep that default, or require a tick
+   box on the form?
+10. Package quotes count toward "Waiting on clients" at their base amount
+   until the client picks Good, Better or Best. Set a suggested package on the
+   quote if you want the pipeline number to reflect it.

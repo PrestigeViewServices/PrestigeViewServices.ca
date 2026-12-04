@@ -371,6 +371,8 @@ export async function setModuleSourceAction(_prev: FormState, fd: FormData): Pro
     await setModuleSource(db(), m, source, actor.name);
     await logCrm(db(), actor, { entityType: "CrmSetting", entityId: `module.${m}` }, "module_source", `${MODULE_LABEL[m]} now run on ${source === "crm" ? "the CRM" : "Jobber"}`);
     revalidatePath("/admin/crm", "layout");
+    // The public lead form follows the Requests switch, so every public page is rebuilt.
+    if (m === "requests") revalidatePath("/", "layout");
     return { ok: true, message: `${MODULE_LABEL[m]} now run on ${source === "crm" ? "the CRM" : "Jobber"}.` };
   } catch (err) {
     return fail(err);

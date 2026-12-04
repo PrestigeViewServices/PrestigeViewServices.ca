@@ -45,3 +45,26 @@ export function mapsLink(p: { streetAddress: string; city: string; region?: stri
   const q = p.lat != null && p.lng != null ? `${p.lat},${p.lng}` : `${p.streetAddress}, ${p.city}, ${p.region ?? "ON"}`;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
+
+/** The Toronto wall-clock time at `d`, expressed as if it were UTC. */
+function torontoWallAsUtc(d: Date): number {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: CRM_TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute));
+}
+
+/** "2026-12-08T09:30" typed in Toronto time -> the real instant. Null when it is not in that shape. */
+export function torontoLocalToDate(local: string | null | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec((local ?? "").trim());
+  if (!m) return null;
+  const want = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  let guess = want + 5 * 3_600_000;
+  for (let i = 0; i < 3; i++) guess += want - torontoWallAsUtc(new Date(guess));
+  return new Date(guess);
+}
+
+/** The opposite: an instant -> "2026-12-08T09:30" in Toronto time, for a datetime-local input. */
+export function dateToTorontoLocal(d: Date | null | undefined): string {
+  if (!d) return "";
+  return new Date(torontoWallAsUtc(d)).toISOString().slice(0, 16);
+}

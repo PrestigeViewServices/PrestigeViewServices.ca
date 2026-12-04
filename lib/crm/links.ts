@@ -1,0 +1,64 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { siteConfig } from "@/lib/site";
+
+/**
+ * Secure client links (quotes now; invoices and the client hub in Phase 5).
+ *
+ * A link is the record id plus a signature: the first 22 characters of
+ * HMAC-SHA256(secret, "quote:<id>:<linkVersion>"). Nothing secret is stored in
+ * the database, a link cannot be guessed, and bumping the record's
+ * linkVersion cancels every link sent so far.
+ *
+ * The secret is CRM_LINK_SECRET, else ADMIN_SESSION_SECRET. The admin
+ * PASSWORD is deliberately never used: a link is public, and a signature made
+ * from a password would let anyone holding a link test password guesses.
+ * With no secret set, links cannot be made or opened (fail closed).
+ */
+
+const ID = /^c[a-z0-9]{15,35}$/;
+const TOKEN = /^[A-Za-z0-9_-]{22}$/;
+
+function key(): Buffer | null {
+  const raw = (process.env.CRM_LINK_SECRET || process.env.ADMIN_SESSION_SECRET || "").trim();
+  if (raw.length < 16) return null;
+  // Domain separation: this key is never the one that signs staff sessions.
+  return createHmac("sha256", raw).update("pvs-crm-client-links-v1").digest();
+}
+
+export function linksConfigured(): boolean {
+  return key() !== null;
+}
+
+function sign(scope: string, id: string, version: number): string | null {
+  const k = key();
+  if (!k) return null;
+  return createHmac("sha256", k).update(`${scope}:${id}:${version}`).digest("base64url").slice(0, 22);
+}
+
+/** "/q/<id>-<token>", or null when no link secret is set. */
+export function quotePath(id: string, linkVersion: number): string | null {
+  const token = sign("quote", id, linkVersion);
+  return token ? `/q/${id}-${token}` : null;
+}
+
+export function parseSlug(slug: string): { id: string; token: string } | null {
+  const at = slug.indexOf("-");
+  if (at < 0) return null;
+  const id = slug.slice(0, at);
+  const token = slug.slice(at + 1);
+  if (!ID.test(id) || !TOKEN.test(token)) return null;
+  return { id, token };
+}
+
+export function checkQuoteToken(id: string, linkVersion: number, token: string): boolean {
+  const want = sign("quote", id, linkVersion);
+  if (!want || !TOKEN.test(token)) return false;
+  const a = Buffer.from(want);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The public address of the site, with no trailing slash. */
+export function siteOrigin(): string {
+  return siteConfig.url.replace(/\/+$/, "");
+}

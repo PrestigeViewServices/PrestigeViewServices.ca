@@ -33,14 +33,16 @@ export const MODULE_LABEL: Record<CrmModule, string> = {
 export const MODULE_HELP: Record<CrmModule, string> = {
   clients:
     "On Jobber: names, phones, emails and addresses that came from Jobber are locked here and refreshed by the import. On CRM: you edit them here and the import stops updating clients.",
-  requests: "Arrives in Phase 2.",
-  quotes: "Arrives in Phase 2.",
+  requests:
+    "On Jobber: the website request form keeps going where it goes today, and you can enter requests here by hand. On CRM: the website form lands in Requests here.",
+  quotes:
+    "On Jobber: you can build and send quotes here to try them, but every message stays a test and goes to the owner, never the client. On CRM: quote emails, texts and follow-ups reach clients (messaging must also be live).",
   jobs: "Arrives in Phase 3.",
   invoices: "Arrives in Phase 5.",
 };
 
 /** Modules whose screens exist. Later phases add to this list. */
-export const LIVE_MODULES: CrmModule[] = ["clients"];
+export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes"];
 
 const moduleKey = (m: CrmModule) => `module.${m}`;
 

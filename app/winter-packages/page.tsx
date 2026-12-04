@@ -22,6 +22,7 @@ import { ServiceAmbience } from "@/components/service-ambience";
 import { SamImage } from "@/components/sam";
 import { OfferCountdown } from "@/components/winter/offer-countdown";
 import { PackageSelector } from "@/components/winter/package-selector";
+import { LeadForm } from "@/components/lead-form";
 import { PortalShowcase } from "@/components/winter/portal-showcase";
 import { LiveFleetMapSection } from "@/components/winter/live-fleet-map";
 import {
@@ -347,7 +348,7 @@ export default function WinterPackagesPage() {
       <PortalShowcase />
 
       {/* ── Selector, add-ons, comparison, save card, quote form ── */}
-      <PackageSelector comparison={<ComparisonTable />} />
+      <PackageSelector comparison={<ComparisonTable />} form={<LeadForm id="quote-form" />} />
 
       {/* ── Urgency ── */}
       <OfferCountdown />

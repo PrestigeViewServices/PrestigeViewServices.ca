@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Phone, Mail, Clock, ShieldCheck, Sparkles } from "lucide-react";
-import { AuroraLeadForm } from "@/components/AuroraLeadForm";
+import { LeadForm } from "@/components/lead-form";
 import { QuotePhoto } from "@/components/quote-photo";
 import { SectionHeading } from "@/components/section-heading";
 import { ReviewCta } from "@/components/review-cta";
@@ -38,7 +38,7 @@ export default async function QuotePage() {
       <div className="mt-12 grid gap-8 lg:grid-cols-12">
         <div className="lg:col-span-7 space-y-6">
           <AccountSavingsBanner variant="strip" />
-          <AuroraLeadForm />
+          <LeadForm />
 
           <aside
             aria-label="Popular service combinations"

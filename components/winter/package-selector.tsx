@@ -57,8 +57,11 @@ type CardState =
  */
 export function PackageSelector({
   comparison,
+  form,
 }: {
   comparison?: React.ReactNode;
+  /** The lead form, rendered by the page so it can follow the CRM switch. Falls back to the Aurora form. */
+  form?: React.ReactNode;
 }) {
   const [tier, setTier] = useState<DrivewayTier | null>(null);
   const [pack, setPack] = useState<ShovelingTier>("NONE");
@@ -393,7 +396,7 @@ export function PackageSelector({
         </div>
 
         <div className="lg:col-span-7">
-          <AuroraLeadForm id="quote-form" />
+          {form ?? <AuroraLeadForm id="quote-form" />}
         </div>
       </section>
 
