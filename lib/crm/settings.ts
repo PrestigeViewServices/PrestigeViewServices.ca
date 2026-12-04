@@ -43,11 +43,12 @@ export const MODULE_HELP: Record<CrmModule, string> = {
     "On Jobber: you can build jobs, a schedule and routes here and send a day to the crew app when you choose, and Jobber stays your record of what is booked. On CRM: this schedule is the record, and the menu marks Jobs as live.",
   inbox:
     "On Jobber: replies you write in the Inbox stay a test and go to the owner, never the client, and incoming texts are still shown. On CRM: replies you send from the Inbox reach the client (messaging must also be live).",
-  invoices: "Arrives in Phase 5.",
+  invoices:
+    "On Jobber: you can build invoices, log payments and try the client pay page here, but invoice emails, texts and receipts stay a test and go to the owner, never the client. Keep billing in Jobber, and do not bill the same work in both. On CRM: invoices, reminders and receipts reach clients (messaging must also be live), and the client page counts what is owed from here.",
 };
 
 /** Modules whose screens exist. Later phases add to this list. */
-export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes", "jobs", "inbox"];
+export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes", "jobs", "inbox", "invoices"];
 
 const moduleKey = (m: CrmModule) => `module.${m}`;
 

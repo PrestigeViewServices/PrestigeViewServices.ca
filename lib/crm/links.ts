@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { siteConfig } from "@/lib/site";
 
 /**
- * Secure client links (quotes now; invoices and the client hub in Phase 5).
+ * Secure client links: quotes, job complete pages, invoices and the client hub.
  *
  * A link is the record id plus a signature: the first 22 characters of
  * HMAC-SHA256(secret, "quote:<id>:<linkVersion>"). Nothing secret is stored in
@@ -71,6 +71,28 @@ export function checkVisitToken(id: string, linkVersion: number, token: string):
   const b = Buffer.from(token);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+function check(scope: string, id: string, version: number, token: string): boolean {
+  const want = sign(scope, id, version);
+  if (!want || !TOKEN.test(token)) return false;
+  const a = Buffer.from(want);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** "/pay/<id>-<token>": a client's invoice, where they can pay it. */
+export function invoicePath(id: string, linkVersion: number): string | null {
+  const token = sign("invoice", id, linkVersion);
+  return token ? `/pay/${id}-${token}` : null;
+}
+export const checkInvoiceToken = (id: string, linkVersion: number, token: string) => check("invoice", id, linkVersion, token);
+
+/** "/hub/<client id>-<token>": the client hub (visits, quotes, invoices, ask for more work). */
+export function hubPath(customerId: string, hubLinkVersion: number): string | null {
+  const token = sign("hub", customerId, hubLinkVersion);
+  return token ? `/hub/${customerId}-${token}` : null;
+}
+export const checkHubToken = (customerId: string, hubLinkVersion: number, token: string) => check("hub", customerId, hubLinkVersion, token);
 
 /** The public address of the site, with no trailing slash. */
 export function siteOrigin(): string {

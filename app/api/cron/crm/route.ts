@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { SYSTEM_ACTOR } from "@/lib/crm/activity";
+import { runInstallments, runOverdueReminders } from "@/lib/crm/invoices";
 import { cronJobberImport } from "@/lib/crm/jobber-import";
 import { extendRecurringJobs } from "@/lib/crm/jobs";
 import { deliverDue } from "@/lib/crm/messaging";
+import { syncQbo } from "@/lib/crm/qbo";
 import { runQuoteFollowUps } from "@/lib/crm/quotes";
 import { runVisitReminders } from "@/lib/crm/reminders";
 
@@ -15,10 +17,13 @@ export const dynamic = "force-dynamic";
  * Daily CRM housekeeping (see vercel.json), at 10 a.m. Toronto time in
  * winter and 11 a.m. in summer, so texts never land in quiet hours.
  *
- *   1. Queue the quote follow-ups and visit reminders that have come due
- *      (each off unless the owner switched it on), then deliver everything
- *      waiting in the outbox. All idempotent: running this twice sends
- *      nothing twice.
+ *   1. Queue the quote follow-ups, visit reminders and overdue-invoice
+ *      reminders that have come due (each off unless the owner switched it
+ *      on), then deliver everything waiting in the outbox. All idempotent:
+ *      running this twice sends nothing twice.
+ *   1b. Draft the invoices for scheduled payments coming due (drafts only,
+ *      never sent), and copy sent invoices and payments to QuickBooks when the
+ *      owner has switched that on.
  *   2. Top up the visits of repeating jobs so the schedule always reaches
  *      about ten weeks ahead. Never makes the same visit twice.
  *   3. Refresh the copy of Jobber's data, once the first import has been run
@@ -45,13 +50,16 @@ export async function GET(req: NextRequest) {
   // Messages first: they are quick, and the import can use up the rest of the time.
   const followUps = await step(() => runQuoteFollowUps(db));
   const reminders = await step(() => runVisitReminders(db));
+  const overdue = await step(() => runOverdueReminders(db));
   const outbox = await step(() => deliverDue(db, { limit: 200 }));
+  const installments = await step(() => runInstallments(db));
+  const quickbooks = await step(() => syncQbo(db, { limit: 40 }));
   const visits = await step(() => extendRecurringJobs(db, SYSTEM_ACTOR));
   const jobber = await step(async () => {
     const status = await cronJobberImport(db, 200_000);
     return { label: status.label, percent: status.percent, counts: status.state?.counts ?? null };
   });
   // A step failed only when it threw (a string). The outbox also reports a COUNT called "failed", which is not that.
-  const failed = [followUps, reminders, outbox, visits, jobber].some((r) => !!r && typeof r === "object" && typeof (r as { failed?: unknown }).failed === "string");
-  return NextResponse.json({ ok: !failed, followUps, reminders, outbox, visits, jobber }, { status: failed ? 500 : 200 });
+  const failed = [followUps, reminders, overdue, outbox, installments, quickbooks, visits, jobber].some((r) => !!r && typeof r === "object" && typeof (r as { failed?: unknown }).failed === "string");
+  return NextResponse.json({ ok: !failed, followUps, reminders, overdue, outbox, installments, quickbooks, visits, jobber }, { status: failed ? 500 : 200 });
 }

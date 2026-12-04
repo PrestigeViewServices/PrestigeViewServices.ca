@@ -96,7 +96,7 @@ New tables by phase:
 | 2 | `CrmRequest`, `CrmCatalogItem`, `CrmQuote`, `CrmQuoteLine`, `CrmOutbox`, `CrmJob`, `CrmJobLine` (a converted quote needs somewhere to land) |
 | 3 | `CrmVisit`, `CrmVisitLine`, `CrmTimeEntry`, plus scheduling columns on `CrmJob` |
 | 4 | `CrmThread`, `CrmMessage`, `CrmTemplate`, `CrmReminderRule`, `CrmSavedReply`, plus `clientReply`, `clientReplyAt`, `linkVersion` on `CrmVisit` |
-| 5 | `CrmInvoice`, `CrmInvoiceLine`, `CrmPayment`, `CrmCreditEntry`, `CrmInstallment`, `CrmHubToken` |
+| 5 | `CrmInvoice`, `CrmInvoiceLine`, `CrmPayment`, `CrmCreditEntry`, `CrmInstallment`, plus `invoiceId` on `CrmVisit` and `hubLinkVersion` on `Customer` (no hub token table: the hub link is signed like the others) |
 | 6 | none (reports read existing tables) |
 
 Every create, edit, status change, import and send writes an `ActivityLog` row
@@ -115,7 +115,8 @@ Staff (`/admin/crm`, inside the existing admin shell):
   `/admin/crm/schedule` (week, day, month, list, map), `/admin/crm/routes`
 - P4: `/admin/crm/inbox`, `/[id]`, `/admin/crm/messages` (automations, reminder
   times, wording, saved replies, text number setup)
-- P5: `/admin/crm/invoices`, `/[id]`, `/admin/crm/payments`
+- P5: `/admin/crm/invoices`, `/batch`, `/[id]`, `/admin/crm/payments`,
+  `/admin/crm/billing` (owner: terms, Stripe, QuickBooks)
 - P6: `/admin/crm/reports`
 
 Public, by secure link. The link is `/q/<quote id>-<signature>`: the signature
@@ -131,12 +132,13 @@ pages load no analytics, send no referrer and are closed to search engines.
   which writes a `CrmRequest`. They switch together so leads never split
   between two systems.
 - P4: `/v/[slug]` visit summary (what was done and the crew's photos; no prices)
-- P5: `/pay/[token]` invoice page, `/hub/[token]` client hub
+- P5: `/pay/[slug]` invoice page, `/hub/[slug]` client hub
 
 Machine endpoints: `/api/cron/crm` (one idempotent runner for follow-ups,
 reminders, visit generation, overdue checks), `/api/crm/twilio` (inbound SMS,
 signature checked), `/api/crm/stripe` (webhook, signature checked),
-`/api/crm/qbo/*` (OAuth).
+`/api/crm/qbo/*` (OAuth), `/api/crm/pay` (starts a card checkout from the pay
+page), `/api/crm/hub` (a request for more work from the client hub).
 
 ## Phases (one pull request each, stacked)
 
@@ -252,6 +254,61 @@ for the core logic (`npm test`), and a phone and laptop checklist in
   written in the inbox reach real clients only when messaging is live and
   that switch is on the CRM.
 
+## Phase 5 as built (invoices, payments, client hub, QuickBooks)
+
+- **Nothing is on by default.** Sending an invoice is always a button you
+  press, and it is a test to the owner until messaging is live and Invoices
+  is switched to the CRM. Overdue reminders and receipts are their own
+  switches (off). QuickBooks is off until connected, mapped and switched on.
+  Card payment is off until the Stripe keys are in Vercel.
+- **Invoices** come from one visit, a client's finished visits, a whole job,
+  a blank sheet, or in a batch (one draft per client). A visit can be on one
+  invoice only. Numbers count up and are always above Jobber's highest
+  number in the import, so the two never share a number. HST is 13% on
+  taxable lines, worked out the same way as quotes.
+- **A sent invoice is locked**, so it always matches what the client
+  received. To change it: void it (number kept, visits freed) and issue a
+  new one. An invoice with payments cannot be voided until they are refunded.
+- **Payments**: e-transfer, cash, cheque, card, other. Less than the balance
+  leaves it partly paid. More than the balance becomes client credit. Money
+  with no invoice is held as credit. Credit is used on an invoice with one
+  press. Refunds are recorded by an owner (credit is taken back first, then
+  the invoice reopens). Two payments at the same moment cannot both count
+  twice, and a repeated card notice from Stripe changes nothing.
+- **Deposits** are their own invoice with no HST. Paying one puts the same
+  amount on the client's credit, to use on the final invoice. Whether HST
+  should be charged on the deposit itself is an accountant question (open
+  question 13).
+- **Payment schedules** (snow contracts, big installs): a fixed-price job
+  can be split into up to 24 dated payments. Each becomes a draft invoice 7
+  days before its date (the days are a setting) and the bell says so.
+  Drafts are never sent automatically. Voiding one puts that payment back
+  on the schedule, so it is drafted again next morning unless the schedule
+  is changed.
+- **Overdue reminders**: 3, 10 and 21 days after the due date by default,
+  one message per step, by the client's preferred way.
+- **Stripe**: the client pays the full balance from the pay page, with the
+  option to save the card. A saved card can be charged from the invoice
+  page. Card details never touch this site. Refund card payments in Stripe:
+  they record themselves here. A card payment for an invoice that was voided
+  in the meantime is kept as client credit.
+- **Client hub** (`/hub/...`): upcoming visits, quotes to approve, invoices
+  to pay, and a request-more-work form that marks the services the client
+  already has. One link per client; "Cancel old links" replaces it.
+- **QuickBooks Online**: one way, CRM to QuickBooks. Sent invoices (same
+  number), voids and money received go over; each record carries a fixed id
+  so a retry can never make a second copy. Clients are matched by name or
+  created. Deposit requests are not sent as sales; the deposit money goes
+  over as an unapplied payment, as does any overpayment. **Refunds are not
+  sent: enter those in QuickBooks by hand.** The connection token is stored
+  encrypted. Nothing is ever read back from QuickBooks into the CRM.
+- **Where it shows up**: client page Billing tab (invoices, credit, cards,
+  hub link), job page Billing panel, visit page ("Billed on invoice #"),
+  CRM Home money tiles.
+- **Differences from the plan**: no `CrmHubToken` table (signed links
+  instead, same as quotes); online payment is for the full balance only
+  (part payments are logged by staff); refunds are not synced to QuickBooks.
+
 ## Messages to clients (from Phase 2 on)
 
 Everything a client could receive goes through one outbox (`CrmOutbox`).
@@ -273,7 +330,7 @@ Everything a client could receive goes through one outbox (`CrmOutbox`).
   The importer asks Jobber which fields exist and only requests those, and logs
   anything it could not read, but the first real import is the real test.
 - **Twilio, Stripe, QuickBooks.** Built against their documented HTTP APIs and
-  unit tested with recorded-shape payloads. None has been run against a live
+  tested against stand-ins (a signed fake Stripe event, a pretend QuickBooks). None has been run against a live
   account. Each stays off until its keys are in Vercel and you switch it on.
 - **Vercel plan.** I could not read which plan the site is on. By-the-hour
   reminders need a runner that fires more than once a day, which the free
@@ -319,3 +376,9 @@ Everything a client could receive goes through one outbox (`CrmOutbox`).
    hourly and reminders can go out by the hour (and quiet-hour texts go at
    8 a.m. sharp instead of with the morning run). On the free plan they stay
    once a morning.
+13. Deposits and HST. A deposit invoice here carries no HST; the tax is
+   charged on the final invoice. Some accountants want HST collected on the
+   deposit instead. Ask yours; the deposit line can be made taxable if so.
+14. QuickBooks mapping. One product/service for everything, or one per
+   service type (lawn, exterior, snow, interlock, lights)? Both are
+   supported on Billing Setup; the default is one for everything.

@@ -165,7 +165,7 @@ export function JobEditor({
               <option value="per_visit">Each visit is billed</option>
               <option value="fixed">One fixed price for the whole job</option>
             </select>
-            <p className={hint}>Invoicing arrives in Phase 5. This sets how revenue is counted for job costing.</p>
+            <p className={hint}>Each visit: every finished visit is invoiced for its own lines. Fixed price: one invoice, or a payment schedule, set in Billing on this page.</p>
           </div>
         </div>
 

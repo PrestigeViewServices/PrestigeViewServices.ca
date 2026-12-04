@@ -14,7 +14,7 @@ import { addDays, DIVISION_LABEL, DIVISIONS } from "./schedule-shared";
  * Even when on, messaging test mode and the module switches still decide
  * whether a client or only the owner receives it.
  */
-export const AUTOMATIONS = ["visit_reminder", "on_my_way", "visit_complete", "review_request", "invoice_reminder"] as const;
+export const AUTOMATIONS = ["visit_reminder", "on_my_way", "visit_complete", "review_request", "invoice_reminder", "payment_receipt"] as const;
 export type Automation = (typeof AUTOMATIONS)[number];
 
 export const AUTOMATION_LABEL: Record<Automation, string> = {
@@ -22,7 +22,8 @@ export const AUTOMATION_LABEL: Record<Automation, string> = {
   on_my_way: "On-my-way text",
   visit_complete: "Job complete message",
   review_request: "Review request",
-  invoice_reminder: "Invoice and overdue reminders",
+  invoice_reminder: "Overdue invoice reminders",
+  payment_receipt: "Payment receipts",
 };
 
 export const AUTOMATION_HELP: Record<Automation, string> = {
@@ -30,7 +31,8 @@ export const AUTOMATION_HELP: Record<Automation, string> = {
   on_my_way: "Texts the client when the crew presses On my way in the crew app.",
   visit_complete: "Tells the client the visit is done, with a private link to the crew's photos.",
   review_request: "Asks for a review a set time after a completed visit. At most one request per client every 90 days.",
-  invoice_reminder: "Sends the invoice and reminds when it is overdue. Starts working when invoices arrive in Phase 5.",
+  invoice_reminder: "Reminds the client when an invoice is past due, on the days set in Billing settings. Sending the invoice itself is always something you press.",
+  payment_receipt: "Sends the client a receipt when a payment is recorded here or a card payment goes through.",
 };
 
 export const automationKey = (a: Automation) => `auto.${a}`;
@@ -47,6 +49,7 @@ export const TEMPLATE_KINDS = [
   "visit_review",
   "invoice_sent",
   "invoice_overdue",
+  "payment_receipt",
 ] as const;
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
 export type MsgChannel = "sms" | "email";
@@ -61,6 +64,7 @@ export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
   visit_review: "Review request",
   invoice_sent: "Invoice sent",
   invoice_overdue: "Invoice overdue",
+  payment_receipt: "Payment receipt",
 };
 
 /** Which automation switch a template belongs to. */
@@ -74,6 +78,7 @@ export const TEMPLATE_AUTOMATION: Record<TemplateKind, Automation> = {
   visit_review: "review_request",
   invoice_sent: "invoice_reminder",
   invoice_overdue: "invoice_reminder",
+  payment_receipt: "payment_receipt",
 };
 
 /** Templates that only make sense as a text. */
@@ -94,6 +99,8 @@ export const MERGE_FIELDS: { key: string; label: string; sample: string }[] = [
   { key: "amount_due", label: "Amount due", sample: "$248.60" },
   { key: "due_date", label: "Due date", sample: "June 18" },
   { key: "pay_link", label: "Private link to pay the invoice", sample: "https://example.com/pay/abc" },
+  { key: "amount_paid", label: "Amount paid", sample: "$100.00" },
+  { key: "balance", label: "Balance left", sample: "$148.60" },
 ];
 
 export const SAMPLE_FIELDS: Record<string, string> = Object.fromEntries(MERGE_FIELDS.map((f) => [f.key, f.sample]));
@@ -144,6 +151,13 @@ export const DEFAULT_TEMPLATES: Record<TemplateKind, Partial<Record<MsgChannel, 
     email: {
       subject: "Reminder: invoice #{{invoice_number}} is past due",
       body: "Hi {{name}},\n\nA friendly reminder that invoice #{{invoice_number}} for {{amount_due}} was due {{due_date}}. You can view and pay it here:\n{{pay_link}}\n\nIf you have already paid, thank you, and please ignore this note.\n\n{{business}}",
+    },
+  },
+  payment_receipt: {
+    sms: { subject: null, body: "Thanks {{name}}, we received {{amount_paid}} for invoice #{{invoice_number}}. Balance left: {{balance}}." },
+    email: {
+      subject: "Receipt for your payment of {{amount_paid}}",
+      body: "Hi {{name}},\n\nThank you. We received your payment of {{amount_paid}} for invoice #{{invoice_number}}.\n\nBalance left on this invoice: {{balance}}.\n\nYou can see the invoice here:\n{{pay_link}}\n\n{{business}}",
     },
   },
 };
