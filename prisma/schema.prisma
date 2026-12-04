@@ -436,6 +436,18 @@ model Customer {
   crmVisits      CrmVisit[]
   crmThread      CrmThread?
 
+  // ---- CRM Phase 5 (all additive) ----
+  /// Stripe's id for this client ("cus_..."), set the first time they pay by card.
+  stripeCustomerId String?
+  /// QuickBooks Online's id for this client, set by the sync.
+  qboCustomerId    String?
+  /// Bump to cancel every client hub link sent so far.
+  hubLinkVersion   Int              @default(0)
+  crmInvoices      CrmInvoice[]
+  crmPayments      CrmPayment[]
+  crmCredits       CrmCreditEntry[]
+  crmInstallments  CrmInstallment[]
+
   @@index([lastName, firstName])
   @@index([email])
   @@index([createdAt])
@@ -482,6 +494,7 @@ model Property {
   crmQuotes   CrmQuote[]
   crmJobs     CrmJob[]
   crmVisits   CrmVisit[]
+  crmInvoices CrmInvoice[]
 
   @@index([customerId])
   @@index([city])
@@ -1957,8 +1970,10 @@ model CrmJob {
   generatedThrough String?
   completedAt      DateTime?
 
-  lines  CrmJobLine[]
-  visits CrmVisit[]
+  lines        CrmJobLine[]
+  visits       CrmVisit[]
+  invoices     CrmInvoice[]
+  installments CrmInstallment[]
 
   @@index([status, createdAt])
   @@index([customerId])
@@ -2041,10 +2056,16 @@ model CrmVisit {
   timeEntries CrmTimeEntry[]
   stop        GamePlanStop?
 
+  // ---- CRM Phase 5 (additive) ----
+  /// The invoice that billed this visit. Null = not invoiced yet.
+  invoiceId String?
+  invoice   CrmInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
   @@index([date, crewId, sortOrder])
   @@index([jobId, date])
   @@index([customerId])
   @@index([status, date])
+  @@index([invoiceId])
 }
 
 model CrmVisitLine {
@@ -2167,4 +2188,153 @@ model CrmSavedReply {
   body      String
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// CRM Phase 5: invoices, payments, client credit and payment schedules.
+// ---------------------------------------------------------------------------
+
+/// An invoice. Editable while it is a draft; once sent it is locked (void it
+/// and issue a new one to change it), so what the client saw never changes.
+model CrmInvoice {
+  id            String    @id @default(cuid())
+  /// Given out in order by the app, continuing from the owner's starting number.
+  number        Int       @unique
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId    String?
+  property      Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  jobId         String?
+  job           CrmJob?   @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  /// "standard": bills work. "deposit": asks for money up front; paying it
+  /// becomes client credit that is applied to a later invoice.
+  kind          String    @default("standard")
+  title         String
+  /// "draft" | "sent" | "partial" | "paid" | "void". Overdue is worked out from the due date.
+  status        String    @default("draft")
+  /// YYYY-MM-DD in business time.
+  issueDate     String?
+  dueDate       String?
+  subtotalCents Int       @default(0)
+  taxCents      Int       @default(0)
+  totalCents    Int       @default(0)
+  /// Payments and credit applied to this invoice, less refunds.
+  paidCents     Int       @default(0)
+  /// Shown to the client above the lines.
+  message       String?
+  terms         String?
+  /// Bump to cancel every pay link sent so far.
+  linkVersion   Int       @default(0)
+  sentAt        DateTime?
+  viewedAt      DateTime?
+  paidAt        DateTime?
+  voidedAt      DateTime?
+  voidReason    String?
+  qboInvoiceId  String?
+  qboSyncedAt   DateTime?
+  /// Why the last QuickBooks sync of this invoice failed, in plain words.
+  qboError      String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lines       CrmInvoiceLine[]
+  payments    CrmPayment[]
+  visits      CrmVisit[]
+  installment CrmInstallment?
+
+  @@index([status, dueDate])
+  @@index([customerId, createdAt])
+  @@index([jobId])
+}
+
+model CrmInvoiceLine {
+  id             String     @id @default(cuid())
+  invoiceId      String
+  invoice        CrmInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  sort           Int        @default(0)
+  name           String
+  description    String?
+  qtyHundredths  Int        @default(100)
+  unitPriceCents Int        @default(0)
+  taxable        Boolean    @default(true)
+  /// The visit this line bills, when the invoice was made from visits.
+  visitId        String?
+
+  @@index([invoiceId, sort])
+}
+
+/// Money in (or, when negative, a refund). One row per movement of money,
+/// plus one row each time client credit is used on an invoice (method "credit").
+model CrmPayment {
+  id            String      @id @default(cuid())
+  customerId    String
+  customer      Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  invoiceId     String?
+  invoice       CrmInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  /// What moved. Positive = received, negative = refunded.
+  amountCents   Int
+  /// How much of it counts against the invoice. The rest became client credit.
+  appliedCents  Int         @default(0)
+  /// "card" | "etransfer" | "cash" | "cheque" | "credit" | "other"
+  method        String
+  /// Cheque number, e-transfer confirmation, and so on.
+  reference     String?
+  note          String?
+  receivedAt    DateTime    @default(now())
+  /// Stripe's id for this payment or refund. Unique, so a repeated webhook changes nothing.
+  stripeId      String?     @unique
+  /// For a refund: the payment it gives back.
+  refundOfId    String?
+  qboPaymentId  String?
+  qboSyncedAt   DateTime?
+  qboError      String?
+  createdByName String?
+  createdAt     DateTime    @default(now())
+
+  @@index([customerId, receivedAt])
+  @@index([invoiceId])
+  @@index([receivedAt])
+}
+
+/// A client's credit ledger. Positive rows add credit (deposit paid,
+/// overpayment, goodwill); negative rows use it. The balance is the sum.
+model CrmCreditEntry {
+  id            String   @id @default(cuid())
+  customerId    String
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amountCents   Int
+  reason        String
+  invoiceId     String?
+  paymentId     String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  @@index([customerId, createdAt])
+}
+
+/// One instalment of a contract's payment schedule (for example a seasonal
+/// snow contract billed in four parts). The daily runner turns it into a
+/// draft invoice shortly before it is due; staff review and send it.
+model CrmInstallment {
+  id          String      @id @default(cuid())
+  jobId       String
+  job         CrmJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sort        Int         @default(0)
+  label       String
+  /// YYYY-MM-DD in business time.
+  dueDate     String
+  /// Before tax.
+  amountCents Int
+  taxable     Boolean     @default(true)
+  /// "scheduled" | "invoiced" | "cancelled"
+  status      String      @default("scheduled")
+  invoiceId   String?     @unique
+  invoice     CrmInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+
+  @@index([status, dueDate])
+  @@index([jobId, sort])
 }

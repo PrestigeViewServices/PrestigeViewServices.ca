@@ -14,7 +14,7 @@ export function TrackPageview() {
 
   useEffect(() => {
     // Secret-link pages (a client's quote) are never recorded: the address is the key.
-    if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/q/") || pathname.startsWith("/v/")) return;
+    if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/q/") || pathname.startsWith("/v/") || pathname.startsWith("/pay/") || pathname.startsWith("/hub/")) return;
     if (last.current === pathname) return;
     last.current = pathname;
 

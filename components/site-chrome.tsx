@@ -10,7 +10,7 @@ import { usePathname } from "next/navigation";
  */
 export function isPrivateLinkPath(pathname: string | null | undefined): boolean {
   const p = pathname ?? "/";
-  return p.startsWith("/q/") || p.startsWith("/v/");
+  return p.startsWith("/q/") || p.startsWith("/v/") || p.startsWith("/pay/") || p.startsWith("/hub/");
 }
 
 /**

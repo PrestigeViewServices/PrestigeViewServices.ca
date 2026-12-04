@@ -11,9 +11,10 @@ import { btnDanger, btnGhost, hint, input, label } from "@/components/admin/crm/
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
-import { dayTime, mapsLink, oneLineAddress } from "@/lib/crm/format";
+import { dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { VISIT_BADGE, VISIT_CLOSED, VISIT_STATUS_LABEL, checklistToText, dayLong, hoursLabel, personMinutes, toChecks, windowLabel } from "@/lib/crm/schedule-shared";
+import { invoiceVisitsAction } from "../../invoice-actions";
 import { addTimeAction, deleteTimeAction, moveVisitAction, visitStatusAction } from "../../job-actions";
 import { clearReplyAction, openThreadAction } from "../../message-actions";
 
@@ -27,7 +28,8 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   const v = await db.crmVisit.findUnique({
     where: { id },
     include: {
-      job: { select: { id: true, number: true, title: true, status: true, kind: true } },
+      job: { select: { id: true, number: true, title: true, status: true, kind: true, billing: true } },
+      invoice: { select: { id: true, number: true, status: true } },
       customer: { select: { id: true, firstName: true, lastName: true, companyName: true, kind: true, phone: true } },
       property: true,
       crew: { select: { name: true } },
@@ -126,6 +128,22 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
               <div><dt className="text-slate-500">Started</dt><dd className="text-slate-200">{v.startedAt ? dayTime(v.startedAt) : "Not yet"}</dd></div>
               <div><dt className="text-slate-500">Completed</dt><dd className="text-slate-200">{v.completedAt ? `${dayTime(v.completedAt)}${v.completedByName ? ` by ${v.completedByName}` : ""}` : "Not yet"}</dd></div>
             </dl>
+            {v.status === "completed" && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3 text-[13px]">
+                {v.invoice ? (
+                  <span className="text-slate-300">Billed on <Link href={`/admin/crm/invoices/${v.invoice.id}`} className="text-primary hover:underline">invoice #{v.invoice.number}</Link>{v.invoice.status === "draft" ? " (draft, not sent yet)" : ""}</span>
+                ) : v.job.billing === "fixed" ? (
+                  <span className="text-slate-400">Part of a fixed-price job. It is billed from the <Link href={`/admin/crm/jobs/${v.job.id}`} className="text-primary hover:underline">job page</Link>.</span>
+                ) : v.subtotalCents > 0 ? (
+                  <ActionForm action={invoiceVisitsAction} quiet>
+                    <input type="hidden" name="visitId" value={v.id} />
+                    <SubmitButton className={adminBtn.secondary}>Invoice this visit ({money(v.subtotalCents)})</SubmitButton>
+                  </ActionForm>
+                ) : (
+                  <span className="text-slate-400">Nothing to bill on this visit.</span>
+                )}
+              </div>
+            )}
             <p className={`${hint} flex items-center gap-1.5`}>
               <Smartphone className="h-3.5 w-3.5" />
               {v.stop

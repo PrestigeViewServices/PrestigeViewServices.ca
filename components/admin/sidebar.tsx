@@ -47,6 +47,9 @@ import {
   Hammer,
   CalendarRange,
   Route,
+  Receipt,
+  Banknote,
+  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -132,10 +135,13 @@ const groups: NavGroup[] = [
       { href: "/admin/crm/jobs", label: "Jobs", icon: Hammer },
       { href: "/admin/crm/schedule", label: "Schedule", icon: CalendarRange },
       { href: "/admin/crm/routes", label: "Routes", icon: Route },
+      { href: "/admin/crm/invoices", label: "Invoices", icon: Receipt },
+      { href: "/admin/crm/payments", label: "Payments", icon: Banknote },
       { href: "/admin/crm/catalog", label: "Price List", icon: Tags },
       { href: "/admin/crm/inbox", label: "Inbox", icon: MessagesSquare },
       { href: "/admin/crm/messages", label: "Reminders & Wording", icon: BellRing },
       { href: "/admin/crm/outbox", label: "Message Outbox", icon: Send },
+      { href: "/admin/crm/billing", label: "Billing Setup", icon: CreditCard },
       { href: "/admin/crm/settings", label: "CRM Settings", icon: Wrench },
     ],
   },

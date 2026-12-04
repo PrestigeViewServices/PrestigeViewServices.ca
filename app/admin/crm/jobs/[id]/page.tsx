@@ -6,15 +6,19 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { ActivityList } from "@/components/admin/crm/activity-list";
+import { InstallmentsEditor } from "@/components/admin/crm/installments-editor";
 import { JobEditor } from "@/components/admin/crm/job-editor";
 import { btnDanger, btnGhost, hint, input } from "@/components/admin/crm/styles";
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { day, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
+import { INVOICE_BADGE, INVOICE_LABEL, invoiceView } from "@/lib/crm/invoice-shared";
+import { centsToInput } from "@/lib/crm/quote-math";
 import { jobCosting, labourRateCents } from "@/lib/crm/jobs";
 import { CATEGORY_BADGE, torontoDay } from "@/lib/crm/quote-shared";
 import { DIVISION_LABEL, JOB_BADGE, JOB_STATUS_LABEL, VISIT_BADGE, VISIT_STATUS_LABEL, checklistToText, dayShort, hoursLabel, recurrenceLabel, windowLabel } from "@/lib/crm/schedule-shared";
+import { depositInvoiceAction, invoiceInstallmentAction, invoiceJobAction } from "../../invoice-actions";
 import { addVisitAction, jobStateAction } from "../../job-actions";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +40,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   });
   if (!job) notFound();
   const today = torontoDay();
-  const [actor, activity, crews, catalog, upcoming, waiting, past, counts, costing, rate] = await Promise.all([
+  const [actor, activity, crews, catalog, upcoming, waiting, past, counts, costing, rate, invoices, installments, toInvoice] = await Promise.all([
     getCrmActor(),
     activityFor(db, [{ entityType: "CrmJob", entityId: id }], 40),
     db.crew.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -47,7 +51,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     db.crmVisit.groupBy({ by: ["status"], where: { jobId: id }, _count: true }),
     jobCosting(db, id),
     labourRateCents(db),
+    db.crmInvoice.findMany({ where: { jobId: id }, orderBy: { number: "desc" }, take: 40, select: { id: true, number: true, kind: true, status: true, totalCents: true, paidCents: true, dueDate: true } }),
+    db.crmInstallment.findMany({ where: { jobId: id, status: { not: "cancelled" } }, orderBy: [{ dueDate: "asc" }, { sort: "asc" }], select: { id: true, label: true, dueDate: true, amountCents: true, taxable: true, status: true, invoice: { select: { id: true, number: true } } } }),
+    db.crmVisit.aggregate({ where: { jobId: id, status: "completed", invoiceId: null, subtotalCents: { gt: 0 } }, _count: true, _sum: { subtotalCents: true } }),
   ]);
+  const fixed = job.billing === "fixed";
+  const contractCents = job.lines.reduce((a, l) => a + Math.round((l.qtyHundredths * l.unitPriceCents) / 100), 0);
+  const billedStandard = invoices.some((i) => i.kind === "standard" && i.status !== "void");
+  const openInstallments = installments.filter((i) => i.status === "scheduled");
+  const hasDeposit = invoices.some((i) => i.kind === "deposit" && i.status !== "void");
   const owner = actor?.kind === "owner";
   const locked = job.status !== "active";
   const n = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
@@ -156,6 +168,98 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 </div>
                 <p className={hint}>No date = it waits in Unscheduled.</p>
               </ActionForm>
+            )}
+          </Panel>
+
+          <Panel title="Billing" subtitle={fixed ? (installments.length ? "Fixed price, paid on a schedule" : "Fixed price, one invoice") : "Billed for each finished visit"}>
+            {!fixed && (
+              toInvoice._count > 0 ? (
+                <ActionForm action={invoiceJobAction} quiet>
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <SubmitButton className={`${adminBtn.primary} w-full justify-center`}>Invoice {toInvoice._count} finished visit{toInvoice._count === 1 ? "" : "s"} ({money(toInvoice._sum.subtotalCents ?? 0)})</SubmitButton>
+                </ActionForm>
+              ) : (
+                <p className="text-[13px] text-slate-400">Nothing waiting to be invoiced.</p>
+              )
+            )}
+            {fixed && installments.length === 0 && (
+              billedStandard ? (
+                <p className="text-[13px] text-slate-400">This job has been invoiced.</p>
+              ) : (
+                <ActionForm action={invoiceJobAction} quiet>
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <SubmitButton className={`${adminBtn.primary} w-full justify-center`}>Create invoice ({money(contractCents)} before tax)</SubmitButton>
+                </ActionForm>
+              )
+            )}
+            {fixed && installments.length > 0 && (
+              <ul className="divide-y divide-white/[0.05]">
+                {installments.map((it) => (
+                  <li key={it.id} className="flex items-center justify-between gap-2 py-2 text-[13px] first:pt-0">
+                    <span className="min-w-0">
+                      <span className="block truncate text-slate-200">{it.label}</span>
+                      <span className="block text-[12px] text-slate-500">{dayShort(it.dueDate)} · {money(it.amountCents)}{it.taxable ? " + HST" : ""}</span>
+                    </span>
+                    {it.invoice ? (
+                      <Link href={`/admin/crm/invoices/${it.invoice.id}`} className="shrink-0 text-[12.5px] text-primary hover:underline">Invoice #{it.invoice.number}</Link>
+                    ) : (
+                      <ActionForm action={invoiceInstallmentAction} quiet className="shrink-0">
+                        <input type="hidden" name="installmentId" value={it.id} /><input type="hidden" name="jobId" value={job.id} />
+                        <SubmitButton className={btnGhost}>Invoice now</SubmitButton>
+                      </ActionForm>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {fixed && installments.length > 0 && openInstallments.length > 0 && <p className={hint}>Each payment becomes a draft invoice a few days before its date. Nothing is sent until you send it.</p>}
+
+            {invoices.length > 0 && (
+              <div className="mt-3 border-t border-white/[0.06] pt-3">
+                <p className="mb-1 text-[12px] font-medium text-slate-400">Invoices for this job</p>
+                <ul className="divide-y divide-white/[0.05]">
+                  {invoices.map((i) => {
+                    const view = invoiceView(i, today);
+                    return (
+                      <li key={i.id}>
+                        <Link href={`/admin/crm/invoices/${i.id}`} className="flex items-center justify-between gap-2 py-2 text-[13px] text-slate-200 hover:text-white">
+                          <span className="flex min-w-0 flex-wrap items-center gap-1.5">#{i.number}{i.kind === "deposit" ? " deposit" : ""} <Badge cls={INVOICE_BADGE[view]}>{INVOICE_LABEL[view]}</Badge></span>
+                          <span className="shrink-0 tabular-nums">{money(i.totalCents)}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {fixed && !billedStandard && (
+              <details className="mt-3 border-t border-white/[0.06] pt-3" open={false}>
+                <summary className="cursor-pointer text-[12.5px] text-slate-400 hover:text-white">{installments.length ? "Change the payment schedule" : "Split into scheduled payments"}</summary>
+                <div className="mt-2">
+                  <InstallmentsEditor
+                    jobId={job.id}
+                    jobTitle={job.title}
+                    contractCents={Math.max(0, contractCents - installments.filter((i) => i.status === "invoiced").reduce((a, i) => a + i.amountCents, 0))}
+                    today={today}
+                    initial={openInstallments.map((i) => ({ label: i.label, dueDate: i.dueDate, amountCents: i.amountCents, taxable: i.taxable }))}
+                  />
+                </div>
+              </details>
+            )}
+
+            {!hasDeposit && job.status === "active" && (
+              <details className="mt-3 border-t border-white/[0.06] pt-3">
+                <summary className="cursor-pointer text-[12.5px] text-slate-400 hover:text-white">Ask for a deposit{job.quote && job.quote.depositCents > 0 ? ` (quote says ${money(job.quote.depositCents)})` : ""}</summary>
+                <ActionForm action={depositInvoiceAction} quiet className="mt-2">
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <div className="flex gap-2">
+                    <input name="amount" aria-label="Deposit amount" inputMode="decimal" className={input} defaultValue={job.quote && job.quote.depositCents > 0 ? centsToInput(job.quote.depositCents) : ""} placeholder="250.00" />
+                    <SubmitButton className={`${adminBtn.secondary} h-10 shrink-0`}>Draft deposit invoice</SubmitButton>
+                  </div>
+                  <p className={hint}>When it is paid, the money sits as client credit and comes off the next invoice you apply it to.</p>
+                </ActionForm>
+              </details>
             )}
           </Panel>
 

@@ -4,7 +4,7 @@
  * example.com. No real customer appears in this file, and none ever should
  * (this repository is public).
  *
- *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs, visits and inbox conversations
+ *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs, visits, inbox conversations, invoices and payments
  *   npm run db:seed:crm -- --remove  take them out again
  *
  * Safety: it refuses to touch a database that is not on this computer unless
@@ -21,6 +21,8 @@ import { torontoDay } from "../lib/crm/quote-shared";
 import { addDays, jobInputSchema, type WorkLineInput } from "../lib/crm/schedule-shared";
 import { createRequest } from "../lib/crm/requests";
 import { handleInboundSms, sendReply } from "../lib/crm/inbox";
+import { depositInvoice, invoiceFromJob, invoiceInstallment, logManualPayment, markInvoiceSent, saveInstallments } from "../lib/crm/invoices";
+import { monthlyDates } from "../lib/crm/invoice-shared";
 import { templateFor, visitFields } from "../lib/crm/reminders";
 import { fillTemplate, type Senders } from "../lib/crm/messaging";
 import type { QuoteInput } from "../lib/crm/quote-shared";
@@ -268,6 +270,61 @@ async function addPhase4(ids: Record<number, string>) {
   console.log("Added 4 inbox conversations (one confirmed visit, one reschedule request, one unread question, one unknown number) and 3 saved replies.");
 }
 
+/* ---------- Phase 5: invoices, payments, a deposit and a payment schedule (all invented) ---------- */
+
+async function addPhase5(ids: Record<number, string>) {
+  const today = torontoDay();
+  const propOf = async (n: number) => (await db.property.findFirst({ where: { customerId: ids[n] }, orderBy: { createdAt: "asc" }, select: { id: true } }))?.id ?? "";
+  /** A one-off job finished on a past day, ready to bill. */
+  const finished = async (n: number, title: string, division: string, daysAgo: number, lines: WorkLineInput[]) => {
+    const id = await createJob(db, SAMPLE, { customerId: ids[n] });
+    await saveJob(db, SAMPLE, id, jobInputSchema.parse({ propertyId: await propOf(n), title, division, startDate: addDays(today, -daysAgo), durationMin: 60 }), lines);
+    const v = await db.crmVisit.findFirstOrThrow({ where: { jobId: id } });
+    await setVisitStatus(db, SAMPLE, v.id, "complete", "", new Date(`${addDays(today, -daysAgo)}T18:00:00Z`));
+    return id;
+  };
+  const pay = (n: number, invoiceId: string, amountCents: number, method: string, daysAgo: number, reference = "") =>
+    logManualPayment(db, SAMPLE, { customerId: ids[n], invoiceId }, { amountCents, method, reference, receivedOn: addDays(today, -daysAgo) }, { senders: NO_SEND });
+  /** Make an invoice look as if it went out some days ago. Seed only: the app never backdates. */
+  const backdate = (id: string, issuedDaysAgo: number, dueDaysFromToday: number) =>
+    db.crmInvoice.update({ where: { id }, data: { issueDate: addDays(today, -issuedDaysAgo), dueDate: addDays(today, dueDaysFromToday), sentAt: new Date(Date.now() - issuedDaysAgo * 86_400_000) } });
+
+  // 1. Paid in full: Devon's aeration, paid by cash.
+  const aeration = await invoiceFromJob(db, SAMPLE, await finished(4, "Core aeration", "lawn", 20, work("Core aeration")));
+  await markInvoiceSent(db, SAMPLE, aeration);
+  await backdate(aeration, 19, -5);
+  await pay(4, aeration, 13560, "cash", 12);
+
+  // 2. Part paid: Indigo's holiday lights (finished yesterday in the Phase 3 sample), $300 e-transfer so far.
+  const lightsJob = await db.crmJob.findFirstOrThrow({ where: { customerId: ids[10], division: "lights" }, select: { id: true } });
+  const lights = await invoiceFromJob(db, SAMPLE, lightsJob.id);
+  await markInvoiceSent(db, SAMPLE, lights);
+  await pay(10, lights, 30000, "etransfer", 0, "Sample e-transfer");
+
+  // 3. Past due: the dental office's snow contract, split into four payments. The first is out and late.
+  const snow = await db.crmJob.findFirstOrThrow({ where: { customerId: ids[5], division: "snow" }, select: { id: true } });
+  const dates = monthlyDates(addDays(today, -12), 4);
+  await saveInstallments(db, SAMPLE, snow.id, dates.map((d, i) => ({ label: `Snow season: payment ${i + 1} of 4`, dueDate: d, amountCents: 21250, taxable: true })));
+  const first = await db.crmInstallment.findFirstOrThrow({ where: { jobId: snow.id }, orderBy: { dueDate: "asc" } });
+  const late = await invoiceInstallment(db, SAMPLE, first.id, today);
+  await markInvoiceSent(db, SAMPLE, late);
+  await backdate(late, 26, -12);
+
+  // 4. A deposit, paid by cheque: Gray's interlock repair. The money now sits as client credit.
+  const interlock = await db.crmJob.findFirstOrThrow({ where: { customerId: ids[8], division: "interlock" }, select: { id: true } });
+  const deposit = await depositInvoice(db, SAMPLE, interlock.id, 40000);
+  await markInvoiceSent(db, SAMPLE, deposit);
+  await pay(8, deposit, 40000, "cheque", 2, "Cheque 1042 (sample)");
+
+  // 5. A draft waiting to be checked and sent: Casey's gutter cleaning.
+  await invoiceFromJob(db, SAMPLE, await finished(3, "Gutter cleaning", "exterior", 3, work("Gutter cleaning")));
+
+  // 6. Finished and not invoiced yet, so "Ready to invoice" has something in it: Blake's spring cleanup.
+  await finished(2, "Spring cleanup", "lawn", 2, work("Spring cleanup"));
+
+  console.log("Added 5 sample invoices (paid, part paid, past due, a paid deposit, a draft), 3 payments, a 4-part payment schedule and 1 finished job waiting to be invoiced.");
+}
+
 async function add() {
   await remove();
   const ids: Record<number, string> = {};
@@ -330,6 +387,7 @@ async function add() {
   await addPhase2(ids);
   await addPhase3(ids);
   await addPhase4(ids);
+  await addPhase5(ids);
   console.log(`Added ${CLIENTS.length} sample clients (tag "${TAG}"). Remove them with: npm run db:seed:crm -- --remove`);
 }
 

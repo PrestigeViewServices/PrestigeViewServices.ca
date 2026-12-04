@@ -34,6 +34,7 @@ export const REQUEST_SOURCE_LABEL: Record<string, string> = {
   door: "At the door",
   manual: "Entered by staff",
   jobber: "Jobber",
+  client_hub: "Client hub",
 };
 
 /** What a client can ask for. The public form and the staff form use the same list. */

@@ -20,9 +20,10 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
+import { CopyLink } from "@/components/admin/crm/copy-link";
 import { FileUploader } from "@/components/admin/crm/file-uploader";
 import { PropertyFields } from "@/components/admin/crm/property-fields";
-import { CONSENT_BADGE, STATUS_BADGE, btnDanger, btnGhost, chip, chipOn, input, label, textarea } from "@/components/admin/crm/styles";
+import { CONSENT_BADGE, STATUS_BADGE, btnDanger, btnGhost, chip, chipOn, hint, input, label, textarea } from "@/components/admin/crm/styles";
 import {
   addMethodAction,
   addNoteAction,
@@ -37,15 +38,20 @@ import {
   saveContactAction,
   savePropertyAction,
 } from "@/app/admin/crm/actions";
+import { adjustCreditAction, cancelHubLinksAction, createInvoiceAction, invoiceVisitsAction, recordPaymentAction, removeCardAction } from "@/app/admin/crm/invoice-actions";
 import { openThreadAction } from "@/app/admin/crm/message-actions";
 import { createQuoteAction } from "@/app/admin/crm/quote-actions";
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { SMS_CONSENT_LABEL, STATUS_LABEL, clientName, type ClientStatus, type SmsConsent } from "@/lib/crm/client-shared";
 import { ago, day, dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
+import { INVOICE_BADGE, INVOICE_LABEL, INVOICE_OPEN, METHOD_LABEL, PAYMENT_METHODS, invoiceView } from "@/lib/crm/invoice-shared";
+import { creditBalance } from "@/lib/crm/invoices";
 import { stagedWorkFor } from "@/lib/crm/jobber-import";
 import { JOBBER_KIND_LABEL, summarizeWork, type JobberKind, type WorkSummary } from "@/lib/crm/jobber-map";
-import { QUOTE_BADGE, QUOTE_STATUS_LABEL, REQUEST_BADGE, REQUEST_STATUS_LABEL, type QuoteStatus, type RequestStatus } from "@/lib/crm/quote-shared";
+import { hubPath, siteOrigin } from "@/lib/crm/links";
+import { QUOTE_BADGE, QUOTE_STATUS_LABEL, REQUEST_BADGE, REQUEST_STATUS_LABEL, torontoDay, type QuoteStatus, type RequestStatus } from "@/lib/crm/quote-shared";
+import { listCards, stripeConfigured, type SavedCard } from "@/lib/crm/stripe";
 import { moduleSource } from "@/lib/crm/settings";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +60,7 @@ const TABS = [
   { key: "overview", label: "Overview" },
   { key: "properties", label: "Properties" },
   { key: "work", label: "Work" },
+  { key: "billing", label: "Billing" },
   { key: "messages", label: "Messages" },
   { key: "notes", label: "Notes and files" },
   { key: "activity", label: "Activity" },
@@ -105,7 +112,31 @@ export default async function ClientPage({
   const now = new Date().toISOString();
   const upcoming = byKind("visit").filter((v) => (v.date ?? "") >= now && v.status !== "completed").reverse();
   const openQuotes = byKind("quote").filter((q) => /await|sent|draft|changes/.test(q.status ?? ""));
-  const owing = byKind("invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
+  const jobberOwing = byKind("invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
+
+  // Money: what is owed on CRM invoices, and any credit the client holds.
+  const today = torontoDay();
+  const needMoney = tab === "overview" || tab === "billing";
+  const [invoicesSource, crmOwed, credit] = needMoney
+    ? await Promise.all([
+        moduleSource(db, "invoices"),
+        db.crmInvoice.findMany({ where: { customerId: id, status: { in: INVOICE_OPEN } }, select: { totalCents: true, paidCents: true } }).then((rows) => rows.reduce((a, i) => a + Math.max(0, i.totalCents - i.paidCents), 0)),
+        creditBalance(db, id),
+      ])
+    : ["jobber" as const, 0, 0];
+  // Once invoicing is run from the CRM, the old Jobber copy no longer counts.
+  const owing = crmOwed + (invoicesSource === "crm" ? 0 : jobberOwing);
+  const billing =
+    tab === "billing"
+      ? await Promise.all([
+          db.crmInvoice.findMany({ where: { customerId: id }, orderBy: { number: "desc" }, take: 60, select: { id: true, number: true, title: true, kind: true, status: true, totalCents: true, paidCents: true, dueDate: true } }),
+          db.crmVisit.findMany({ where: { customerId: id, status: "completed", invoiceId: null, subtotalCents: { gt: 0 }, job: { billing: { not: "fixed" } } }, orderBy: { date: "asc" }, take: 100, select: { id: true, subtotalCents: true } }),
+          db.crmCreditEntry.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 12 }),
+          db.crmPayment.findMany({ where: { customerId: id }, orderBy: { receivedAt: "desc" }, take: 12, select: { id: true, amountCents: true, method: true, reference: true, receivedAt: true, invoice: { select: { id: true, number: true } } } }),
+          stripeConfigured() && client.stripeCustomerId ? listCards(db, id).catch(() => [] as SavedCard[]) : Promise.resolve([] as SavedCard[]),
+        ]).then(([invoices, ready, ledger, payments, cards]) => ({ invoices, ready, ledger, payments, cards }))
+      : null;
+  const hub = hubPath(id, client.hubLinkVersion);
 
   const crmWork =
     tab === "work" || tab === "activity"
@@ -124,6 +155,7 @@ export default async function ClientPage({
         ]).then(([requests, quotes, jobs]) => ({ requests, quotes, jobs }))
       : { requests: [], quotes: [], jobs: [] };
 
+  const invoiceRefs = tab === "activity" ? await db.crmInvoice.findMany({ where: { customerId: id }, select: { id: true }, orderBy: { createdAt: "desc" }, take: 80 }) : [];
   const activity =
     tab === "activity"
       ? await activityFor(
@@ -134,6 +166,7 @@ export default async function ClientPage({
             ...crmWork.requests.map((r) => ({ entityType: "CrmRequest", entityId: r.id })),
             ...crmWork.quotes.map((q) => ({ entityType: "CrmQuote", entityId: q.id })),
             ...crmWork.jobs.map((j) => ({ entityType: "CrmJob", entityId: j.id })),
+            ...invoiceRefs.map((i) => ({ entityType: "CrmInvoice", entityId: i.id })),
           ],
           150
         )
@@ -219,7 +252,9 @@ export default async function ClientPage({
             <div className="grid grid-cols-3 gap-3">
               <Stat label="Upcoming visits" value={String(upcoming.length)} sub={upcoming[0]?.date ? `Next ${day(upcoming[0].date)}` : "None scheduled"} />
               <Stat label="Open quotes" value={String(openQuotes.length)} sub={openQuotes.length ? money(openQuotes.reduce((s, q) => s + (q.totalCents ?? 0), 0)) : "None waiting"} />
-              <Stat label="Owing" value={money(owing) || "$0.00"} sub={owing > 0 ? "Unpaid invoices" : "Nothing outstanding"} warn={owing > 0} />
+              <Link href={tabHref("billing")} scroll={false} className="block rounded-xl hover:opacity-90">
+                <Stat label="Owing" value={money(owing) || "$0.00"} sub={owing > 0 ? "Unpaid invoices" : credit > 0 ? `${money(credit)} credit on file` : "Nothing outstanding"} warn={owing > 0} />
+              </Link>
             </div>
 
             <Panel title="Properties" action={<Link href={tabHref("properties")} className={btnGhost}>Manage</Link>}>
@@ -577,6 +612,162 @@ export default async function ClientPage({
       )}
 
       {/* ------------------------------------------------------------ Messages */}
+      {/* ------------------------------------------------------------- Billing */}
+      {tab === "billing" && billing && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            <div className="grid grid-cols-2 gap-3">
+              <Stat label="Owing" value={money(crmOwed) || "$0.00"} sub={crmOwed > 0 ? "On invoices sent from here" : "Nothing outstanding"} warn={crmOwed > 0} />
+              <Stat label="Credit on file" value={money(credit) || "$0.00"} sub={credit > 0 ? "Use it on the next invoice" : "None"} />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {billing.ready.length > 0 && (
+                <ActionForm action={invoiceVisitsAction} quiet>
+                  {billing.ready.map((v) => <input key={v.id} type="hidden" name="visitId" value={v.id} />)}
+                  <SubmitButton className={adminBtn.primary}>Invoice {billing.ready.length} finished visit{billing.ready.length === 1 ? "" : "s"} ({money(billing.ready.reduce((a, v) => a + v.subtotalCents, 0))})</SubmitButton>
+                </ActionForm>
+              )}
+              <ActionForm action={createInvoiceAction} quiet>
+                <input type="hidden" name="customerId" value={client.id} />
+                <SubmitButton className={billing.ready.length ? adminBtn.secondary : adminBtn.primary}>New blank invoice</SubmitButton>
+              </ActionForm>
+            </div>
+
+            <Panel title="Invoices" subtitle={`${billing.invoices.length} on file`}>
+              {billing.invoices.length === 0 ? (
+                <p className="text-[13px] text-slate-500">No invoices made here yet.</p>
+              ) : (
+                <ul className="divide-y divide-white/[0.05]">
+                  {billing.invoices.map((i) => {
+                    const view = invoiceView(i, today);
+                    return (
+                      <li key={i.id} className="py-2.5 first:pt-0 last:pb-0">
+                        <Link href={`/admin/crm/invoices/${i.id}`} className="flex items-center justify-between gap-3 text-[13.5px] text-slate-200 hover:text-white">
+                          <span className="min-w-0">
+                            <span className="block truncate">#{i.number} {i.title}</span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <Badge cls={INVOICE_BADGE[view]}>{INVOICE_LABEL[view]}</Badge>
+                              {i.kind === "deposit" && <Badge cls="border-violet-400/30 bg-violet-400/10 text-violet-200">Deposit</Badge>}
+                              {i.dueDate && INVOICE_OPEN.includes(i.status) && <span className="text-[12px] text-slate-500">due {dayShort(i.dueDate)}</span>}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-right tabular-nums">
+                            <span className="block">{money(i.totalCents)}</span>
+                            {INVOICE_OPEN.includes(i.status) && i.paidCents > 0 && <span className="block text-[12px] text-slate-500">{money(i.totalCents - i.paidCents)} left</span>}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Panel>
+
+            <Panel title="Recent payments">
+              {billing.payments.length === 0 ? (
+                <p className="text-[13px] text-slate-500">Nothing received yet.</p>
+              ) : (
+                <ul className="divide-y divide-white/[0.05]">
+                  {billing.payments.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-[13px] first:pt-0 last:pb-0">
+                      <span className="min-w-0 text-slate-300">
+                        {p.amountCents < 0 ? "Refund" : METHOD_LABEL[p.method] ?? p.method}
+                        <span className="text-slate-500"> · {day(p.receivedAt)}{p.invoice ? "" : " · kept as credit"}</span>
+                        {p.invoice && <> · <Link href={`/admin/crm/invoices/${p.invoice.id}`} className="text-slate-300 hover:text-white">#{p.invoice.number}</Link></>}
+                      </span>
+                      <span className={`shrink-0 tabular-nums ${p.amountCents < 0 ? "text-rose-300" : "text-emerald-300"}`}>{money(p.amountCents)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          </div>
+
+          <div className="space-y-5">
+            <Panel title="Client credit" subtitle={credit > 0 ? `${money(credit)} available` : "None on file"}>
+              {billing.ledger.length > 0 && (
+                <ul className="mb-3 divide-y divide-white/[0.05]">
+                  {billing.ledger.map((e) => (
+                    <li key={e.id} className="flex items-start justify-between gap-3 py-2 text-[12.5px] first:pt-0">
+                      <span className="min-w-0 text-slate-300">{e.reason}<span className="block text-slate-500">{day(e.createdAt)}{e.createdByName ? ` · ${e.createdByName}` : ""}</span></span>
+                      <span className={`shrink-0 tabular-nums ${e.amountCents < 0 ? "text-slate-400" : "text-emerald-300"}`}>{e.amountCents > 0 ? "+" : ""}{money(e.amountCents)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <details>
+                <summary className="cursor-pointer text-[12.5px] text-slate-400 hover:text-white">Record money received with no invoice</summary>
+                <ActionForm action={recordPaymentAction} resetOnOk className="mt-2">
+                  <input type="hidden" name="customerId" value={client.id} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className={label} htmlFor="cr-amount">Amount</label><input id="cr-amount" name="amount" className={input} inputMode="decimal" /></div>
+                    <div>
+                      <label className={label} htmlFor="cr-method">How</label>
+                      <select id="cr-method" name="method" className={input} defaultValue="etransfer">{PAYMENT_METHODS.filter((m) => m !== "card").map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select>
+                    </div>
+                    <div><label className={label} htmlFor="cr-date">Received on</label><input id="cr-date" name="receivedOn" type="date" className={input} defaultValue={today} max={today} /></div>
+                    <div><label className={label} htmlFor="cr-ref">Reference</label><input id="cr-ref" name="reference" className={input} maxLength={120} /></div>
+                  </div>
+                  <SubmitButton className={`${adminBtn.secondary} mt-2`}>Record as credit</SubmitButton>
+                  <p className={hint}>Use this for money handed over before there is an invoice. It waits as credit until you use it on one.</p>
+                </ActionForm>
+              </details>
+              {owner && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[12.5px] text-slate-400 hover:text-white">Add or remove credit (owner)</summary>
+                  <ActionForm action={adjustCreditAction} resetOnOk confirm="Change this client's credit?" className="mt-2">
+                    <input type="hidden" name="customerId" value={client.id} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div><label className={label} htmlFor="adj-amount">Amount</label><input id="adj-amount" name="amount" className={input} inputMode="decimal" /></div>
+                      <div>
+                        <label className={label} htmlFor="adj-dir">Do what</label>
+                        <select id="adj-dir" name="direction" className={input} defaultValue="add"><option value="add">Add credit</option><option value="remove">Remove credit</option></select>
+                      </div>
+                    </div>
+                    <label className={`${label} mt-2`} htmlFor="adj-why">Why (kept on record)</label>
+                    <input id="adj-why" name="reason" className={input} maxLength={200} placeholder="Goodwill for a missed visit" />
+                    <SubmitButton className={`${adminBtn.secondary} mt-2`}>Save</SubmitButton>
+                  </ActionForm>
+                </details>
+              )}
+            </Panel>
+
+            {billing.cards.length > 0 && (
+              <Panel title="Cards on file" subtitle="Kept by Stripe at the client's request">
+                <ul className="space-y-2">
+                  {billing.cards.map((c) => (
+                    <li key={c.id}>
+                      <ActionForm action={removeCardAction} confirm={`Remove the ${c.brand} ending ${c.last4}?`} className="flex items-center justify-between gap-2">
+                        <input type="hidden" name="customerId" value={client.id} /><input type="hidden" name="paymentMethodId" value={c.id} />
+                        <span className="text-[13.5px] capitalize text-slate-200">{c.brand} ending {c.last4} <span className="text-slate-500">· {c.exp}</span></span>
+                        <SubmitButton className={btnGhost}>Remove</SubmitButton>
+                      </ActionForm>
+                    </li>
+                  ))}
+                </ul>
+                <p className={hint}>To charge a card, open the invoice.</p>
+              </Panel>
+            )}
+
+            <Panel title="Client hub link" subtitle="Their own page: visits, quotes, invoices, ask for more work">
+              {hub ? (
+                <>
+                  <CopyLink url={`${siteOrigin()}${hub}`} label="Send this to the client" />
+                  <p className={hint}>Anyone with this link can see this client&apos;s visits, quotes and invoices, so send it only to them. It is also what the {"{hub_link}"} field puts in a message.</p>
+                  <ActionForm action={cancelHubLinksAction} confirm="Cancel every hub link sent to this client so far? A new link is made." className="mt-2">
+                    <input type="hidden" name="customerId" value={client.id} />
+                    <SubmitButton className={btnGhost}>Cancel old links and make a new one</SubmitButton>
+                  </ActionForm>
+                </>
+              ) : (
+                <p className="text-[13px] text-amber-200">Client links are not set up yet (CRM_LINK_SECRET is missing in Vercel).</p>
+              )}
+            </Panel>
+          </div>
+        </div>
+      )}
+
       {tab === "messages" && (
         <div className="grid gap-5 lg:grid-cols-2">
           <Panel title="Text consent" subtitle="Client texts only ever go to people marked as agreed">

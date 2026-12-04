@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, CircleDollarSign, AlarmClock, ReceiptText, FilePen, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
@@ -7,6 +7,7 @@ import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-head
 import { getCrmActor } from "@/lib/crm/access";
 import { ago, money } from "@/lib/crm/format";
 import { inboxCounts } from "@/lib/crm/inbox";
+import { billableByClient, receivables } from "@/lib/crm/invoices";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { addDays, weekStart } from "@/lib/crm/schedule-shared";
@@ -30,7 +31,7 @@ export default async function CrmHomePage() {
     moduleSources(db),
     jobberImportStatus(db),
     db.activityLog.findMany({
-      where: { entityType: { in: ["Customer", "Property", "CrmRequest", "CrmQuote", "CrmJob", "CrmVisit", "CrmRoute"] }, actorKind: { in: ["owner", "office", "client", "crew"] } },
+      where: { entityType: { in: ["Customer", "Property", "CrmRequest", "CrmQuote", "CrmJob", "CrmVisit", "CrmRoute", "CrmInvoice"] }, actorKind: { in: ["owner", "office", "client", "crew"] } },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: { id: true, entityType: true, entityId: true, summary: true, actorName: true, actorKind: true, createdAt: true },
@@ -39,7 +40,14 @@ export default async function CrmHomePage() {
     db.crmRequest.count({ where: { status: { in: ["new", "assessment_scheduled"] }, assignedEmail: null } }),
     db.crmQuote.groupBy({ by: ["status"], _count: true, _sum: { totalCents: true } }),
   ]);
-  const inbox = await inboxCounts(db);
+  const [inbox, owed, billable] = await Promise.all([inboxCounts(db), receivables(db), billableByClient(db)]);
+  const readyCents = billable.reduce((a, b) => a + b.subtotalCents, 0);
+  const moneyTiles = [
+    { label: "Owed to you", value: money(owed.openCents) || "$0.00", sub: `${owed.openCount} invoice${owed.openCount === 1 ? "" : "s"} out`, href: "/admin/crm/invoices?show=open", icon: CircleDollarSign, warn: false },
+    { label: "Past due", value: money(owed.overdueCents) || "$0.00", sub: owed.overdueCount ? `${owed.overdueCount} to chase` : "Nothing late", href: "/admin/crm/invoices?show=overdue", icon: AlarmClock, warn: owed.overdueCount > 0 },
+    { label: "Done, not invoiced", value: money(readyCents) || "$0.00", sub: billable.length ? `${billable.length} client${billable.length === 1 ? "" : "s"} ready to bill` : "All caught up", href: "/admin/crm/invoices/batch", icon: ReceiptText, warn: billable.length > 0 },
+    { label: "Draft invoices", value: String(owed.draftCount), sub: owed.draftCount ? "Check and send them" : "None waiting", href: "/admin/crm/invoices?show=draft", icon: FilePen, warn: owed.draftCount > 0 },
+  ];
   const today = torontoDay();
   const monday = weekStart(today);
   const live = { notIn: ["cancelled", "skipped"] };
@@ -72,6 +80,7 @@ export default async function CrmHomePage() {
     : a.entityType === "CrmQuote" ? `/admin/crm/quotes/${a.entityId}`
     : a.entityType === "CrmJob" ? `/admin/crm/jobs/${a.entityId}`
     : a.entityType === "CrmVisit" ? `/admin/crm/visits/${a.entityId}`
+    : a.entityType === "CrmInvoice" ? `/admin/crm/invoices/${a.entityId}`
     : a.entityType === "CrmRoute" ? `/admin/crm/routes?crew=${a.entityId.split(":")[0]}&d=${a.entityId.split(":")[1]}`
     : null;
   const last = importStatus.state;
@@ -123,6 +132,17 @@ export default async function CrmHomePage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {pipeline.map((t) => (
+          <Link key={t.label} href={t.href} className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-4 transition-colors hover:bg-white/[0.03]">
+            <t.icon className={`h-4 w-4 ${t.warn ? "text-amber-300" : "text-slate-500"}`} />
+            <p className={`mt-2 text-[24px] font-semibold tabular-nums ${t.warn ? "text-amber-200" : "text-white"}`}>{t.value}</p>
+            <p className="text-[12.5px] text-slate-300">{t.label}</p>
+            <p className="truncate text-[11.5px] text-slate-500">{t.sub}</p>
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {moneyTiles.map((t) => (
           <Link key={t.label} href={t.href} className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-4 transition-colors hover:bg-white/[0.03]">
             <t.icon className={`h-4 w-4 ${t.warn ? "text-amber-300" : "text-slate-500"}`} />
             <p className={`mt-2 text-[24px] font-semibold tabular-nums ${t.warn ? "text-amber-200" : "text-white"}`}>{t.value}</p>
