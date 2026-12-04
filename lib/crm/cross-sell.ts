@@ -41,6 +41,22 @@ export function servicesIn(jobs: JobLike[]): string[] {
 /** Pure: what to offer next, in the order of the request form. */
 export const servicesToOffer = (have: string[]): string[] => RULES.map((r) => r.service as string).filter((s) => !have.includes(s));
 
+/**
+ * Pure: the services shown by work copied from Jobber. Only titles come
+ * across, so this reads the words. A job counts while it is not archived in
+ * Jobber, or when it (or a visit) is dated in the last 18 months.
+ */
+export function servicesInJobberWork(work: { kind: string; title: string; status: string | null; date: string | null }[], today: string = torontoDay()): string[] {
+  const since = addDays(today, -548);
+  const live = work.filter((w) => (w.kind === "job" && !/archiv/i.test(w.status ?? "archived")) || ((w.kind === "job" || w.kind === "visit") && (w.date ?? "").slice(0, 10) >= since));
+  return servicesIn(live.map((w) => ({ division: null, title: w.title, lines: [] })));
+}
+
+/** Pure: put two lists of services together, in the order of the request form. */
+export const mergeServices = (...lists: string[][]): string[] => RULES.map((r) => r.service as string).filter((s) => lists.some((l) => l.includes(s)));
+
+export const ALL_SERVICES: readonly string[] = RULES.map((r) => r.service);
+
 export async function servicesClientHas(db: PrismaClient, customerId: string, today: string = torontoDay()): Promise<string[]> {
   const since = addDays(today, -548);
   const jobs = await db.crmJob.findMany({

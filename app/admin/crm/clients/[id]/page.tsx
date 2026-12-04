@@ -13,6 +13,7 @@ import {
   Pencil,
   Phone,
   Pin,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { getDb } from "@/lib/db";
@@ -43,6 +44,7 @@ import { openThreadAction } from "@/app/admin/crm/message-actions";
 import { createQuoteAction } from "@/app/admin/crm/quote-actions";
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
+import { mergeServices, servicesClientHas, servicesInJobberWork, servicesToOffer } from "@/lib/crm/cross-sell";
 import { SMS_CONSENT_LABEL, STATUS_LABEL, clientName, type ClientStatus, type SmsConsent } from "@/lib/crm/client-shared";
 import { ago, day, dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
 import { INVOICE_BADGE, INVOICE_LABEL, INVOICE_OPEN, METHOD_LABEL, PAYMENT_METHODS, invoiceView } from "@/lib/crm/invoice-shared";
@@ -116,6 +118,9 @@ export default async function ClientPage({
 
   // Money: what is owed on CRM invoices, and any credit the client holds.
   const today = torontoDay();
+  // Cross-sell: what they already get (CRM jobs plus work copied from Jobber), and so what to offer next.
+  const has = tab === "overview" ? mergeServices(await servicesClientHas(db, id, today), servicesInJobberWork(work, today)) : [];
+  const offer = has.length ? servicesToOffer(has) : [];
   const needMoney = tab === "overview" || tab === "billing";
   const [invoicesSource, crmOwed, credit] = needMoney
     ? await Promise.all([
@@ -241,7 +246,7 @@ export default async function ClientPage({
       {/* ------------------------------------------------------------ Overview */}
       {tab === "overview" && (
         <div className="grid gap-5 lg:grid-cols-3">
-          <div className="space-y-5 lg:col-span-2">
+          <div className="min-w-0 space-y-5 lg:col-span-2">
             {client.crmNotes.filter((n) => n.pinned).map((n) => (
               <div key={n.id} className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-3 text-[13.5px] text-amber-50">
                 <Pin className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
@@ -256,6 +261,26 @@ export default async function ClientPage({
                 <Stat label="Owing" value={money(owing) || "$0.00"} sub={owing > 0 ? "Unpaid invoices" : credit > 0 ? `${money(credit)} credit on file` : "Nothing outstanding"} warn={owing > 0} />
               </Link>
             </div>
+
+            {offer.length > 0 && client.status !== "archived" && (
+              <Panel title="Offer next" subtitle={`Has ${has.length} of ${has.length + offer.length} services. They do not have these yet.`}>
+                <ul className="flex flex-wrap gap-2" aria-label="Services this client does not have yet">
+                  {offer.map((sv) => (
+                    <li key={sv} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 text-[12.5px] font-medium text-amber-100">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden />
+                      {sv}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-[12.5px] text-slate-400">Already has: {has.join(", ")}.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <ActionForm action={createQuoteAction} quiet>
+                    <input type="hidden" name="customerId" value={client.id} />
+                    <SubmitButton className={adminBtn.primary}>Quote one of these</SubmitButton>
+                  </ActionForm>
+                </div>
+              </Panel>
+            )}
 
             <Panel title="Properties" action={<Link href={tabHref("properties")} className={btnGhost}>Manage</Link>}>
               {liveProps.length === 0 ? (
@@ -924,7 +949,7 @@ export default async function ClientPage({
 
 function Stat({ label, value, sub, warn = false }: { label: string; value: string; sub: string; warn?: boolean }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-3">
+    <div className="min-w-0 overflow-hidden rounded-xl border border-white/[0.07] bg-[#0E1322] p-3">
       <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className={`mt-1 text-[20px] font-semibold tabular-nums ${warn ? "text-amber-300" : "text-white"}`}>{value}</p>
       <p className="mt-0.5 truncate text-[11.5px] text-slate-500">{sub}</p>

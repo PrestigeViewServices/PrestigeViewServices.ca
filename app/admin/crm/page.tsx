@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, CircleDollarSign, AlarmClock, ReceiptText, FilePen, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
+import { LineChart, ArrowRight, BadgeCheck, CircleDollarSign, AlarmClock, ReceiptText, FilePen, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
@@ -103,6 +103,11 @@ export default async function CrmHomePage() {
             {owner && (
               <Link href="/admin/crm/settings" className={adminBtn.secondary}>
                 <Settings className="h-3.5 w-3.5" /> Settings
+              </Link>
+            )}
+            {owner && (
+              <Link href="/admin/crm/reports" className={adminBtn.secondary}>
+                <LineChart className="h-3.5 w-3.5" /> Reports
               </Link>
             )}
             <Link href="/admin/crm/inbox" className={adminBtn.secondary}>

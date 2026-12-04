@@ -4,7 +4,7 @@
  * example.com. No real customer appears in this file, and none ever should
  * (this repository is public).
  *
- *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs, visits, inbox conversations, invoices and payments
+ *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs, visits, inbox conversations, invoices, payments and a year of history for the reports
  *   npm run db:seed:crm -- --remove  take them out again
  *
  * Safety: it refuses to touch a database that is not on this computer unless
@@ -24,6 +24,7 @@ import { handleInboundSms, sendReply } from "../lib/crm/inbox";
 import { depositInvoice, invoiceFromJob, invoiceInstallment, logManualPayment, markInvoiceSent, saveInstallments } from "../lib/crm/invoices";
 import { monthlyDates } from "../lib/crm/invoice-shared";
 import { templateFor, visitFields } from "../lib/crm/reminders";
+import { shiftMonth } from "../lib/crm/reports";
 import { fillTemplate, type Senders } from "../lib/crm/messaging";
 import type { QuoteInput } from "../lib/crm/quote-shared";
 
@@ -325,6 +326,49 @@ async function addPhase5(ids: Record<number, string>) {
   console.log("Added 5 sample invoices (paid, part paid, past due, a paid deposit, a draft), 3 payments, a 4-part payment schedule and 1 finished job waiting to be invoiced.");
 }
 
+/* ---------- Phase 6: a year of history so the reports have shape (all invented) ---------- */
+
+async function addPhase6(ids: Record<number, string>) {
+  const today = torontoDay();
+  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  // Busy spring and fall, quiet winter, by calendar month. Made-up round numbers.
+  const SHAPE = [0.4, 0.3, 0.5, 1.3, 1.6, 1.4, 1.2, 1.2, 1.3, 1.5, 0.9, 0.6];
+  let invoices = 0;
+  for (const s of CLIENTS.filter((c) => c.jobber)) {
+    const client = { id: `${J}c${s.n}` };
+    // Months 2 to 11 back: the two most recent months already have a sample invoice each.
+    for (let back = 2; back <= 11; back++) {
+      const [yy, mm] = shiftMonth(y, m, -back);
+      const subtotal = Math.round((s.company ? 900 : 180 + s.n * 40) * SHAPE[mm - 1]);
+      const issued = `${yy}-${String(mm).padStart(2, "0")}-15`;
+      await db.jobberRecord.create({
+        data: {
+          kind: "invoice", jobberId: `${J}h${s.n}-${back}`, clientJobberId: client.id,
+          data: { id: `${J}h${s.n}-${back}`, invoiceNumber: String(100 + s.n * 20 + (12 - back)), subject: "Monthly services", invoiceStatus: "paid", issuedDate: issued, dueDate: issued, client, amounts: { subtotal, total: Math.round(subtotal * 113) / 100, invoiceBalance: 0 } },
+        },
+      });
+      invoices++;
+    }
+    // Two older quotes each, one won and one lost, so the win rate has something to work with.
+    const [wy, wm] = shiftMonth(y, m, -3);
+    const [ly, lm] = shiftMonth(y, m, -5);
+    const at = (yy: number, mm: number) => `${yy}-${String(mm).padStart(2, "0")}-10T14:00:00Z`;
+    await db.jobberRecord.create({ data: { kind: "quote", jobberId: `${J}qw${s.n}`, clientJobberId: client.id, data: { id: `${J}qw${s.n}`, quoteNumber: String(120 + s.n), title: "Fall cleanup", quoteStatus: "approved", createdAt: at(wy, wm), sentAt: at(wy, wm), client, amounts: { subtotal: 280, total: 316.4 } } } });
+    await db.jobberRecord.create({ data: { kind: "quote", jobberId: `${J}ql${s.n}`, clientJobberId: client.id, data: { id: `${J}ql${s.n}`, quoteNumber: String(140 + s.n), title: "House wash", quoteStatus: "archived", createdAt: at(ly, lm), sentAt: at(ly, lm), client, amounts: { subtotal: 390, total: 440.7 } } } });
+  }
+
+  // Crew time on two finished jobs, so revenue per crew hour has more than one line.
+  let timed = 0;
+  for (const [n, title, people, minutes] of [[4, "Core aeration", 1, 50], [2, "Spring cleanup", 2, 150]] as const) {
+    const v = await db.crmVisit.findFirst({ where: { customerId: ids[n], title, status: "completed" }, select: { id: true, date: true } });
+    if (!v?.date) continue;
+    const start = new Date(`${v.date}T14:00:00Z`);
+    await db.crmTimeEntry.create({ data: { visitId: v.id, startedAt: start, endedAt: new Date(start.getTime() + minutes * 60_000), people, source: "office", byName: "Sample data", note: "Sample entry" } });
+    timed++;
+  }
+  console.log(`Added a year of sample history for the reports: ${invoices} older invoices and 6 older quotes in the Jobber copy, and crew time on ${timed} finished visits.`);
+}
+
 async function add() {
   await remove();
   const ids: Record<number, string> = {};
@@ -388,6 +432,7 @@ async function add() {
   await addPhase3(ids);
   await addPhase4(ids);
   await addPhase5(ids);
+  await addPhase6(ids);
   console.log(`Added ${CLIENTS.length} sample clients (tag "${TAG}"). Remove them with: npm run db:seed:crm -- --remove`);
 }
 

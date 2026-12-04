@@ -117,7 +117,8 @@ Staff (`/admin/crm`, inside the existing admin shell):
   times, wording, saved replies, text number setup)
 - P5: `/admin/crm/invoices`, `/batch`, `/[id]`, `/admin/crm/payments`,
   `/admin/crm/billing` (owner: terms, Stripe, QuickBooks)
-- P6: `/admin/crm/reports`
+- P6: `/admin/crm/reports` (owner), plus the "Offer next" panel on the
+  client page
 
 Public, by secure link. The link is `/q/<quote id>-<signature>`: the signature
 is an HMAC of the quote id and a per-quote version number, keyed by
@@ -309,6 +310,55 @@ for the core logic (`npm test`), and a phone and laptop checklist in
   instead, same as quotes); online payment is for the full balance only
   (part payments are logged by staff); refunds are not synced to QuickBooks.
 
+## Phase 6 as built (reports and cross-sell flags)
+
+- **No new tables.** Reports only read. The one thing the page stores is what
+  the owner types in for marketing spend, kept in the existing settings table.
+- **Reports** (`/admin/crm/reports`, owner only): six periods (this month,
+  last month, this quarter, this year, last 12 months, last year), each
+  compared with the same stretch before it. Money is before tax.
+  - **Revenue**: sent invoices by invoice date, with a 12-month chart (hover,
+    tap or tab to a column for its value, or switch to a table).
+  - **Booked work**: scheduled visit value for the next 7, 30 and 90 days,
+    visits waiting for a day, approved quotes with no job yet, and finished
+    work not yet invoiced.
+  - **Outstanding receivables**: aged from the due date (not due, 1 to 30,
+    31 to 60, over 60 days late).
+  - **Quote conversion**: quotes sent in the period: won, lost, still open,
+    win rate.
+  - **Recurring revenue**: active repeating jobs billed per visit, as an
+    average month while in season. Fixed-price repeating jobs (a snow
+    season) are shown as the contract total, not spread by month.
+  - **Revenue per crew hour**: finished per-visit work divided by the crew
+    time logged on it (people on site counted), by service type and by crew.
+    Visits with no time logged are left out and the page says how many.
+  - **Revenue per client**: average, the top ten, and how much of revenue
+    the top five bring in.
+  - **Lead source ROI**: new clients, quotes won, revenue, spend, dollars
+    back per dollar spent and cost per new client, by lead source.
+  - **Cross-sell gaps**: for each service, how many active clients have it
+    and how many do not.
+- **Where each number comes from.** While Invoices is on Jobber, revenue,
+  receivables and revenue per client are read from the copy of Jobber's
+  invoices; while Quotes is on Jobber, conversion is read from the copy of
+  Jobber's quotes. Flip a switch and that number moves to CRM data, with the
+  Jobber copy kept in as history so the chart and the comparisons with last
+  year do not start over (history counts as past revenue, never as money
+  owed; a quote still waiting in the old Jobber copy counts as not won). Booked
+  work, recurring revenue and crew hours always come from CRM jobs, so they
+  read low until Jobs is run from the CRM. The page says which is in use.
+- **Cross-sell flags**: the client page Overview has an "Offer next" panel
+  listing the services that client does not have yet, with a one-tap new
+  quote. "Has" means an active job, or a visit in the last 18 months, in the
+  CRM or in the work copied from Jobber (matched by the words in the title).
+  Leads with no work and archived clients show no panel.
+- **Limits worth knowing**: lead source revenue credits every client from
+  that source, new or repeat, so it shows what a source keeps earning, not
+  only first-year return. Money received (by payment date) is only shown
+  once Invoices is on the CRM, because the Jobber copy has no payment dates.
+  Jobber invoices that came across without a before-tax amount are counted
+  with tax and the page says how many.
+
 ## Messages to clients (from Phase 2 on)
 
 Everything a client could receive goes through one outbox (`CrmOutbox`).
@@ -382,3 +432,8 @@ Everything a client could receive goes through one outbox (`CrmOutbox`).
 14. QuickBooks mapping. One product/service for everything, or one per
    service type (lawn, exterior, snow, interlock, lights)? Both are
    supported on Billing Setup; the default is one for everything.
+15. Lead source return. Today a source is credited with everything its
+   clients were invoiced in the period, new or repeat. Want a second view
+   that counts only clients won in the period (pure new-business return)?
+16. Reports for the office. Still owner only (question 1). Say the word if
+   an office sign-in should see them, with or without dollar figures.
