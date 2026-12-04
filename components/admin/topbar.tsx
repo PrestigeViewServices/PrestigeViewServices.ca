@@ -104,7 +104,8 @@ export function AdminTopbar({
           <ExternalLink className="h-4 w-4" />
         </Link>
 
-        <div className="hidden sm:block">
+        {/* Inside the Dispatch app you sign out of the app, not of this frame. */}
+        <div className="hidden sm:block embedded:hidden">
           <AdminLogoutButton compact />
         </div>
       </div>

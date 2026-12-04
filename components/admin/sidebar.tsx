@@ -271,7 +271,8 @@ export function AdminSidebar({ unread = 0, hideOld = false }: { unread?: number;
     const Icon = item.icon;
     if (item.external) {
       return (
-        <li key={item.href}>
+        // Already inside the Dispatch app: no link back out to it.
+        <li key={item.href} className="embedded:hidden">
           <a
             href={item.href}
             target="_blank"

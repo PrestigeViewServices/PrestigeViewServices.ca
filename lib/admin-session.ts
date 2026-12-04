@@ -29,8 +29,18 @@ import { verifyPassword } from "./customer-auth";
  * hand out an admin session, however well the emails match. The two use
  * different secrets, and /account sign-up is self-serve with no email
  * verification — so anyone who typed an admin's address into the sign-up
- * form would have walked straight into the dashboard. The admin cookie is
- * set in exactly one place: POST /api/admin/login.
+ * form would have walked straight into the dashboard.
+ *
+ * The admin cookie is set in exactly two places:
+ *   POST /api/admin/login   email and password, as above.
+ *   POST /api/admin/sso     the hand-over from the PVS Dispatch app, added at
+ *                           the owner's request so the dashboard opens inside
+ *                           that app. It is the one deliberate exception, and
+ *                           it is not a match on emails: the Dispatch session
+ *                           is checked with Dispatch's own sign-in server and
+ *                           only its "admin" access level gets in. Dispatch
+ *                           has no self-serve sign-up. See lib/dispatch-sso.ts.
+ * Do not add a third.
  */
 
 export const ADMIN_COOKIE = "pvs_admin";
@@ -225,8 +235,11 @@ function fromHex(hex: string): string | null {
  *                              office sign-ins can be limited.
  * The email is signed with the rest, so it cannot be swapped for another.
  */
-export async function createAdminToken(who?: string): Promise<string> {
-  const exp = Date.now() + SESSION_MS;
+export async function createAdminToken(
+  who?: string,
+  ttlMs: number = SESSION_MS
+): Promise<string> {
+  const exp = Date.now() + Math.min(Math.max(ttlMs, 60_000), SESSION_MS);
   const email = (who ?? "").trim().toLowerCase();
   if (email) {
     const id = toHex(email);
@@ -289,16 +302,23 @@ export async function getAdminSession(): Promise<{ email: string | null } | null
 
 export const ADMIN_SESSION_MAX_AGE_SECONDS = SESSION_MS / 1000;
 
-/** Writes the admin session cookie. Shared by the login route and the
- * customer-portal convenience grant below. */
-export async function setAdminSessionCookie(who?: string): Promise<void> {
-  const token = await createAdminToken(who);
+/**
+ * Writes the admin session cookie. Called by the login route and by the
+ * Dispatch hand-over, which passes a shorter life (`ttlMs`) so access given
+ * through another app's sign-in is re-checked often.
+ */
+export async function setAdminSessionCookie(
+  who?: string,
+  ttlMs: number = SESSION_MS
+): Promise<void> {
+  const life = Math.min(Math.max(ttlMs, 60_000), SESSION_MS);
+  const token = await createAdminToken(who, life);
   const store = await cookies();
   store.set(ADMIN_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
+    maxAge: Math.floor(life / 1000),
   });
 }

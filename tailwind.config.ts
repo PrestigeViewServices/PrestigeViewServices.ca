@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   darkMode: ["class"],
@@ -142,7 +143,12 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    // `embedded:` applies while the dashboard is shown inside the PVS Dispatch
+    // app (components/admin/embedded.tsx sets the attribute).
+    plugin(({ addVariant }) => addVariant("embedded", "html[data-embedded] &")),
+  ],
 };
 
 export default config;

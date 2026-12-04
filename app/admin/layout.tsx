@@ -13,6 +13,7 @@ import { getMember } from "@/lib/customer-auth";
 import { isAdminEmail } from "@/lib/admin-credentials";
 import { getDb } from "@/lib/db";
 import { moduleSource } from "@/lib/crm/settings";
+import { EmbeddedBridge, EmbeddedFlag } from "@/components/admin/embedded";
 
 export const metadata = {
   title: "Admin",
@@ -62,6 +63,7 @@ export default async function AdminLayout({
       member && (await isAdminEmail(member.email)) ? member.email : null;
     return (
       <AuthScreen>
+        <EmbeddedBridge signedIn={false} />
         <AdminLoginForm
           diagnostics={adminAuthDiagnostics()}
           initialEmail={knownEmail}
@@ -82,7 +84,11 @@ export default async function AdminLayout({
   // bar. Below `lg`: top bar with a hamburger that opens the nav drawer.
   return (
     <div className="relative isolate min-h-screen bg-[#0A0E18] text-slate-200">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/[0.06] bg-[#070A12] lg:flex">
+      <EmbeddedFlag />
+      <EmbeddedBridge signedIn />
+      {/* Inside the Dispatch app its own menu stands here, so this one steps
+          aside; every page is still one tap away in the top bar's menu. */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/[0.06] bg-[#070A12] lg:flex embedded:hidden">
         <div className="flex h-14 shrink-0 items-center border-b border-white/[0.06] px-4">
           <AdminBrand />
         </div>
@@ -107,7 +113,7 @@ export default async function AdminLayout({
         </div>
       </aside>
 
-      <div className="flex min-h-screen flex-col lg:pl-64">
+      <div className="flex min-h-screen flex-col lg:pl-64 embedded:pl-0">
         <AdminTopbar unread={unread} brand={<AdminBrand />} hideOld={hideOld} />
         <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
           {children}
@@ -121,6 +127,7 @@ export default async function AdminLayout({
 function AuthScreen({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative isolate flex min-h-screen flex-col items-center justify-center gap-8 bg-[#0A0E18] px-4 py-16">
+      <EmbeddedFlag />
       <AdminBrand />
       {children}
       <p className="text-[11px] text-slate-600">
