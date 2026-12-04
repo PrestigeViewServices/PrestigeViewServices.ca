@@ -20,9 +20,12 @@ const iconBtn =
 export function AdminTopbar({
   unread = 0,
   brand,
+  hideOld = false,
 }: {
   unread?: number;
   brand?: React.ReactNode;
+  /** Drop the older tools the CRM has replaced from the menu. */
+  hideOld?: boolean;
 }) {
   const pathname = usePathname() ?? "/admin";
   const { group, item } = adminBreadcrumb(pathname);
@@ -30,7 +33,7 @@ export function AdminTopbar({
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0A0E18]/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <AdminMobileNav unread={unread} brand={brand} />
+        <AdminMobileNav unread={unread} brand={brand} hideOld={hideOld} />
 
         <nav
           aria-label="Breadcrumb"

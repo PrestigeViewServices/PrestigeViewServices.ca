@@ -11,6 +11,8 @@ import {
 import { unreadNotificationCount } from "@/lib/admin-notifications";
 import { getMember } from "@/lib/customer-auth";
 import { isAdminEmail } from "@/lib/admin-credentials";
+import { getDb } from "@/lib/db";
+import { moduleSource } from "@/lib/crm/settings";
 
 export const metadata = {
   title: "Admin",
@@ -69,6 +71,11 @@ export default async function AdminLayout({
   }
 
   const unread = await unreadNotificationCount();
+  // The older Accounts, Job Pipeline and Crew Dispatch pages leave the menu
+  // once Jobs is run from the CRM. Reading the switch fails safe: if the
+  // database cannot be reached they stay in the menu.
+  const db = getDb();
+  const hideOld = db ? (await moduleSource(db, "jobs")) === "crm" : false;
 
   // Standalone app shell (the public header/footer are hidden on /admin by
   // components/site-chrome.tsx). Desktop: fixed 256px sidebar + sticky top
@@ -80,7 +87,7 @@ export default async function AdminLayout({
           <AdminBrand />
         </div>
         <div className="flex-1 overflow-y-auto px-2 py-4 [scrollbar-width:thin]">
-          <AdminSidebar unread={unread} />
+          <AdminSidebar unread={unread} hideOld={hideOld} />
         </div>
         <div className="shrink-0 border-t border-white/[0.06] p-2">
           <div className="flex items-center gap-2.5 px-3 py-2">
@@ -101,7 +108,7 @@ export default async function AdminLayout({
       </aside>
 
       <div className="flex min-h-screen flex-col lg:pl-64">
-        <AdminTopbar unread={unread} brand={<AdminBrand />} />
+        <AdminTopbar unread={unread} brand={<AdminBrand />} hideOld={hideOld} />
         <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
           {children}
         </div>

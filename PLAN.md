@@ -203,7 +203,8 @@ for the core logic (`npm test`), and a phone and laptop checklist in
   list shows a notice that Jobber is still the record of truth; the CRM's
   jobs and schedule work either way so you can trial them side by side.
 - **Not done in this phase**: hiding the old Accounts, Job Pipeline and Crew
-  Dispatch pages (decision 11) waits for the menu regrouping after Phase 6.
+  Dispatch pages (decision 11). Done in the menu regrouping after Phase 6,
+  see "Admin menu as built".
 
 ## Phase 4 as built (reminders and inbox)
 
@@ -358,6 +359,28 @@ for the core logic (`npm test`), and a phone and laptop checklist in
   once Invoices is on the CRM, because the Jobber copy has no payment dates.
   Jobber invoices that came across without a before-tax amount are counted
   with tax and the page says how many.
+
+## Admin menu as built (after Phase 6)
+
+- **Why**: the admin had 50 pages in one long list. They are now grouped so
+  the menu shows nine lines when closed instead of fifty.
+- **Layout**: Command Center and Notifications stay pinned at the top. Under
+  them are seven categories that open and close: CRM, Operations, Accounts &
+  Sales, Logs & Reporting, Management, Prestige Club, Website & Marketing.
+  Each shows how many pages it holds while closed.
+- **Behaviour**: the category of the page you are on opens by itself. A
+  category you open or close by hand stays that way on that device (saved in
+  the browser, nothing on the server). The phone drawer uses the same menu.
+  The breadcrumb at the top shows the category.
+- **Older tools (decision 11)**: Accounts, Job Pipeline and Crew Dispatch
+  carry an "old" tag. When the Jobs switch in CRM Settings is set to CRM they
+  leave the menu. The pages are not deleted and still open by their address;
+  setting Jobs back to Jobber brings them back.
+- **No page was moved, renamed or removed.** Only the menu changed. No tables
+  or columns are added. A test fails if a page is ever left out of the menu,
+  listed twice, or points at a page that does not exist.
+- **Where things are**: one file, `components/admin/sidebar.tsx`. To move a
+  page to another category, move its line.
 
 ## Messages to clients (from Phase 2 on)
 
