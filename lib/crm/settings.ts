@@ -37,12 +37,13 @@ export const MODULE_HELP: Record<CrmModule, string> = {
     "On Jobber: the website request form keeps going where it goes today, and you can enter requests here by hand. On CRM: the website form lands in Requests here.",
   quotes:
     "On Jobber: you can build and send quotes here to try them, but every message stays a test and goes to the owner, never the client. On CRM: quote emails, texts and follow-ups reach clients (messaging must also be live).",
-  jobs: "Arrives in Phase 3.",
+  jobs:
+    "On Jobber: you can build jobs, a schedule and routes here and send a day to the crew app when you choose, and Jobber stays your record of what is booked. On CRM: this schedule is the record, and the menu marks Jobs as live.",
   invoices: "Arrives in Phase 5.",
 };
 
 /** Modules whose screens exist. Later phases add to this list. */
-export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes"];
+export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes", "jobs"];
 
 const moduleKey = (m: CrmModule) => `module.${m}`;
 

@@ -15,6 +15,7 @@ import {
   setCrewSetting,
   ymd,
 } from "@/lib/crew-app";
+import { mirrorStop } from "@/lib/crm/crew-sync";
 
 const ROLES = ["ultimate_admin", "admin", "manager"] as const;
 
@@ -234,6 +235,12 @@ export async function setStopStatus(id: string, status: string) {
       ...(status === "PENDING" ? { doneById: null } : {}),
     },
   });
+  // A stop that came from the CRM schedule keeps its visit in step.
+  try {
+    await mirrorStop(db(), id, { name: "Office", kind: "office" });
+  } catch (err) {
+    console.error("[game-plan] could not copy the stop to its CRM visit", err);
+  }
   revalidateAll();
 }
 

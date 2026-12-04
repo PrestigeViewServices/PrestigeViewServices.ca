@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
@@ -7,6 +7,8 @@ import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-head
 import { getCrmActor } from "@/lib/crm/access";
 import { ago, money } from "@/lib/crm/format";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
+import { torontoDay } from "@/lib/crm/quote-shared";
+import { addDays, weekStart } from "@/lib/crm/schedule-shared";
 import { CRM_MODULES, LIVE_MODULES, MODULE_LABEL, moduleSources } from "@/lib/crm/settings";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +29,7 @@ export default async function CrmHomePage() {
     moduleSources(db),
     jobberImportStatus(db),
     db.activityLog.findMany({
-      where: { entityType: { in: ["Customer", "Property", "CrmRequest", "CrmQuote", "CrmJob"] }, actorKind: { in: ["owner", "office", "client"] } },
+      where: { entityType: { in: ["Customer", "Property", "CrmRequest", "CrmQuote", "CrmJob", "CrmVisit", "CrmRoute"] }, actorKind: { in: ["owner", "office", "client", "crew"] } },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: { id: true, entityType: true, entityId: true, summary: true, actorName: true, actorKind: true, createdAt: true },
@@ -36,6 +38,22 @@ export default async function CrmHomePage() {
     db.crmRequest.count({ where: { status: { in: ["new", "assessment_scheduled"] }, assignedEmail: null } }),
     db.crmQuote.groupBy({ by: ["status"], _count: true, _sum: { totalCents: true } }),
   ]);
+  const today = torontoDay();
+  const monday = weekStart(today);
+  const live = { notIn: ["cancelled", "skipped"] };
+  const [todayAll, todayDone, todayNotSent, needDay, week] = await Promise.all([
+    db.crmVisit.count({ where: { date: today, status: live } }),
+    db.crmVisit.count({ where: { date: today, status: "completed" } }),
+    db.crmVisit.count({ where: { date: today, status: live, OR: [{ crewId: null }, { stop: null }] } }),
+    db.crmVisit.count({ where: { job: { status: "active" }, OR: [{ date: null, status: "scheduled" }, { status: "skipped" }] } }),
+    db.crmVisit.aggregate({ where: { date: { gte: monday, lte: addDays(monday, 6) }, status: live }, _sum: { subtotalCents: true }, _count: true }),
+  ]);
+  const schedule = [
+    { label: "Visits today", value: String(todayAll), sub: todayAll ? `${todayDone} done` : "Nothing booked", href: `/admin/crm/schedule?view=day&d=${today}`, icon: CalendarDays, warn: false },
+    { label: "Not on the crew app today", value: String(todayNotSent), sub: todayNotSent ? "No crew, or the day was not sent" : "All sent", href: `/admin/crm/routes?d=${today}`, icon: Smartphone, warn: todayNotSent > 0 },
+    { label: "Visits needing a day", value: String(needDay), sub: needDay ? "Unscheduled or skipped" : "Everything has a day", href: "/admin/crm/schedule", icon: CalendarClock, warn: needDay > 0 },
+    { label: "Booked this week", value: money(week._sum.subtotalCents ?? 0), sub: `${week._count} visit${week._count === 1 ? "" : "s"}, before tax`, href: `/admin/crm/schedule?view=week&d=${today}`, icon: TrendingUp, warn: false },
+  ];
   const qg = (...ss: string[]) => quoteGroups.filter((g) => ss.includes(g.status)).reduce((a, g) => ({ n: a.n + g._count, cents: a.cents + (g._sum.totalCents ?? 0) }), { n: 0, cents: 0 });
   const waiting = qg("sent", "viewed");
   const approved = qg("approved");
@@ -51,6 +69,8 @@ export default async function CrmHomePage() {
     : a.entityType === "CrmRequest" ? `/admin/crm/requests/${a.entityId}`
     : a.entityType === "CrmQuote" ? `/admin/crm/quotes/${a.entityId}`
     : a.entityType === "CrmJob" ? `/admin/crm/jobs/${a.entityId}`
+    : a.entityType === "CrmVisit" ? `/admin/crm/visits/${a.entityId}`
+    : a.entityType === "CrmRoute" ? `/admin/crm/routes?crew=${a.entityId.split(":")[0]}&d=${a.entityId.split(":")[1]}`
     : null;
   const last = importStatus.state;
 
@@ -83,6 +103,17 @@ export default async function CrmHomePage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {pipeline.map((t) => (
+          <Link key={t.label} href={t.href} className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-4 transition-colors hover:bg-white/[0.03]">
+            <t.icon className={`h-4 w-4 ${t.warn ? "text-amber-300" : "text-slate-500"}`} />
+            <p className={`mt-2 text-[24px] font-semibold tabular-nums ${t.warn ? "text-amber-200" : "text-white"}`}>{t.value}</p>
+            <p className="text-[12.5px] text-slate-300">{t.label}</p>
+            <p className="truncate text-[11.5px] text-slate-500">{t.sub}</p>
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {schedule.map((t) => (
           <Link key={t.label} href={t.href} className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-4 transition-colors hover:bg-white/[0.03]">
             <t.icon className={`h-4 w-4 ${t.warn ? "text-amber-300" : "text-slate-500"}`} />
             <p className={`mt-2 text-[24px] font-semibold tabular-nums ${t.warn ? "text-amber-200" : "text-white"}`}>{t.value}</p>

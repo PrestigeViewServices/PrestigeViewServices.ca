@@ -37,6 +37,11 @@ type Stop = {
   doneBy: { id: string; name: string } | null;
   photoUrls: string[];
   crewNote: string | null;
+  /** Came from the office schedule: gets On my way, Start and a checklist. */
+  scheduled?: boolean;
+  onMyWayAt?: string | null;
+  startedAt?: string | null;
+  checklist?: { label: string; done: boolean; by?: string | null }[];
 };
 type Plan = {
   id: string;
@@ -235,7 +240,7 @@ export function CrewHome() {
                 index={i}
                 open={openStop === s.id}
                 onToggle={() => setOpenStop(openStop === s.id ? null : s.id)}
-                onChanged={(m) => { say(m); load(); }}
+                onChanged={(m) => { if (m) say(m); load(); }}
                 onLead={() => setSheet({ kind: "lead", stop: s })}
                 onIssue={() => setSheet({ kind: "issue", stop: s })}
               />
@@ -508,6 +513,23 @@ function StopRow({
     onChanged(action === "done" ? "Stop done. Nice." : action === "skip" ? "Marked skipped." : "Reopened.");
   }
 
+  // On my way, Start and checklist ticks: only for stops from the office schedule.
+  const [ticks, setTicks] = useState<Record<number, boolean>>({});
+  async function progress(action: "omw" | "start" | "check", extra: { index?: number; done?: boolean } = {}, msg = "") {
+    setError(null);
+    if (action !== "check") setBusy(true);
+    const res = await fetch(`/api/crew/stops/${stop.id}/progress`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...extra }) }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (action !== "check") setBusy(false);
+    if (!res || !res.ok) {
+      if (action === "check" && extra.index != null) setTicks((t) => { const n = { ...t }; delete n[extra.index as number]; return n; });
+      return setError(data.error ?? "Didn't go through. Try again.");
+    }
+    onChanged(msg);
+  }
+  const clockAt = (iso: string) => new Date(iso).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" });
+  const checklist = stop.checklist ?? [];
+
   return (
     <li className={`border-b border-white/[0.06] last:border-0 ${isDone ? "bg-emerald-500/[0.06]" : isSkipped ? "bg-amber-500/[0.05]" : ""}`}>
       <button type="button" onClick={onToggle} className="grid w-full grid-cols-[36px_1fr_auto] items-start gap-3 px-3 py-3.5 text-left">
@@ -545,6 +567,39 @@ function StopRow({
             <button type="button" onClick={onIssue} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-400/30 px-3 text-xs font-semibold text-red-200"><AlertTriangle className="h-3.5 w-3.5" /> Issue</button>
           </div>
 
+          {stop.scheduled && !isDone && !isSkipped && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy || !!stop.onMyWayAt} onClick={() => progress("omw", {}, "On my way logged.")} className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold ${stop.onMyWayAt ? "border border-sky-400/30 bg-sky-400/10 text-sky-100" : "border border-white/15 bg-white/[0.04] text-white"}`}>
+                {stop.onMyWayAt ? <><Check className="h-4 w-4" /> On my way {clockAt(stop.onMyWayAt)}</> : <><Navigation className="h-4 w-4" /> On my way</>}
+              </button>
+              <button type="button" disabled={busy || !!stop.startedAt} onClick={() => progress("start", {}, "Started. Clock is running.")} className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold ${stop.startedAt ? "border border-emerald-400/30 bg-emerald-400/10 text-emerald-100" : "bg-primary text-white"}`}>
+                {stop.startedAt ? <><Check className="h-4 w-4" /> Started {clockAt(stop.startedAt)}</> : "Start job"}
+              </button>
+            </div>
+          )}
+
+          {checklist.length > 0 && (
+            <ul className="flex flex-col gap-1.5">
+              {checklist.map((c, i) => {
+                const on = ticks[i] ?? c.done;
+                return (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      disabled={isDone || isSkipped}
+                      onClick={() => { setTicks((t) => ({ ...t, [i]: !on })); progress("check", { index: i, done: !on }); }}
+                      className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-sm disabled:opacity-70"
+                    >
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${on ? "border-emerald-400 bg-emerald-500 text-white" : "border-white/25"}`}>{on && <Check className="h-4 w-4" />}</span>
+                      <span className={on ? "text-slate-300" : "text-white"}>{c.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {stop.photoUrls.length > 0 && (
             <div className="flex gap-2 overflow-x-auto">
               {stop.photoUrls.map((u) => (

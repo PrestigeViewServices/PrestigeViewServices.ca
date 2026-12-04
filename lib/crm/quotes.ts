@@ -5,6 +5,8 @@ import { clientName } from "./client-shared";
 import { day, money } from "./format";
 import { linksConfigured, quotePath, siteOrigin } from "./links";
 import { fillTemplate, queueMessage } from "./messaging";
+import { guessCategory } from "./catalog";
+import { syncJobVisits } from "./jobs";
 import { getSetting } from "./settings";
 import { isIncluded, packagesIn, quoteTotals, type MathLine, type PackageKey } from "./quote-math";
 import {
@@ -364,6 +366,20 @@ export async function convertQuote(db: Db, actor: Actor, id: string, now: Date =
   const lines = q.lines.filter((l) => isIncluded(l as MathLine, q.selectedPackage));
   if (!lines.length) throw new Error("This quote has no included lines");
   const totals = quoteTotals(q.lines as MathLine[], q);
+  // The job is priced from its own lines from here on, so a quote discount comes across as negative
+  // lines, split the way HST was worked out: the taxable share lowers the tax, the rest does not.
+  const taxableBefore = lines.filter((l) => l.taxable).reduce((a, l) => a + Math.round((l.qtyHundredths * l.unitPriceCents) / 100), 0);
+  const taxableOff = totals.subtotalCents > 0 ? Math.round((totals.discountCents * taxableBefore) / totals.subtotalCents) : 0;
+  const discountLines = [
+    { name: "Discount", cents: taxableOff, taxable: true },
+    { name: taxableOff ? "Discount (non-taxable items)" : "Discount", cents: totals.discountCents - taxableOff, taxable: false },
+  ].filter((d) => d.cents > 0);
+  // The schedule is coloured by division: take it from the price list items on the quote.
+  const itemIds = lines.map((l) => l.catalogItemId).filter((x): x is string => !!x);
+  const cats = itemIds.length ? await db.crmCatalogItem.findMany({ where: { id: { in: itemIds } }, select: { category: true } }) : [];
+  const tally = new Map<string, number>();
+  for (const c of cats) tally.set(c.category, (tally.get(c.category) ?? 0) + 1);
+  const division = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? guessCategory(`${q.title} ${lines.map((l) => l.name).join(" ")}`);
   const jobId = await db.$transaction(async (tx) => {
     const job = await tx.crmJob.create({
       data: {
@@ -371,13 +387,17 @@ export async function convertQuote(db: Db, actor: Actor, id: string, now: Date =
         propertyId: q.propertyId,
         quoteId: q.id,
         title: q.title,
+        division,
         notes: q.internalNotes,
         subtotalCents: totals.subtotalCents - totals.discountCents,
         taxCents: totals.taxCents,
         totalCents: totals.totalCents,
         createdByName: actor.name,
         lines: {
-          create: lines.map((l, i) => ({ sort: i, name: l.name, description: l.description, qtyHundredths: l.qtyHundredths, unitPriceCents: l.unitPriceCents, unitCostCents: l.unitCostCents, taxable: l.taxable })),
+          create: [
+            ...lines.map((l, i) => ({ sort: i, name: l.name, description: l.description, qtyHundredths: l.qtyHundredths, unitPriceCents: l.unitPriceCents, unitCostCents: l.unitCostCents, taxable: l.taxable })),
+            ...discountLines.map((d, i) => ({ sort: lines.length + i, name: d.name, qtyHundredths: 100, unitPriceCents: -d.cents, unitCostCents: 0, taxable: d.taxable })),
+          ],
         },
       },
     });
@@ -390,6 +410,8 @@ export async function convertQuote(db: Db, actor: Actor, id: string, now: Date =
   await logCrm(db, actor, ref(id), "converted", `Quote #${q.number} converted to job #${job.number}`);
   await logCrm(db, actor, { entityType: "CrmJob", entityId: jobId }, "created", `Job #${job.number} created from quote #${q.number} for ${clientName(q.customer)} (${money(totals.totalCents)})`);
   if (q.customer.status === "lead") await logCrm(db, actor, { entityType: "Customer", entityId: q.customerId }, "updated", "Status: lead to active (first job created)");
+  // Its first visit, not scheduled yet, so the work shows up in the schedule's Unscheduled panel.
+  await syncJobVisits(db, actor, jobId);
   return jobId;
 }
 

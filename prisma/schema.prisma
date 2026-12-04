@@ -433,6 +433,7 @@ model Customer {
   crmRequests    CrmRequest[]
   crmQuotes      CrmQuote[]
   crmJobs        CrmJob[]
+  crmVisits      CrmVisit[]
 
   @@index([lastName, firstName])
   @@index([email])
@@ -479,6 +480,7 @@ model Property {
   crmRequests CrmRequest[]
   crmQuotes   CrmQuote[]
   crmJobs     CrmJob[]
+  crmVisits   CrmVisit[]
 
   @@index([customerId])
   @@index([city])
@@ -611,6 +613,8 @@ model Crew {
   gamePlans  GamePlan[]
   fieldLeads FieldLead[]
   issues     FieldIssue[]
+  crmJobs    CrmJob[]
+  crmVisits  CrmVisit[]
 
   @@index([active])
 }
@@ -1468,6 +1472,14 @@ model GamePlanStop {
   crewNote        String?
   createdAt       DateTime        @default(now())
 
+  // ---- CRM Phase 3 (all additive). A stop sent from the CRM schedule. ----
+  crmVisitId String?   @unique
+  crmVisit   CrmVisit? @relation(fields: [crmVisitId], references: [id], onDelete: SetNull)
+  onMyWayAt  DateTime?
+  startedAt  DateTime?
+  /// Per-stop checklist the crew ticks: [{ label, done, by }]
+  checklist  Json?
+
   fieldLeads FieldLead[]
   issues     FieldIssue[]
   points     PointEntry[]
@@ -1912,10 +1924,44 @@ model CrmJob {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  lines CrmJobLine[]
+  // ---- Phase 3: scheduling. All additive. ----
+  /// "lawn" | "exterior" | "snow" | "interlock" | "lights" | "other". Colours the schedule.
+  division         String    @default("other")
+  /// "one_off" | "recurring"
+  kind             String    @default("one_off")
+  /// Recurring only: "weekly" | "biweekly" | "monthly" | "custom"
+  repeat           String?
+  /// Custom repeat: a visit every N days.
+  intervalDays     Int?
+  /// First visit day, or the season start. YYYY-MM-DD in business time.
+  startDate        String?
+  /// Season end, inclusive. Null = keeps going until the job is closed.
+  endDate          String?
+  /// The crew new visits go to.
+  crewId           String?
+  crew             Crew?     @relation(fields: [crewId], references: [id], onDelete: SetNull)
+  /// Arrival window shown to the crew and (Phase 4) the client: "08:00".
+  windowStart      String?
+  windowEnd        String?
+  /// Expected minutes on site per visit, for route planning.
+  durationMin      Int?
+  /// Checklist copied onto every visit: string[]
+  checklist        Json?
+  /// What the crew needs to know at every visit.
+  instructions     String?
+  /// "per_visit": every visit carries the job's lines and is billed on its own.
+  /// "fixed": the job total is the contract price and visits carry no charge.
+  billing          String    @default("per_visit")
+  /// Recurring visits exist through this day.
+  generatedThrough String?
+  completedAt      DateTime?
+
+  lines  CrmJobLine[]
+  visits CrmVisit[]
 
   @@index([status, createdAt])
   @@index([customerId])
+  @@index([kind, status])
 }
 
 model CrmJobLine {
@@ -1931,4 +1977,100 @@ model CrmJobLine {
   taxable        Boolean @default(true)
 
   @@index([jobId, sort])
+}
+
+// =============================================================================
+// CRM Phase 3: visits, time on site, and the hand-off to the crew game plan
+// =============================================================================
+
+/// One trip to a property. Recurring jobs make these ahead of time; one-off
+/// jobs get one. A visit with no date sits in the schedule's Unscheduled panel.
+model CrmVisit {
+  id              String    @id @default(cuid())
+  jobId           String
+  job             CrmJob    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId      String?
+  property        Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  /// YYYY-MM-DD in business time. Null = not scheduled yet.
+  date            String?
+  windowStart     String?
+  windowEnd       String?
+  crewId          String?
+  crew            Crew?     @relation(fields: [crewId], references: [id], onDelete: SetNull)
+  /// Position on that crew's route for the day.
+  sortOrder       Int       @default(0)
+  /// "scheduled" | "on_my_way" | "in_progress" | "completed" | "skipped" | "cancelled"
+  status          String    @default("scheduled")
+  title           String
+  instructions    String?
+  /// [{ label, done, by }]
+  checklist       Json?
+  durationMin     Int?
+  subtotalCents   Int       @default(0)
+  taxCents        Int       @default(0)
+  totalCents      Int       @default(0)
+  /// `${jobId}:${date}` for a visit the recurrence made. Unique, so making
+  /// visits twice never doubles them, even after the visit is moved.
+  occurrenceKey   String?   @unique
+  /// Staff put it on this day or crew by hand; the recurrence will not move or remove it.
+  pinned          Boolean   @default(false)
+  /// Staff changed what this one visit is (lines, notes, checklist); edits to the job no longer overwrite it.
+  edited          Boolean   @default(false)
+  onMyWayAt       DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  completedByName String?
+  /// Note from the crew when they finished or skipped.
+  crewNote        String?
+  /// Staff-only note.
+  officeNote      String?
+  /// Photos from the crew app (Cloudinary URLs).
+  photoUrls       String[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  lines       CrmVisitLine[]
+  timeEntries CrmTimeEntry[]
+  stop        GamePlanStop?
+
+  @@index([date, crewId, sortOrder])
+  @@index([jobId, date])
+  @@index([customerId])
+  @@index([status, date])
+}
+
+model CrmVisitLine {
+  id             String   @id @default(cuid())
+  visitId        String
+  visit          CrmVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  sort           Int      @default(0)
+  name           String
+  description    String?
+  qtyHundredths  Int      @default(100)
+  unitPriceCents Int      @default(0)
+  unitCostCents  Int      @default(0)
+  taxable        Boolean  @default(true)
+
+  @@index([visitId, sort])
+}
+
+/// A stretch of time on site, for job costing. The crew app opens one on
+/// Start and closes it on Done; staff can add or correct them.
+model CrmTimeEntry {
+  id        String    @id @default(cuid())
+  visitId   String
+  visit     CrmVisit  @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  startedAt DateTime
+  endedAt   DateTime?
+  /// People on site for this stretch.
+  people    Int       @default(1)
+  /// "crew" (tapped in the crew app) | "office" (typed by staff)
+  source    String    @default("crew")
+  byName    String?
+  note      String?
+  createdAt DateTime  @default(now())
+
+  @@index([visitId])
 }
