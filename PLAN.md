@@ -1,0 +1,182 @@
+# PVS CRM and field service module — plan
+
+Goal: a CRM and field service module at `/admin/crm` that can replace Jobber
+for Prestige View Services. Jobber stays the source of truth for each module
+until the owner flips that module's switch.
+
+## What the repo actually has (differs from the brief)
+
+| Brief said | What is in the code | What the plan does |
+| --- | --- | --- |
+| Clerk auth | No Clerk. In-house login: owner password and saved dashboard sign-ins (`lib/admin-session.ts`), every sign-in has full access and the session does not say who is signed in | Session now carries the sign-in's email. Each sign-in gets a role: owner or office. Old sessions keep working as owner |
+| Existing Jobber GraphQL sync | `lib/jobber.ts` only pulls invoices to award loyalty points. No client, property, quote, job or visit sync exists | New importer in `lib/crm/jobber-import.ts`, reusing the existing OAuth token handling. The loyalty sync is not touched |
+| Crew app with PIN login | As described: `/crew`, `GamePlan`, `GamePlanStop`, points | Reused as is. Visits are pushed into game plan stops |
+| Prisma + Postgres | As described. Migrations run on every Vercel build (`scripts/vercel-build.mjs`) | Every migration is additive. Nothing is dropped or renamed |
+| Email provider | Resend over plain HTTP. Twilio over plain HTTP (owner alerts only) | Same approach for client email and SMS. No new npm packages |
+| Tests | None, no test runner | Node's built-in test runner through `tsx`, no new dependency |
+
+There is also an older half-built ops model (`Customer`, `Property`, `Account`,
+`Job`, `Invoice`, `Service`, `RecurringContract`) behind Accounts, Job Pipeline
+and Crew Dispatch. Its invoices are status only, one invoice per job, no line
+items.
+
+## Decisions made (say so if you want any reversed)
+
+1. **`Customer` and `Property` are extended, not duplicated.** They are the CRM
+   client and property tables, with new columns added. Existing pages keep
+   working. Everything else new is a new table prefixed `Crm` so nothing
+   collides with the old `Job`, `Invoice`, `Service` or `QuoteStatus`.
+2. **Statuses are text columns validated in code**, not Postgres enums, so later
+   status changes never need a risky enum migration.
+3. **Jobber data lands in a staging table first** (`JobberRecord`, raw JSON,
+   keyed by Jobber id). Clients and properties are written into the real tables
+   in Phase 1. Quotes, jobs, visits, invoices and products are staged in Phase 1
+   and shown read-only on the client page as "From Jobber", then written into
+   their own tables as each phase lands. Re-running the import never duplicates.
+4. **Per-module switches** (`clients`, `requests`, `quotes`, `jobs`,
+   `invoices`): each is `jobber` (default) or `crm`. While a module is on
+   `jobber`, fields that come from Jobber are read-only here and refreshed by
+   the import; CRM-only fields (tags, notes, files, access notes, consent) are
+   always editable. Once flipped to `crm`, the import stops touching that module.
+5. **No message reaches a customer by default.** Messaging ships in test mode:
+   texts and emails are written to an outbox and only delivered to the owner's
+   own number and inbox. Going live is an owner-only switch, and each automation
+   (follow-ups, reminders, review requests) has its own switch, all off.
+6. **Money is integer cents. HST 13% is calculated per taxable line total and
+   rounded once per document.** Timezone is America/Toronto everywhere; calendar
+   days are stored as `YYYY-MM-DD` text like the game plan already does.
+7. **"Live updates" means the page refreshes itself every 20 to 30 seconds**,
+   the same way the crew app does. No websocket service is added.
+8. **Roles.** Owner: everything. Office: clients, requests, quotes, jobs,
+   schedule, inbox, invoices and recording payments; no settings, switches,
+   imports, sign-ins, QuickBooks or reports. Crew lead and crew: `/crew` only
+   with their PIN, their own crew's day; leads see client phone numbers.
+   Existing sign-ins stay owners. A sign-in added from now on starts as
+   Office. **Limit as shipped in Phase 1:** the role only gates the CRM and the
+   Sign-ins page. An office sign-in can still open the older dashboard pages
+   (leads, pricing, site content), so give office sign-ins only to people you
+   trust with those.
+9. **Geocoding uses the address table already in the database** (the StatCan
+   addresses loaded for canvassing) so client addresses are not sent to an
+   outside service. Jobber's own coordinates are used when present. There is no
+   outside geocoder: an address the table does not know gets a pin by hand or
+   from "Use my location" on a phone at the property. A hand-set pin is never
+   overwritten by an import.
+10. **Drive time is an estimate** from straight-line distance and a road factor,
+    not live traffic. It is good enough to compare route density between days.
+11. **The old Accounts, Job Pipeline and Crew Dispatch pages stay** until
+    Phase 3 is in use, then they are hidden from the menu (not deleted).
+12. **Jobber's "texting allowed" flag is imported as text consent**, recorded as
+    "Imported from Jobber (texting was allowed there)", only when the client's
+    consent is still "not asked". It never overrides a "no". If you would
+    rather re-ask everyone, say so and the import will leave consent alone.
+13. **The Jobber import re-reads everything on each run** (once a day by cron
+    after you start the first one by hand). It is safe to repeat, but it is
+    not incremental yet.
+
+## Data model
+
+Existing tables extended (new nullable columns only):
+
+- `Customer`: kind (residential or commercial), companyName, status, tags,
+  leadSource, contactPref, smsConsent + when + how, emailMarketingOk, billing
+  address, jobberClientId, archivedAt, stripeCustomerId (P5), qboCustomerId (P5)
+- `Property`: street2, country, gateCode, petNotes, accessNotes,
+  geocodeSource, jobberPropertyId, archivedAt (photos are attachments linked
+  to the property)
+- `AdminCredential`: role, name
+- `ActivityLog`: actorName, actorKind, summary
+- `GamePlanStop` (P3): crmVisitId, onMyWayAt, startedAt
+
+New tables by phase:
+
+| Phase | Tables |
+| --- | --- |
+| 1 | `CrmContact`, `CrmContactMethod`, `CrmNote`, `CrmAttachment`, `CrmSavedView`, `CrmSetting`, `JobberRecord`, `CrmSyncRun` |
+| 2 | `CrmRequest`, `CrmCatalogItem`, `CrmQuote`, `CrmQuoteLine`, `CrmOutbox` |
+| 3 | `CrmJob`, `CrmJobLine`, `CrmVisit`, `CrmTimeEntry` |
+| 4 | `CrmThread`, `CrmMessage`, `CrmTemplate`, `CrmReminderRule` |
+| 5 | `CrmInvoice`, `CrmInvoiceLine`, `CrmPayment`, `CrmCreditEntry`, `CrmInstallment`, `CrmHubToken` |
+| 6 | none (reports read existing tables) |
+
+Every create, edit, status change, import and send writes an `ActivityLog` row
+with who, what and a plain-English summary. Each record page shows its log.
+
+## Routes
+
+Staff (`/admin/crm`, inside the existing admin shell):
+
+- `/admin/crm` overview and module switches status
+- `/admin/crm/clients`, `/new`, `/[id]`, `/[id]/edit`, `/import`
+- `/admin/crm/settings` (owner): switches, Jobber import, messaging mode
+- P2: `/admin/crm/requests`, `/admin/crm/catalog`, `/admin/crm/quotes`, `/[id]`
+- P3: `/admin/crm/jobs`, `/[id]`, `/admin/crm/schedule` (month, week, day, list,
+  map), `/admin/crm/routes`
+- P4: `/admin/crm/inbox`, `/admin/crm/templates`
+- P5: `/admin/crm/invoices`, `/[id]`, `/admin/crm/payments`
+- P6: `/admin/crm/reports`
+
+Public, by secure link (random token, only its hash stored):
+
+- P2: `/q/[token]` quote page (view, pick options, sign to approve, ask for changes)
+- P2: `/request-service` writes a `CrmRequest` as well as today's lead
+- P5: `/pay/[token]` invoice page, `/hub/[token]` client hub
+
+Machine endpoints: `/api/cron/crm` (one idempotent runner for follow-ups,
+reminders, visit generation, overdue checks), `/api/crm/twilio` (inbound SMS,
+signature checked), `/api/crm/stripe` (webhook, signature checked),
+`/api/crm/qbo/*` (OAuth).
+
+## Phases (one pull request each, stacked)
+
+1. **Clients and properties**: foundation (roles, activity log, switches),
+   client and property records, contacts, tags, notes, files, search, filters,
+   saved views, CSV import and export, Jobber import.
+2. **Requests and quotes**: request pipeline, public form hook, catalog,
+   quotes with optional add-ons and good/better/best, client quote page with
+   signature, follow-ups, one-click convert to job.
+3. **Jobs and schedule**: one-off and recurring jobs, visit generation,
+   schedule views, drag to reschedule, route order and density, push to the
+   crew game plan, on my way / start / complete, time tracking, points.
+4. **Reminders and inbox**: templates, 48 h and 24 h reminders, C / R replies,
+   STOP / START, quiet hours 8am to 8pm, on-my-way, complete, review request,
+   invoice reminders, two-way inbox.
+5. **Invoices and payments**: invoices from jobs and visits, batch and
+   installment billing, deposits, credits, Stripe links and cards on file,
+   manual payments, receipts, client hub, QuickBooks Online sync.
+6. **Reporting**: revenue, booked work, receivables, quote conversion,
+   recurring revenue, revenue per crew hour and per client, lead source ROI,
+   cross-sell flags.
+
+Each PR carries its migration, fake seed data (`npm run db:seed:crm`), tests
+for the core logic (`npm test`), and a phone and laptop checklist in
+`docs/crm/`.
+
+## What I cannot verify from here (you have to)
+
+- **Jobber field names.** I have no access to your Jobber account or its schema.
+  The importer asks Jobber which fields exist and only requests those, and logs
+  anything it could not read, but the first real import is the real test.
+- **Twilio, Stripe, QuickBooks.** Built against their documented HTTP APIs and
+  unit tested with recorded-shape payloads. None has been run against a live
+  account. Each stays off until its keys are in Vercel and you switch it on.
+- **Vercel plan.** Reminders at the right hour need a cron that runs more than
+  once a day, which Vercel's free plan does not allow. Checked in Phase 4.
+
+## Open questions (defaults are in use until you answer)
+
+1. Who gets an office sign-in, and should office staff see dollar totals on the
+   reports page? Default: no reports for office.
+2. Invoice numbering: continue from Jobber's last number? Default: yes, the
+   import records the highest Jobber number and CRM continues from it.
+3. Payment terms and late fees? Default: due on receipt for one-off work, net 14
+   for commercial, no late fee.
+4. Deposit default on quotes? Default: none unless set on the quote.
+5. Do residential snow contracts bill in installments (how many, which dates)?
+   Default: owner sets the schedule per contract.
+6. Twilio: is there already a Canadian number, and is it registered for
+   business texting? Needed before any client text can go out.
+7. QuickBooks: which income accounts map to lawn, exterior cleaning, snow,
+   interlock and lights? Needed before the sync can post anything.
+8. Should crew leads be able to see what a visit is worth? Default: no prices
+   in the crew app.

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "dotenv -e .env.local -- prisma migrate dev",
     "db:push": "dotenv -e .env.local -- prisma db push",
@@ -19,6 +20,7 @@
     "notebook:import": "powershell -ExecutionPolicy Bypass -File scripts/import-to-onenote.ps1",
     "postinstall": "prisma generate || true",
     "db:seed:club": "dotenv -e .env.local -- tsx prisma/seed-club.ts",
+    "db:seed:crm": "dotenv -e .env.local -- tsx prisma/seed-crm.ts",
     "db:deploy": "dotenv -e .env.local -- prisma migrate deploy",
     "vercel-build": "node scripts/vercel-build.mjs",
     "leads": "dotenv -e .env.local -- node scripts/leads.mjs"

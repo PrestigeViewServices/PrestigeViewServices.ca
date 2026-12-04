@@ -1,12 +1,16 @@
+import { cache } from "react";
 import type { Role } from "./roles";
-import { hasAdminSession, isAdminAuthConfigured } from "./admin-session";
+import { getAdminSession, isAdminAuthConfigured } from "./admin-session";
+import { adminAccountProfile } from "./admin-credentials";
 
 /**
  * Server-side auth helpers — fully IN-HOUSE, no external auth service.
  *
  * Two session systems exist, both ours:
- *  - Admin/staff: owner password + signed cookie (lib/admin-session.ts).
- *    Resolves to `ultimate_admin`, which passes every role gate.
+ *  - Admin/staff: a dashboard sign-in + signed cookie (lib/admin-session.ts).
+ *    An OWNER sign-in resolves to `ultimate_admin`, which passes every role
+ *    gate. An OFFICE sign-in resolves to `admin`: the day-to-day dashboard
+ *    without sign-in management, CRM settings or reports.
  *  - Customers: Prestige Club member cookie (lib/customer-auth.ts), used
  *    exclusively by /account — customer pages call getMember(), never this.
  */
@@ -14,15 +18,28 @@ import { hasAdminSession, isAdminAuthConfigured } from "./admin-session";
 export type Session = {
   userId: string;
   role: Role;
+  /** The sign-in email, when the session records it (older sessions do not). */
+  email: string | null;
+  /** Name for the activity log: the sign-in's display name, else its email. */
+  name: string;
+  staffRole: "owner" | "office";
 };
 
-/** The current STAFF session (owner's internal login), or null. */
-export async function getSession(): Promise<Session | null> {
-  if (isAdminAuthConfigured() && (await hasAdminSession())) {
-    return { userId: "internal-admin", role: "ultimate_admin" };
-  }
-  return null;
-}
+/** The current STAFF session, or null. Cached per request. */
+export const getSession = cache(async (): Promise<Session | null> => {
+  if (!isAdminAuthConfigured()) return null;
+  const admin = await getAdminSession();
+  if (!admin) return null;
+  const profile = await adminAccountProfile(admin.email);
+  const staffRole = profile.role;
+  return {
+    userId: "internal-admin",
+    role: staffRole === "office" ? "admin" : "ultimate_admin",
+    email: admin.email,
+    name: profile.name || admin.email || "Owner",
+    staffRole,
+  };
+});
 
 /** Throws if the user isn't authenticated or doesn't hold one of the allowed roles. */
 export async function requireRole(allowed: Role | Role[]): Promise<Session> {

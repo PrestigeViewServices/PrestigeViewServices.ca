@@ -196,24 +196,76 @@ async function checkEnvPassword(candidate: string): Promise<boolean> {
   return timingSafeEqual(a, b);
 }
 
-/** Creates a signed session token valid for SESSION_MS. */
-export async function createAdminToken(): Promise<string> {
+function toHex(text: string): string {
+  return Array.from(new TextEncoder().encode(text))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function fromHex(hex: string): string | null {
+  if (!/^(?:[0-9a-f]{2})+$/.test(hex)) return null;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates a signed session token valid for SESSION_MS.
+ *
+ * Two shapes, both accepted by readAdminToken():
+ *   `<exp>.<sig>`              the original, anonymous token
+ *   `<exp>.<emailHex>.<sig>`   carries WHICH sign-in this is, so the CRM
+ *                              activity log can say who changed what and
+ *                              office sign-ins can be limited.
+ * The email is signed with the rest, so it cannot be swapped for another.
+ */
+export async function createAdminToken(who?: string): Promise<string> {
   const exp = Date.now() + SESSION_MS;
+  const email = (who ?? "").trim().toLowerCase();
+  if (email) {
+    const id = toHex(email);
+    const sig = await hmacHex(sessionSecret(), `pvs-admin.${exp}.${id}`);
+    return `${exp}.${id}.${sig}`;
+  }
   const sig = await hmacHex(sessionSecret(), `pvs-admin.${exp}`);
   return `${exp}.${sig}`;
 }
 
+/**
+ * Verifies a token's signature and expiry. Returns null when invalid,
+ * otherwise the sign-in email it carries (null for an original-style token,
+ * which is treated as the owner).
+ */
+export async function readAdminToken(
+  token: string
+): Promise<{ email: string | null } | null> {
+  if (!isAdminAuthConfigured()) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const expStr = parts[0];
+  const sig = parts[parts.length - 1];
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp < Date.now()) return null;
+  if (parts.length === 2) {
+    const expected = await hmacHex(sessionSecret(), `pvs-admin.${expStr}`);
+    return timingSafeEqual(sig, expected) ? { email: null } : null;
+  }
+  const id = parts[1];
+  const expected = await hmacHex(sessionSecret(), `pvs-admin.${expStr}.${id}`);
+  if (!timingSafeEqual(sig, expected)) return null;
+  const email = fromHex(id);
+  return email ? { email } : null;
+}
+
 /** Verifies a token's signature and expiry. */
 export async function verifyAdminToken(token: string): Promise<boolean> {
-  if (!isAdminAuthConfigured()) return false;
-  const dot = token.indexOf(".");
-  if (dot === -1) return false;
-  const expStr = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const exp = Number(expStr);
-  if (!Number.isFinite(exp) || exp < Date.now()) return false;
-  const expected = await hmacHex(sessionSecret(), `pvs-admin.${expStr}`);
-  return timingSafeEqual(sig, expected);
+  return (await readAdminToken(token)) !== null;
 }
 
 /** True when the current request carries a valid admin session cookie. */
@@ -224,12 +276,23 @@ export async function hasAdminSession(): Promise<boolean> {
   return verifyAdminToken(token);
 }
 
+/**
+ * The signed-in dashboard session, or null. `email` is null for sessions
+ * created before sign-ins were recorded in the token.
+ */
+export async function getAdminSession(): Promise<{ email: string | null } | null> {
+  const store = await cookies();
+  const token = store.get(ADMIN_COOKIE)?.value;
+  if (!token) return null;
+  return readAdminToken(token);
+}
+
 export const ADMIN_SESSION_MAX_AGE_SECONDS = SESSION_MS / 1000;
 
 /** Writes the admin session cookie. Shared by the login route and the
  * customer-portal convenience grant below. */
-export async function setAdminSessionCookie(): Promise<void> {
-  const token = await createAdminToken();
+export async function setAdminSessionCookie(who?: string): Promise<void> {
+  const token = await createAdminToken(who);
   const store = await cookies();
   store.set(ADMIN_COOKIE, token, {
     httpOnly: true,

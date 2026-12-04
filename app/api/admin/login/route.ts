@@ -72,7 +72,8 @@ export async function POST(req: Request) {
     );
   }
 
-  await setAdminSessionCookie();
+  // The email rides in the signed cookie so the CRM can log who did what.
+  await setAdminSessionCookie(result.email);
   return NextResponse.json({ ok: true, via: result.via });
 }
 

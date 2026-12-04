@@ -19,10 +19,10 @@ import { clubTiers, getClubSettings } from "./club-settings";
  * CustomerProfile.jobberClientId; linked ids take precedence over email.
  */
 
-const JOBBER_API = "https://api.getjobber.com/api/graphql";
+export const JOBBER_API = "https://api.getjobber.com/api/graphql";
 const JOBBER_TOKEN_URL = "https://api.getjobber.com/api/oauth/token";
 export const JOBBER_AUTHORIZE_URL = "https://api.getjobber.com/api/oauth/authorize";
-const JOBBER_API_VERSION = "2025-01-20";
+export const JOBBER_API_VERSION = "2025-01-20";
 
 /** App credentials from the Jobber Developer Center. */
 export function jobberClientCreds(): { id: string; secret: string } | null {

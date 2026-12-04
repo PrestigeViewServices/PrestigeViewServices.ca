@@ -302,3 +302,77 @@ function randomId(): string {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
+
+// ---- Roles (CRM) -------------------------------------------------------------
+
+export type AdminAccountRole = "owner" | "office";
+
+/**
+ * Role and display name for a sign-in email. NEVER throws, and FAILS TO OWNER:
+ * no row (the env recovery login), a missing column (migration not applied
+ * yet) or an unreachable database all resolve to "owner", because that is
+ * what every sign-in was before roles existed. Only a row that explicitly
+ * says "office" is limited.
+ */
+export async function adminAccountProfile(
+  email: string | null
+): Promise<{ role: AdminAccountRole; name: string | null }> {
+  const db = getDb();
+  const clean = email ? normalizeEmail(email) : "";
+  if (!db || !clean) return { role: "owner", name: null };
+  try {
+    const row = await db.adminCredential.findFirst({
+      where: { email: { equals: clean, mode: "insensitive" } },
+      select: { role: true, name: true },
+    });
+    if (!row) return { role: "owner", name: null };
+    return { role: row.role === "office" ? "office" : "owner", name: row.name };
+  } catch {
+    return { role: "owner", name: null };
+  }
+}
+
+/** Role + name for every sign-in, keyed by id. NEVER throws. */
+export async function adminAccountRoles(): Promise<
+  Record<string, { role: AdminAccountRole; name: string | null }>
+> {
+  const db = getDb();
+  if (!db) return {};
+  try {
+    const rows = await db.adminCredential.findMany({
+      select: { id: true, role: true, name: true },
+    });
+    return Object.fromEntries(
+      rows.map((r) => [
+        r.id,
+        { role: r.role === "office" ? ("office" as const) : ("owner" as const), name: r.name },
+      ])
+    );
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Sets a sign-in's role and display name. The original owner row can never be
+ * made office, so there is always at least one stored owner.
+ */
+export async function setAdminAccountRole(
+  accountId: string,
+  role: AdminAccountRole,
+  name: string
+): Promise<void> {
+  const db = getDb();
+  if (!db) throw new Error("Database is not configured (DATABASE_URL is unset)");
+  if (accountId === ADMIN_CREDENTIAL_ID && role !== "owner") {
+    throw new Error("The original owner sign-in always keeps owner access");
+  }
+  try {
+    await db.adminCredential.update({
+      where: { id: accountId },
+      data: { role, name: name.trim().slice(0, 80) || null },
+    });
+  } catch (err) {
+    throw writeError(err);
+  }
+}

@@ -1,9 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { LifeBuoy, TriangleAlert, Users } from "lucide-react";
-import { requireRole } from "@/lib/auth";
+import { getSession, requireRole } from "@/lib/auth";
 import {
   ADMIN_CREDENTIAL_ID,
   MIN_ADMIN_PASSWORD_LENGTH,
+  adminAccountRoles,
+  setAdminAccountRole,
   createAdminAccount,
   deleteAdminAccount,
   listAdminCredentials,
@@ -16,6 +18,8 @@ import {
   type ActionState,
   type SignInRow,
 } from "@/components/admin/sign-ins-manager";
+import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
+import { OwnerOnly } from "@/components/admin/crm/owner-only";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +36,12 @@ export const dynamic = "force-dynamic";
  * the way back in if a password is forgotten or Postgres is unreachable.
  */
 export default async function AdminAccountPage() {
-  await requireRole(["ultimate_admin", "admin"]);
+  // Owner only: an office sign-in must not be able to add sign-ins or
+  // promote itself.
+  const session = await getSession();
+  if (session?.staffRole !== "owner") return <OwnerOnly what="Managing sign-ins" />;
   const { accounts, status } = await listAdminCredentials();
+  const roles = await adminAccountRoles();
 
   const envEmail = (process.env.ADMIN_EMAIL ?? "").trim();
   const needsMigration = status === "no-table";
@@ -89,6 +97,54 @@ export default async function AdminAccountPage() {
 
       <section className="surface-card p-5">
         <div className="flex items-center gap-2">
+          <Users className="h-5 w-5 text-primary" />
+          <h2 className="text-lg font-semibold">Roles and names</h2>
+        </div>
+        <p className="mt-2 text-sm text-muted-foreground">
+          <strong className="text-foreground">Owner</strong> can do everything.{" "}
+          <strong className="text-foreground">Office</strong> runs the day-to-day (clients, properties, notes) but cannot
+          open this page, CRM settings, imports or exports. The name is what shows in the activity log.
+        </p>
+        <ul className="mt-4 space-y-4">
+          {rows.map((a) => {
+            const r = roles[a.id] ?? { role: "owner" as const, name: null };
+            return (
+              <li key={a.id}>
+                <ActionForm action={setRole}>
+                  <input type="hidden" name="id" value={a.id} />
+                  <p className="mb-1.5 text-sm font-medium">{a.email}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      name="name"
+                      defaultValue={r.name ?? ""}
+                      placeholder="Display name, e.g. AG"
+                      aria-label={`Display name for ${a.email}`}
+                      className="h-10 w-full max-w-[220px] rounded-xl border border-surface-border bg-input/80 px-3 text-sm"
+                    />
+                    <select
+                      name="role"
+                      defaultValue={r.role}
+                      disabled={a.isOwner}
+                      aria-label={`Role for ${a.email}`}
+                      className="h-10 rounded-xl border border-surface-border bg-input/80 px-3 text-sm disabled:opacity-60"
+                    >
+                      <option value="owner">Owner</option>
+                      <option value="office">Office</option>
+                    </select>
+                    {a.isOwner && <input type="hidden" name="role" value="owner" />}
+                    <SubmitButton className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-surface-border px-4 text-sm font-medium hover:bg-surface">
+                      Save
+                    </SubmitButton>
+                  </div>
+                </ActionForm>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="surface-card p-5">
+        <div className="flex items-center gap-2">
           <LifeBuoy className="h-5 w-5 text-primary" />
           <h2 className="text-lg font-semibold">Locked out? Recovery login</h2>
         </div>
@@ -141,10 +197,12 @@ export default async function AdminAccountPage() {
           <h2 className="text-lg font-semibold">Before you add someone</h2>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          Every sign-in has full access: customer records, pricing, leads, site
-          content, and this page. There are no read-only or limited admins yet,
-          so treat adding an admin as handing over the keys, and remove people
-          the day they stop needing access.
+          A new sign-in starts with Office access: they can work in the CRM
+          but cannot open this page, CRM settings, imports or exports. Office
+          sign-ins can still open the older dashboard pages (leads, pricing,
+          site content), so only add people you trust with those. Make someone
+          an Owner above only if they should have the keys to everything, and
+          remove people the day they stop needing access.
         </p>
       </section>
     </div>
@@ -159,7 +217,23 @@ export default async function AdminAccountPage() {
  * anyone needs while sorting out dashboard access.
  */
 async function guard(): Promise<void> {
-  await requireRole(["ultimate_admin", "admin"]);
+  await requireRole("ultimate_admin");
+}
+
+async function setRole(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  "use server";
+  try {
+    await guard();
+    const role = String(formData.get("role") ?? "") === "office" ? "office" : "owner";
+    await setAdminAccountRole(String(formData.get("id") ?? ""), role, String(formData.get("name") ?? ""));
+    revalidatePath("/admin/account");
+    return { ok: true, message: role === "office" ? "Saved. Office access applies the next time they load a page." : "Saved." };
+  } catch (err) {
+    return failure(err);
+  }
 }
 
 function failure(err: unknown): ActionState {
@@ -180,10 +254,23 @@ async function addAdmin(
   const password = String(formData.get("password") ?? "");
   try {
     const created = await createAdminAccount(email, password);
+    // Least access first: anyone added here starts as Office. The very first
+    // account on a fresh database is the owner row and stays an owner.
+    let office = false;
+    if (created.id !== ADMIN_CREDENTIAL_ID) {
+      try {
+        await setAdminAccountRole(created.id, "office", "");
+        office = true;
+      } catch {
+        office = false;
+      }
+    }
     revalidatePath("/admin/account");
     return {
       ok: true,
-      message: `${created.email} can now sign in. Send them the password, and have them reset it once they're in.`,
+      message: office
+        ? `${created.email} can now sign in with Office access. Change that under Roles and names if they should be an Owner.`
+        : `${created.email} can now sign in. Check their role under Roles and names.`,
     };
   } catch (err) {
     return failure(err);
