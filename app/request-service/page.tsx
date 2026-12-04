@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Phone, Mail, Clock, ShieldCheck } from "lucide-react";
-import { AuroraLeadForm } from "@/components/AuroraLeadForm";
+import { LeadForm } from "@/components/lead-form";
 import { QuotePhoto } from "@/components/quote-photo";
 import { SamTip } from "@/components/sam";
 import { SectionHeading } from "@/components/section-heading";
@@ -39,7 +39,7 @@ export default async function RequestServicePage({
       <div className="mt-12 grid gap-8 lg:grid-cols-12">
         <div className="lg:col-span-7 space-y-5">
           <ReferralWelcomeBanner code={ref} from={from} />
-          <AuroraLeadForm />
+          <LeadForm />
         </div>
 
         <aside className="lg:col-span-5 space-y-5">

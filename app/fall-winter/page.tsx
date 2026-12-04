@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SamTip } from "@/components/sam";
-import { AuroraLeadForm } from "@/components/AuroraLeadForm";
+import { LeadForm } from "@/components/lead-form";
 import { QuoteCtaCard } from "@/components/home/quote-cta-card";
 import { QuotePhoto } from "@/components/quote-photo";
 import { EquipmentByTown } from "@/components/winter/equipment-by-town";
@@ -296,7 +296,7 @@ export default function FallWinterPage() {
           />
         </div>
         <div className="lg:col-span-7">
-          <AuroraLeadForm id="closing-quote" />
+          <LeadForm id="closing-quote" />
         </div>
       </section>
     </>

@@ -13,7 +13,8 @@ export function TrackPageview() {
   const last = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith("/admin")) return;
+    // Secret-link pages (a client's quote) are never recorded: the address is the key.
+    if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/q/")) return;
     if (last.current === pathname) return;
     last.current = pathname;
 

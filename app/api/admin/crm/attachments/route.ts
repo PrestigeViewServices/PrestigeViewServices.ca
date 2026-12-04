@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 const ALLOWED = /^(image\/(jpeg|png|webp|heic|heif|gif)|application\/pdf)$/;
 const MAX_BYTES = 4_000_000;
 
-/** Upload one photo or PDF to a client (and optionally one of their properties). */
+/** Upload one photo or PDF to a client (and optionally one of their properties or quotes). */
 export async function POST(req: NextRequest) {
   const actor = await getCrmActor();
   if (!actor) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
   const file = form?.get("file");
   const customerId = String(form?.get("customerId") ?? "");
   const propertyId = String(form?.get("propertyId") ?? "") || null;
+  const quoteId = String(form?.get("quoteId") ?? "") || null;
   if (!(file instanceof File) || !customerId) return NextResponse.json({ error: "No file received." }, { status: 400 });
   if (!ALLOWED.test(file.type)) return NextResponse.json({ error: "Only photos and PDFs can be uploaded." }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "That file is over 4 MB." }, { status: 400 });
@@ -34,6 +35,13 @@ export async function POST(req: NextRequest) {
     if (!prop) return NextResponse.json({ error: "Property not found." }, { status: 404 });
   }
 
+  let quoteNumber: number | null = null;
+  if (quoteId) {
+    const quote = await db.crmQuote.findFirst({ where: { id: quoteId, customerId }, select: { number: true } });
+    if (!quote) return NextResponse.json({ error: "Quote not found." }, { status: 404 });
+    quoteNumber = quote.number;
+  }
+
   try {
     const uploaded = await uploadCrmFile(Buffer.from(await file.arrayBuffer()), `clients/${customerId}`);
     const fileName = file.name.replace(/[^\w.\- ]/g, "_").slice(0, 120) || "file";
@@ -41,6 +49,7 @@ export async function POST(req: NextRequest) {
       data: {
         customerId,
         propertyId,
+        quoteId,
         url: uploaded.url,
         publicId: uploaded.publicId,
         fileName,
@@ -49,7 +58,8 @@ export async function POST(req: NextRequest) {
         uploadedByName: actor.name,
       },
     });
-    await logCrm(db, actor, propertyId ? { entityType: "Property", entityId: propertyId } : { entityType: "Customer", entityId: customerId }, "file_added", `Uploaded ${fileName}`);
+    if (quoteId) await logCrm(db, actor, { entityType: "CrmQuote", entityId: quoteId }, "file_added", `Quote #${quoteNumber}: uploaded ${fileName} (staff only until shared)`);
+    else await logCrm(db, actor, propertyId ? { entityType: "Property", entityId: propertyId } : { entityType: "Customer", entityId: customerId }, "file_added", `Uploaded ${fileName}`);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "The upload did not go through. Try again." }, { status: 502 });

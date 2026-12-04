@@ -1,14 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { cronJobberImport } from "@/lib/crm/jobber-import";
+import { deliverDue } from "@/lib/crm/messaging";
+import { runQuoteFollowUps } from "@/lib/crm/quotes";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**
- * Daily CRM housekeeping (see vercel.json). Phase 1: refresh the copy of
- * Jobber's data, but only after the owner has run the first import by hand.
+ * Daily CRM housekeeping (see vercel.json), at 10 a.m. Toronto time in
+ * winter and 11 a.m. in summer, so texts never land in quiet hours.
+ *
+ *   1. Queue the quote follow-ups that have come due (off unless the owner
+ *      switched them on), then deliver everything waiting in the outbox.
+ *      Both are idempotent: running this twice sends nothing twice.
+ *   2. Refresh the copy of Jobber's data, once the first import has been run
+ *      by hand.
+ *
+ * Each step is reported on its own, so one failing never hides the other.
  * Vercel calls this with `Authorization: Bearer ${CRON_SECRET}`.
  */
 export async function GET(req: NextRequest) {
@@ -19,10 +29,20 @@ export async function GET(req: NextRequest) {
   }
   const db = getDb();
   if (!db) return NextResponse.json({ ok: false, reason: "DB not configured" });
-  try {
-    const status = await cronJobberImport(db, 240_000);
-    return NextResponse.json({ ok: true, jobber: { label: status.label, percent: status.percent, counts: status.state?.counts ?? null } });
-  } catch (err) {
-    return NextResponse.json({ ok: false, reason: String(err).slice(0, 200) }, { status: 500 });
-  }
+  const step = async <T,>(run: () => Promise<T>): Promise<T | { failed: string }> => {
+    try {
+      return await run();
+    } catch (err) {
+      return { failed: String(err).slice(0, 200) };
+    }
+  };
+  // Messages first: they are quick, and the import can use up the rest of the time.
+  const followUps = await step(() => runQuoteFollowUps(db));
+  const outbox = await step(() => deliverDue(db, { limit: 100 }));
+  const jobber = await step(async () => {
+    const status = await cronJobberImport(db, 200_000);
+    return { label: status.label, percent: status.percent, counts: status.state?.counts ?? null };
+  });
+  const failed = [followUps, outbox, jobber].some((r) => r && typeof r === "object" && "failed" in r);
+  return NextResponse.json({ ok: !failed, followUps, outbox, jobber }, { status: failed ? 500 : 200 });
 }

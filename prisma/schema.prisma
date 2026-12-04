@@ -430,6 +430,9 @@ model Customer {
   contactMethods CrmContactMethod[]
   crmNotes       CrmNote[]
   attachments    CrmAttachment[]
+  crmRequests    CrmRequest[]
+  crmQuotes      CrmQuote[]
+  crmJobs        CrmJob[]
 
   @@index([lastName, firstName])
   @@index([email])
@@ -473,6 +476,9 @@ model Property {
 
   crmNotes    CrmNote[]
   attachments CrmAttachment[]
+  crmRequests CrmRequest[]
+  crmQuotes   CrmQuote[]
+  crmJobs     CrmJob[]
 
   @@index([customerId])
   @@index([city])
@@ -1633,8 +1639,14 @@ model CrmAttachment {
   bytes          Int?
   uploadedByName String?
   createdAt      DateTime  @default(now())
+  /// A photo or file attached to a quote (Phase 2).
+  quoteId        String?
+  quote          CrmQuote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  /// Shown to the client on the quote page. Off by default: staff choose what the client sees.
+  clientVisible  Boolean   @default(false)
 
   @@index([customerId, createdAt])
+  @@index([quoteId])
 }
 
 /// A named filter on a list page ("Pembroke lawn clients", "No SMS consent").
@@ -1696,4 +1708,227 @@ model CrmSyncRun {
   error      String?
 
   @@index([source, startedAt])
+}
+
+// ---------------------------------------------------------------------------
+// CRM Phase 2: requests, catalog, quotes, the message outbox, and the job a
+// quote converts into. Statuses are text checked in code (lib/crm/quote-shared.ts).
+// Money is integer cents. Quantities are hundredths (150 = 1.5).
+// ---------------------------------------------------------------------------
+
+/// A piece of work someone has asked for, before it is quoted.
+model CrmRequest {
+  id              String    @id @default(cuid())
+  number          Int       @unique @default(autoincrement())
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId      String?
+  property        Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  title           String
+  details         String?
+  services        String[]  @default([])
+  /// "new" | "assessment_scheduled" | "quoted" | "converted" | "archived"
+  status          String    @default("new")
+  /// "website" | "manual" | "phone" | "email" | "referral" | "jobber"
+  source          String    @default("manual")
+  /// The staff sign-in this is assigned to (email), with their name for display.
+  assignedEmail   String?
+  assignedName    String?
+  assessmentAt    DateTime?
+  jobberRequestId String?   @unique
+  createdByName   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  quotes CrmQuote[]
+
+  @@index([status, createdAt])
+  @@index([customerId])
+}
+
+/// Products and services that can be dropped onto a quote.
+model CrmCatalogItem {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  /// "lawn" | "exterior" | "snow" | "interlock" | "lights" | "other"
+  category        String   @default("other")
+  unitPriceCents  Int      @default(0)
+  unitCostCents   Int      @default(0)
+  /// "each", "visit", "hour", "sq ft"
+  unit            String?
+  taxable         Boolean  @default(true)
+  active          Boolean  @default(true)
+  sort            Int      @default(0)
+  jobberProductId String?  @unique
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  quoteLines CrmQuoteLine[]
+
+  @@index([active, category, sort])
+}
+
+model CrmQuote {
+  id                 String      @id @default(cuid())
+  number             Int         @unique @default(autoincrement())
+  customerId         String
+  customer           Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId         String?
+  property           Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  requestId          String?
+  request            CrmRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  title              String
+  /// "draft" | "sent" | "viewed" | "approved" | "changes_requested" | "converted" | "archived"
+  status             String      @default("draft")
+  /// Shown to the client at the top of the quote.
+  message            String?
+  /// Never shown to the client.
+  internalNotes      String?
+  terms              String?
+  /// "none" | "percent" (value in basis points, 1000 = 10%) | "amount" (value in cents)
+  discountKind       String      @default("none")
+  discountValue      Int         @default(0)
+  /// "none" | "percent" of the total (basis points) | "amount" (cents)
+  depositKind        String      @default("none")
+  depositValue       Int         @default(0)
+  /// "good" | "better" | "best" once the client (or staff) has picked one.
+  selectedPackage    String?
+  /// Totals as last calculated from the lines. Recalculated on every save.
+  subtotalCents      Int         @default(0)
+  discountCents      Int         @default(0)
+  taxCents           Int         @default(0)
+  totalCents         Int         @default(0)
+  depositCents       Int         @default(0)
+  /// Bumped to cancel every client link sent so far.
+  linkVersion        Int         @default(1)
+  /// Last day the quote can be approved, "YYYY-MM-DD" in the business timezone.
+  validUntil         String?
+  sentAt             DateTime?
+  viewedAt           DateTime?
+  approvedAt         DateTime?
+  changesRequestedAt DateTime?
+  convertedAt        DateTime?
+  archivedAt         DateTime?
+  /// Name typed by whoever approved, and how: "client link" | "staff, on the client's word".
+  approvedName       String?
+  approvedVia        String?
+  approvedIp         String?
+  /// The drawn signature as a small PNG data URL.
+  signatureData      String?
+  changeRequest      String?
+  followUpsOn        Boolean     @default(true)
+  followUpCount      Int         @default(0)
+  lastFollowUpAt     DateTime?
+  jobberQuoteId      String?     @unique
+  createdByName      String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  lines       CrmQuoteLine[]
+  attachments CrmAttachment[]
+  job         CrmJob?
+
+  @@index([status, createdAt])
+  @@index([customerId])
+  @@index([requestId])
+}
+
+model CrmQuoteLine {
+  id             String          @id @default(cuid())
+  quoteId        String
+  quote          CrmQuote        @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  catalogItemId  String?
+  catalogItem    CrmCatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+  sort           Int             @default(0)
+  name           String
+  description    String?
+  qtyHundredths  Int             @default(100)
+  unitPriceCents Int             @default(0)
+  unitCostCents  Int             @default(0)
+  taxable        Boolean         @default(true)
+  /// "item" always counts | "optional" counts when ticked | "package" counts when its package is picked
+  kind           String          @default("item")
+  /// "good" | "better" | "best" for package lines
+  packageKey     String?
+  /// Optional lines: ticked by the client or by staff.
+  selected       Boolean         @default(false)
+
+  @@index([quoteId, sort])
+}
+
+/// Every client email and text goes through here first. `dedupeKey` is unique,
+/// so the same message can never be queued (or sent) twice.
+model CrmOutbox {
+  id            String    @id @default(cuid())
+  /// "email" | "sms"
+  channel       String
+  toAddress     String
+  subject       String?
+  body          String
+  /// What it is: "quote_sent", "quote_followup", ...
+  kind          String
+  entityType    String?
+  entityId      String?
+  customerId    String?
+  dedupeKey     String    @unique
+  /// "queued" | "sending" | "sent" | "test" | "skipped" | "failed"
+  status        String    @default("queued")
+  /// The mode it was delivered in: "test" (owner only) | "live"
+  mode          String?
+  /// Who actually received it. In test mode this is the owner, not the client.
+  deliveredTo   String?
+  /// Why it was skipped or failed, in plain words.
+  detail        String?
+  providerId    String?
+  sendAfter     DateTime  @default(now())
+  sentAt        DateTime?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+
+  @@index([status, sendAfter])
+  @@index([entityType, entityId])
+  @@index([customerId, createdAt])
+}
+
+/// The job an approved quote turns into. Phase 3 adds recurrence, visits and scheduling.
+model CrmJob {
+  id            String    @id @default(cuid())
+  number        Int       @unique @default(autoincrement())
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId    String?
+  property      Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  quoteId       String?   @unique
+  quote         CrmQuote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  title         String
+  /// "active" | "completed" | "archived"
+  status        String    @default("active")
+  notes         String?
+  subtotalCents Int       @default(0)
+  taxCents      Int       @default(0)
+  totalCents    Int       @default(0)
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lines CrmJobLine[]
+
+  @@index([status, createdAt])
+  @@index([customerId])
+}
+
+model CrmJobLine {
+  id             String  @id @default(cuid())
+  jobId          String
+  job            CrmJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  sort           Int     @default(0)
+  name           String
+  description    String?
+  qtyHundredths  Int     @default(100)
+  unitPriceCents Int     @default(0)
+  unitCostCents  Int     @default(0)
+  taxable        Boolean @default(true)
+
+  @@index([jobId, sort])
 }
