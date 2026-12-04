@@ -55,6 +55,8 @@ import {
   ChevronDown,
   CircleDollarSign,
   Globe,
+  ExternalLink,
+  Tractor,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -70,14 +72,21 @@ export type NavItem = {
    * never removed and still opens from its address.
    */
   old?: boolean;
+  /** A link out of the website admin (PVS Dispatch). Opens in a new tab with that app's own sign-in. */
+  external?: boolean;
 };
 
 export type NavGroup = { id: string; title: string; icon: typeof LayoutDashboard; items: NavItem[] };
+
+/** PVS Dispatch: the crew, equipment and snow operations app. A separate app with its own sign-in. */
+export const DISPATCH_URL = "https://pvs-command.vercel.app";
 
 /** Always on show at the top of the menu, outside the categories. */
 const pinned: NavItem[] = [
   { href: "/admin", label: "Command Center", icon: LayoutDashboard },
   { href: "/admin/notifications", label: "Notifications", icon: Bell, badge: true },
+  // The crew and equipment side runs in PVS Dispatch. Its menu links back here the same way.
+  { href: DISPATCH_URL, label: "PVS Dispatch", icon: Tractor, external: true },
 ];
 
 /**
@@ -199,6 +208,7 @@ export const ADMIN_NAV = { pinned, groups };
  */
 export function activeAdminItem(pathname: string): NavItem | undefined {
   return everyItem
+    .filter((i) => !i.external)
     .filter((i) =>
       i.href === "/admin" ? pathname === "/admin" : pathname.startsWith(i.href),
     )
@@ -259,6 +269,26 @@ export function AdminSidebar({ unread = 0, hideOld = false }: { unread?: number;
   const link = (item: NavItem, inset: boolean) => {
     const active = item.href === activeHref;
     const Icon = item.icon;
+    if (item.external) {
+      return (
+        <li key={item.href}>
+          <a
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(
+              "group relative flex items-center gap-2.5 rounded-sm py-[7px] pr-3 text-[13px] font-medium text-slate-400 transition-colors hover:bg-white/[0.04] hover:text-slate-100",
+              inset ? "pl-4" : "pl-3",
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-slate-300" />
+            <span className="flex-1 truncate">{item.label}</span>
+            <ExternalLink className="h-3 w-3 shrink-0 text-slate-600" aria-hidden />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </li>
+      );
+    }
     return (
       <li key={item.href}>
         <Link

@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_NAV, activeAdminItem, adminBreadcrumb } from "../components/admin/sidebar";
+import { ADMIN_NAV, DISPATCH_URL, activeAdminItem, adminBreadcrumb } from "../components/admin/sidebar";
 
-const all = [...ADMIN_NAV.pinned, ...ADMIN_NAV.groups.flatMap((g) => g.items)];
+const everything = [...ADMIN_NAV.pinned, ...ADMIN_NAV.groups.flatMap((g) => g.items)];
+// Pages of this site. The one link out (PVS Dispatch) is checked on its own below.
+const all = everything.filter((i) => !i.external);
 
 test("admin menu: every page is listed once and points at a page that exists", () => {
   const hrefs = all.map((i) => i.href);
@@ -36,4 +38,13 @@ test("admin menu: the current page is found by its longest matching address", ()
   assert.equal(adminBreadcrumb("/admin/notifications").group, undefined);
   // An older tool is still recognised when opened by its address.
   assert.equal(adminBreadcrumb("/admin/pipeline").item?.label, "Job Pipeline");
+});
+
+test("admin menu: PVS Dispatch is the only link out, pinned on top", () => {
+  const out = everything.filter((i) => i.external);
+  assert.deepEqual(out.map((i) => [i.label, i.href]), [["PVS Dispatch", DISPATCH_URL]]);
+  assert.ok(DISPATCH_URL.startsWith("https://"));
+  assert.ok(ADMIN_NAV.pinned.some((i) => i.external), "the Dispatch link is pinned");
+  // A link out never claims to be the current page.
+  assert.equal(activeAdminItem("/admin")?.label, "Command Center");
 });

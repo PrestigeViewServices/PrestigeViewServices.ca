@@ -20,7 +20,9 @@ delete process.env.OWNER_NOTIFY_PHONE;
 let db: PrismaClient;
 const OWNER = { name: "Test Owner", kind: "owner" as const };
 const SIG = `data:image/png;base64,${"A".repeat(900)}`;
-const MIDDAY = new Date("2026-12-04T17:00:00Z"); // noon in Toronto
+// Noon in Toronto, on a date well after any test run. Messages are queued with the real clock as their earliest send
+// time, so a fixed "now" in the past would find nothing due (the earlier date here stopped working the moment it passed).
+const MIDDAY = new Date("2031-06-04T16:00:00Z");
 const NIGHT = new Date("2026-12-05T03:00:00Z"); // 10 p.m. in Toronto
 
 type Sent = { channel: string; to: string; subject?: string; text: string };
@@ -198,7 +200,7 @@ test("texts: held overnight, and never sent without consent, even when live", { 
     const no = await db.customer.create({ data: { firstName: "No", phone: "613-555-0112", smsConsent: "unknown" } });
     const key = Math.random().toString(36).slice(2);
     const a = await queueMessage(db, { channel: "sms", to: yes.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:a`, customerId: yes.id, sendAfter: NIGHT });
-    const b = await queueMessage(db, { channel: "sms", to: no.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:b`, customerId: no.id, sendAfter: MIDDAY });
+    const b = await queueMessage(db, { channel: "sms", to: no.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:b`, customerId: no.id, sendAfter: NIGHT });
     assert.equal((await queueMessage(db, { channel: "sms", to: yes.phone!, body: "again", kind: "quote_sent", dedupeKey: `t:${key}:a` })).created, false, "same key, not queued twice");
 
     const night = recorder();
