@@ -86,7 +86,7 @@ Existing tables extended (new nullable columns only):
   to the property)
 - `AdminCredential`: role, name
 - `ActivityLog`: actorName, actorKind, summary
-- `GamePlanStop` (P3): crmVisitId, onMyWayAt, startedAt
+- `GamePlanStop` (P3): crmVisitId, onMyWayAt, startedAt, checklist
 
 New tables by phase:
 
@@ -94,7 +94,7 @@ New tables by phase:
 | --- | --- |
 | 1 | `CrmContact`, `CrmContactMethod`, `CrmNote`, `CrmAttachment`, `CrmSavedView`, `CrmSetting`, `JobberRecord`, `CrmSyncRun` |
 | 2 | `CrmRequest`, `CrmCatalogItem`, `CrmQuote`, `CrmQuoteLine`, `CrmOutbox`, `CrmJob`, `CrmJobLine` (a converted quote needs somewhere to land) |
-| 3 | `CrmVisit`, `CrmTimeEntry`, plus scheduling columns on `CrmJob` |
+| 3 | `CrmVisit`, `CrmVisitLine`, `CrmTimeEntry`, plus scheduling columns on `CrmJob` |
 | 4 | `CrmThread`, `CrmMessage`, `CrmTemplate`, `CrmReminderRule` |
 | 5 | `CrmInvoice`, `CrmInvoiceLine`, `CrmPayment`, `CrmCreditEntry`, `CrmInstallment`, `CrmHubToken` |
 | 6 | none (reports read existing tables) |
@@ -111,8 +111,8 @@ Staff (`/admin/crm`, inside the existing admin shell):
 - `/admin/crm/settings` (owner): switches, Jobber import, messaging mode
 - P2: `/admin/crm/requests`, `/admin/crm/catalog`, `/admin/crm/quotes`, `/[id]`,
   `/admin/crm/jobs/[id]` (read only until P3), `/admin/crm/outbox`
-- P3: `/admin/crm/jobs`, `/[id]`, `/admin/crm/schedule` (month, week, day, list,
-  map), `/admin/crm/routes`
+- P3: `/admin/crm/jobs`, `/new`, `/[id]`, `/admin/crm/visits/[id]`,
+  `/admin/crm/schedule` (week, day, month, list, map), `/admin/crm/routes`
 - P4: `/admin/crm/inbox`, `/admin/crm/templates`
 - P5: `/admin/crm/invoices`, `/[id]`, `/admin/crm/payments`
 - P6: `/admin/crm/reports`
@@ -160,6 +160,45 @@ signature checked), `/api/crm/stripe` (webhook, signature checked),
 Each PR carries its migration, fake seed data (`npm run db:seed:crm`), tests
 for the core logic (`npm test`), and a phone and laptop checklist in
 `docs/crm/`.
+
+## Phase 3 as built (jobs, schedule, routes, crew app)
+
+- **Jobs** are one-off or repeating (weekly, every two weeks, monthly, or every
+  so many days, with an optional season end). A repeating job keeps 70 days
+  of visits booked ahead; the daily cron tops it up. A one-off job gets one
+  visit and closes itself when that visit is done.
+- **A visit you change by hand stays changed.** Moving a visit, or editing its
+  lines, pins it: later edits to the job's pattern never move or rewrite it.
+- **Schedule**: week (default), day (one column per crew), month, list and map.
+  Drag and drop on a laptop; tap a visit for a move sheet on a phone. Filters
+  by crew and division; colour by division. Skipped visits come back to the
+  Unscheduled panel with the crew's reason so they get rebooked.
+- **Nothing reaches a crew until you press "Send to crew app"** for that day.
+  After that, changes to that day update the crew's game plan on their next
+  refresh. Hand-typed game plan stops are never touched. Crews see address,
+  time window, service, checklist, gate and pet notes. Never prices.
+- **Crew app additions**: On my way, Start job (starts the clock), a per-visit
+  checklist, and the existing Done with photos / Skip with reason, which now
+  also close the CRM visit and stop the clock.
+- **Points**: stop-done points work as before. One optional rule, "checklist
+  fully ticked", is added switched OFF.
+- **Job costing**: crew time is person-minutes (clock time x crew size) from
+  the crew app or typed in by the office. The labour rate is one number in CRM
+  Settings (owner only). Shows revenue per crew hour and margin after labour.
+- **Routes**: per crew per day: stop order, estimated distance and drive time,
+  km per stop, share of the day spent driving, booked dollars per crew hour.
+  "Best order" reorders the stops still to do (nearest-neighbour plus a 2-opt
+  pass) from the yard set in CRM Settings.
+- **Distances are estimates** (straight line x 1.35 at 40 km/h), good for
+  comparing days, not for promising arrival times.
+- **Map tiles come from OpenStreetMap.** The browser fetches map squares from
+  their servers; no client names or addresses are sent, only which squares of
+  the map are on screen. Pins are drawn by this site.
+- **Switch**: "Jobs" is a new module switch. While it says Jobber, the Jobs
+  list shows a notice that Jobber is still the record of truth; the CRM's
+  jobs and schedule work either way so you can trial them side by side.
+- **Not done in this phase**: hiding the old Accounts, Job Pipeline and Crew
+  Dispatch pages (decision 11) waits for the menu regrouping after Phase 6.
 
 ## Messages to clients (from Phase 2 on)
 

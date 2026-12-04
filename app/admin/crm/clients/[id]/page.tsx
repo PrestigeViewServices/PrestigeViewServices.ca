@@ -1,3 +1,4 @@
+import { JOB_STATUS_LABEL, dayShort, recurrenceLabel } from "@/lib/crm/schedule-shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -110,7 +111,15 @@ export default async function ClientPage({
       ? await Promise.all([
           db.crmRequest.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, number: true, title: true, status: true, createdAt: true, assignedName: true } }),
           db.crmQuote.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, number: true, title: true, status: true, totalCents: true, sentAt: true, createdAt: true } }),
-          db.crmJob.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, number: true, title: true, totalCents: true } }),
+          db.crmJob.findMany({
+            where: { customerId: id },
+            orderBy: { createdAt: "desc" },
+            take: 40,
+            select: {
+              id: true, number: true, title: true, totalCents: true, status: true, kind: true, repeat: true, intervalDays: true, startDate: true, endDate: true,
+              visits: { where: { status: { in: ["scheduled", "on_my_way", "in_progress"] }, date: { not: null } }, orderBy: { date: "asc" }, take: 1, select: { date: true } },
+            },
+          }),
         ]).then(([requests, quotes, jobs]) => ({ requests, quotes, jobs }))
       : { requests: [], quotes: [], jobs: [] };
 
@@ -467,6 +476,7 @@ export default async function ClientPage({
         <div className="space-y-5">
           <div className="flex flex-wrap gap-2">
             <Link href={`/admin/crm/requests/new?client=${client.id}`} className={adminBtn.secondary}>New request</Link>
+            <Link href={`/admin/crm/jobs/new?client=${client.id}`} className={adminBtn.secondary}>New job</Link>
             <ActionForm action={createQuoteAction} quiet>
               <input type="hidden" name="customerId" value={client.id} />
               <SubmitButton className={adminBtn.primary}>New quote</SubmitButton>
@@ -515,7 +525,12 @@ export default async function ClientPage({
                 {crmWork.jobs.map((j) => (
                   <li key={j.id} className="py-2.5 first:pt-0 last:pb-0">
                     <Link href={`/admin/crm/jobs/${j.id}`} className="flex items-center justify-between gap-3 text-[13.5px] text-slate-200 hover:text-white">
-                      <span className="min-w-0 truncate">#{j.number} {j.title}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate">#{j.number} {j.title}</span>
+                        <span className="block truncate text-[12px] text-slate-500">
+                          {j.status === "active" ? `${recurrenceLabel(j)} · ${j.visits[0]?.date ? `next ${dayShort(j.visits[0].date)}` : "no visit booked"}` : JOB_STATUS_LABEL[j.status] ?? j.status}
+                        </span>
+                      </span>
                       <span className="shrink-0 tabular-nums">{money(j.totalCents)}</span>
                     </Link>
                   </li>

@@ -13,6 +13,7 @@ import {
   weekStart,
   ymd,
 } from "@/lib/crew-app";
+import { toChecks } from "@/lib/crm/schedule-shared";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,9 +53,12 @@ export async function GET() {
       ...p,
       gear: toCheckItems(p.gear),
       endOfDay: toCheckItems(p.endOfDay),
-      stops: p.stops.map(({ phoneVisibility, customerPhone, ...s }) => ({
+      stops: p.stops.map(({ phoneVisibility, customerPhone, crmVisitId, checklist, ...s }) => ({
         ...s,
         customerPhone: canSeePhone(phoneVisibility, session.rank) ? customerPhone : null,
+        // Stops that came from the office schedule get On my way, Start and a checklist.
+        scheduled: !!crmVisitId,
+        checklist: toChecks(checklist),
       })),
     };
   };

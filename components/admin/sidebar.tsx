@@ -42,6 +42,9 @@ import {
   FileSignature,
   Tags,
   Send,
+  Hammer,
+  CalendarRange,
+  Route,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -124,6 +127,9 @@ const groups: NavGroup[] = [
       { href: "/admin/crm/clients", label: "Clients", icon: BookUser },
       { href: "/admin/crm/requests", label: "Requests", icon: Inbox },
       { href: "/admin/crm/quotes", label: "Quotes", icon: FileSignature },
+      { href: "/admin/crm/jobs", label: "Jobs", icon: Hammer },
+      { href: "/admin/crm/schedule", label: "Schedule", icon: CalendarRange },
+      { href: "/admin/crm/routes", label: "Routes", icon: Route },
       { href: "/admin/crm/catalog", label: "Price List", icon: Tags },
       { href: "/admin/crm/outbox", label: "Message Outbox", icon: Send },
       { href: "/admin/crm/settings", label: "CRM Settings", icon: Wrench },

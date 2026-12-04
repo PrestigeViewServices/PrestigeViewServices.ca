@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { awardAuto, getCrewSession } from "@/lib/crew-app";
 import { isCloudinaryConfigured, uploadCrewPhoto } from "@/lib/cloudinary";
+import { mirrorStop } from "@/lib/crm/crew-sync";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,19 @@ const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
  * "stop_photo" rule to the member who tapped Done. Reopen clears the
  * status but keeps photos and points (admin removes points if needed).
  */
+/**
+ * When the stop came from the CRM schedule, copy what just happened onto the
+ * visit (status, photos, note, time on site). A stop typed in by hand has no
+ * visit and this does nothing. It never fails the crew's tap.
+ */
+async function mirror(db: NonNullable<ReturnType<typeof getDb>>, stopId: string, name: string) {
+  try {
+    await mirrorStop(db, stopId, { name, kind: "crew" });
+  } catch (err) {
+    console.error("[crew] could not copy the stop to its CRM visit", err);
+  }
+}
+
 export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
@@ -45,6 +59,7 @@ export async function POST(
       where: { id },
       data: { status: "PENDING", doneAt: null, doneById: null },
     });
+    await mirror(db, id, session.memberName);
     return NextResponse.json({ ok: true });
   }
 
@@ -64,6 +79,7 @@ export async function POST(
         crewNote: note,
       },
     });
+    await mirror(db, id, session.memberName);
     return NextResponse.json({ ok: true });
   }
 
@@ -118,5 +134,6 @@ export async function POST(
     });
   }
 
+  await mirror(db, id, session.memberName);
   return NextResponse.json({ ok: true, photos: urls.length });
 }

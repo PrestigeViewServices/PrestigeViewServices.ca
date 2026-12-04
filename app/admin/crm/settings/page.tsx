@@ -7,6 +7,7 @@ import { JobberImportPanel } from "@/components/admin/crm/jobber-import-panel";
 import { OwnerOnly } from "@/components/admin/crm/owner-only";
 import { hint, input, label, textarea } from "@/components/admin/crm/styles";
 import { setModuleSourceAction } from "@/app/admin/crm/actions";
+import { saveLabourRateAction, saveYardAction } from "@/app/admin/crm/job-actions";
 import { saveFollowUpsAction, saveQuoteTermsAction, setMessagingModeAction } from "@/app/admin/crm/quote-actions";
 import { linksConfigured } from "@/lib/crm/links";
 import { messagingMode } from "@/lib/crm/messaging";
@@ -15,6 +16,9 @@ import { followUpSettings } from "@/lib/crm/quotes";
 import { getCrmActor } from "@/lib/crm/access";
 import { dayTime } from "@/lib/crm/format";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
+import { labourRateCents } from "@/lib/crm/jobs";
+import { centsToInput } from "@/lib/crm/quote-math";
+import { cleanYard } from "@/lib/crm/schedule-shared";
 import { CRM_MODULES, LIVE_MODULES, MODULE_HELP, MODULE_LABEL, getSetting, moduleSources } from "@/lib/crm/settings";
 import { jobberConnectionStatus } from "@/lib/jobber";
 
@@ -27,7 +31,7 @@ export default async function CrmSettingsPage() {
   const actor = await getCrmActor();
   if (actor?.kind !== "owner") return <OwnerOnly what="CRM settings" />;
 
-  const [sources, status, connection, runs, mode, followUps, terms] = await Promise.all([
+  const [sources, status, connection, runs, mode, followUps, terms, yardRaw, labourRate] = await Promise.all([
     moduleSources(db),
     jobberImportStatus(db),
     jobberConnectionStatus(db).catch(() => ({ connected: false })),
@@ -35,7 +39,10 @@ export default async function CrmSettingsPage() {
     messagingMode(db),
     followUpSettings(db),
     getSetting<string>(db, "quotes.defaultTerms", DEFAULT_QUOTE_TERMS),
+    getSetting<unknown>(db, "routes.yard", null),
+    labourRateCents(db),
   ]);
+  const yard = cleanYard(yardRaw);
   // Only whether each key is present. Values are never read into the page.
   const ready = [
     { name: "Client links", ok: linksConfigured(), fix: "Add CRM_LINK_SECRET in Vercel (any long random text, 32+ characters). Without it no quote link can be made." },
@@ -146,6 +153,39 @@ export default async function CrmSettingsPage() {
           <textarea name="terms" rows={4} maxLength={3000} defaultValue={terms} aria-label="Default quote terms" className={textarea} />
           <SubmitButton className={adminBtn.secondary + " mt-2"}>Save terms</SubmitButton>
         </ActionForm>
+      </Panel>
+
+      <Panel title="Routes and job costing" subtitle="Used on the Routes page and on every job. Only the owner sees labour cost.">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <ActionForm action={saveYardAction}>
+            <p className="text-[13px] font-semibold text-white">Yard</p>
+            <p className={hint}>Where the trucks leave from and come back to, so the first and last leg count in route distance. {yard ? `Now: ${yard.label}.` : "Not set: routes start at the first stop."}</p>
+            <div className="mt-2 grid grid-cols-[1fr_130px] gap-2">
+              <div><label className={label} htmlFor="yard-street">Street address</label><input id="yard-street" name="streetAddress" className={input} placeholder="123 Example Rd" /></div>
+              <div><label className={label} htmlFor="yard-city">Town</label><input id="yard-city" name="city" className={input} placeholder="Petawawa" /></div>
+            </div>
+            <details className="mt-2">
+              <summary className="cursor-pointer text-[12px] text-slate-400 hover:text-white">Address not found? Enter map coordinates</summary>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div><label className={label} htmlFor="yard-lat">Latitude</label><input id="yard-lat" name="lat" inputMode="decimal" className={input} placeholder="45.9" /></div>
+                <div><label className={label} htmlFor="yard-lng">Longitude</label><input id="yard-lng" name="lng" inputMode="decimal" className={input} placeholder="-77.28" /></div>
+              </div>
+            </details>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <SubmitButton className={adminBtn.secondary}>Save yard</SubmitButton>
+              {yard && <SubmitButton name="clear" value="1" className={adminBtn.secondary}>Remove</SubmitButton>}
+            </div>
+          </ActionForm>
+          <ActionForm action={saveLabourRateAction}>
+            <p className="text-[13px] font-semibold text-white">Cost of one crew hour</p>
+            <p className={hint}>What one person costs you for one hour, with payroll costs loaded in. Job pages multiply it by time on site to show labour cost and what is left after labour. Leave empty to switch it off.</p>
+            <div className="mt-2 max-w-[160px]">
+              <label className={label} htmlFor="labour-rate">Dollars per hour</label>
+              <input id="labour-rate" name="rate" inputMode="decimal" className={input} defaultValue={labourRate ? centsToInput(labourRate) : ""} placeholder="28.50" />
+            </div>
+            <SubmitButton className={adminBtn.secondary + " mt-2"}>Save</SubmitButton>
+          </ActionForm>
+        </div>
       </Panel>
 
       <Panel title="Import from Jobber" subtitle="One way: reads from Jobber, never writes to it. Safe to run as often as you like.">

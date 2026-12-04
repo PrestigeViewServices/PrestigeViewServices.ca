@@ -163,7 +163,7 @@ export default async function TeamPage() {
                   <input id={`rule-l-${r.id}`} name="label" defaultValue={r.label} className={`${input} w-64`} />
                   <input id={`rule-p-${r.id}`} name="points" type="number" defaultValue={r.points} className={`${input} w-20`} />
                   <label className="flex items-center gap-1.5 text-[12px] text-slate-400"><input type="checkbox" name="active" defaultChecked={r.active} /> on</label>
-                  {r.autoKey && <Badge cls="border-sky-500/30 bg-sky-500/10 text-sky-200">auto: {r.autoKey === "stop_photo" ? "stop done with photo" : r.autoKey === "lead_won" ? "field lead marked won" : r.autoKey}</Badge>}
+                  {r.autoKey && <Badge cls="border-sky-500/30 bg-sky-500/10 text-sky-200">auto: {r.autoKey === "stop_photo" ? "stop done with photo" : r.autoKey === "lead_won" ? "field lead marked won" : r.autoKey === "crm_checklist" ? "every checklist item ticked on a scheduled visit" : r.autoKey}</Badge>}
                   <button className={btn}>Save</button>
                   {!r.autoKey && <button formAction={deleteRule} className="text-[12px] text-slate-500 hover:text-red-300">delete</button>}
                 </form>

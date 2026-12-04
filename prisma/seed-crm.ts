@@ -4,7 +4,7 @@
  * example.com. No real customer appears in this file, and none ever should
  * (this repository is public).
  *
- *   npm run db:seed:crm              add the sample clients, price list, requests and quotes
+ *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs and visits
  *   npm run db:seed:crm -- --remove  take them out again
  *
  * Safety: it refuses to touch a database that is not on this computer unless
@@ -13,7 +13,12 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { syncPrimaryMethods } from "../lib/crm/clients";
+import { hashPassword } from "../lib/customer-auth";
+import { pushDay } from "../lib/crm/crew-sync";
+import { addTimeEntry, createJob, saveJob, setVisitStatus } from "../lib/crm/jobs";
 import { createQuote, saveQuote } from "../lib/crm/quotes";
+import { torontoDay } from "../lib/crm/quote-shared";
+import { addDays, jobInputSchema, type WorkLineInput } from "../lib/crm/schedule-shared";
 import { createRequest } from "../lib/crm/requests";
 import type { QuoteInput } from "../lib/crm/quote-shared";
 
@@ -32,6 +37,7 @@ if (!local && process.env.ALLOW_CRM_SEED !== "yes") {
 const db = new PrismaClient();
 const TAG = "sample";
 const J = "sample-";
+const CREW_PREFIX = "Sample crew";
 
 type Seed = {
   first: string;
@@ -68,7 +74,10 @@ async function remove() {
   const gone = await db.customer.deleteMany({ where: { tags: { has: TAG } } });
   await db.jobberRecord.deleteMany({ where: { jobberId: { startsWith: J } } });
   await db.crmCatalogItem.deleteMany({ where: { jobberProductId: { startsWith: J } } });
-  console.log(`Removed ${gone.count} sample clients.`);
+  // Sample crews, with their game plans. Real crews are never named this way.
+  await db.pointEntry.deleteMany({ where: { member: { crew: { name: { startsWith: CREW_PREFIX } } } } });
+  const crews = await db.crew.deleteMany({ where: { name: { startsWith: CREW_PREFIX } } });
+  console.log(`Removed ${gone.count} sample clients and ${crews.count} sample crews.`);
 }
 
 /* ---------- Phase 2: price list, requests and quotes (all invented) ---------- */
@@ -144,6 +153,51 @@ async function addPhase2(ids: Record<number, string>) {
   console.log(`Added ${CATALOG.length} price list items, 3 requests and 4 quotes.`);
 }
 
+/* ---------- Phase 3: crews, jobs, visits and a day sent to the crew app (all invented) ---------- */
+
+const work = (name: string, over: Partial<WorkLineInput> = {}): WorkLineInput[] => {
+  const item = CATALOG.find((x) => x[0] === name)!;
+  return [{ name, description: item[5], qtyHundredths: 100, unitPriceCents: item[2], unitCostCents: item[3], taxable: true, ...over }];
+};
+
+async function addPhase3(ids: Record<number, string>) {
+  // A sign-in PIN is only set when you pass one in, so a known PIN can never end up on a real site.
+  const pin = /^\d{4,6}$/.test(process.env.SEED_CREW_PIN ?? "") ? await hashPassword(process.env.SEED_CREW_PIN as string) : null;
+  const north = await db.crew.create({ data: { name: `${CREW_PREFIX} North`, truck: "Truck 1 (sample)", members: { create: [{ name: "Sam Sample", rank: "CREW_LEAD", pinHash: pin }, { name: "Alex Example" }] } } });
+  const south = await db.crew.create({ data: { name: `${CREW_PREFIX} South`, truck: "Truck 2 (sample)", members: { create: [{ name: "Jo Placeholder", rank: "CREW_LEAD" }, { name: "Ray Demo" }] } } });
+  const today = torontoDay();
+  const propOf = async (n: number) => (await db.property.findFirst({ where: { customerId: ids[n] }, orderBy: { createdAt: "asc" }, select: { id: true } }))?.id ?? "";
+
+  const job = async (n: number, input: Record<string, unknown>, lines: WorkLineInput[]) => {
+    const id = await createJob(db, SAMPLE, { customerId: ids[n] });
+    await saveJob(db, SAMPLE, id, jobInputSchema.parse({ propertyId: await propOf(n), ...input }), lines);
+    return id;
+  };
+  const mow = { division: "lawn", kind: "recurring", windowStart: "08:00", windowEnd: "12:00", durationMin: 30, checklist: ["Gate closed behind you", "Blow off driveway and walks", "Clippings off the beds"], instructions: "Mow, trim, blow." };
+
+  await job(1, { ...mow, title: "Weekly lawn mowing", repeat: "weekly", startDate: today, endDate: addDays(today, 140), crewId: north.id }, work("Weekly lawn mowing"));
+  await job(4, { ...mow, title: "Weekly lawn mowing", repeat: "weekly", startDate: today, endDate: addDays(today, 140), crewId: north.id, windowStart: "09:00", windowEnd: "13:00" }, work("Weekly lawn mowing"));
+  await job(10, { ...mow, title: "Biweekly lawn mowing", repeat: "biweekly", startDate: today, crewId: north.id }, work("Weekly lawn mowing", { name: "Biweekly lawn mowing", unitPriceCents: 6500 }));
+  await job(3, { title: "Exterior window cleaning", division: "exterior", startDate: today, crewId: north.id, windowStart: "13:00", windowEnd: "16:00", durationMin: 90, checklist: ["Screens back on", "Walk the glass with the client"] }, work("Exterior window cleaning"));
+  await job(2, { ...mow, title: "Biweekly lawn mowing", repeat: "biweekly", startDate: addDays(today, 1), crewId: south.id }, work("Weekly lawn mowing", { name: "Biweekly lawn mowing", unitPriceCents: 6500 }));
+  await job(5, { title: "Lot and walkway check", division: "snow", kind: "recurring", repeat: "weekly", startDate: today, crewId: south.id, windowStart: "06:00", windowEnd: "07:00", durationMin: 45, billing: "fixed", instructions: "Lot clear by 7 a.m. Salt the front walk.", checklist: ["Front walk salted", "Accessible stall clear"] }, work("Seasonal snow clearing"));
+  // Waiting in Unscheduled: no day, no crew.
+  await job(8, { title: "Interlock repair, front walk", division: "interlock", durationMin: 240 }, [{ name: "Lift and relay sunken pavers", description: "About 6 square metres at the front walk.", qtyHundredths: 100, unitPriceCents: 145000, unitCostCents: 62000, taxable: true }]);
+  // Has a day but no crew and no map pin.
+  await job(6, { title: "Gutter cleaning", division: "exterior", startDate: addDays(today, 1), durationMin: 60 }, work("Gutter cleaning"));
+
+  // One finished job with time on site, so job costing has something to show.
+  const lights = await job(10, { title: "Holiday light installation", division: "lights", startDate: addDays(today, -1), crewId: north.id, durationMin: 180 }, work("Holiday light installation"));
+  const done = await db.crmVisit.findFirstOrThrow({ where: { jobId: lights } });
+  const at = (h: number, m = 0) => new Date(new Date(`${addDays(today, -1)}T12:00:00Z`).getTime() + ((h - 7) * 60 + m) * 60_000);
+  await addTimeEntry(db, SAMPLE, done.id, { startedAt: at(9), endedAt: at(11, 45), people: 2, note: "Sample entry" });
+  await setVisitStatus(db, SAMPLE, done.id, "complete", "", at(11, 45));
+
+  // Today's North route is on the crew app; South has not been sent yet.
+  const sent = await pushDay(db, SAMPLE, today, north.id);
+  console.log(`Added 2 sample crews, 9 jobs and their visits. ${sent.stops} of today's visits are on ${north.name}'s game plan${pin ? "" : " (no crew PIN set: pass SEED_CREW_PIN=1234 to sign in at /crew)"}.`);
+}
+
 async function add() {
   await remove();
   const ids: Record<number, string> = {};
@@ -204,6 +258,7 @@ async function add() {
     }
   }
   await addPhase2(ids);
+  await addPhase3(ids);
   console.log(`Added ${CLIENTS.length} sample clients (tag "${TAG}"). Remove them with: npm run db:seed:crm -- --remove`);
 }
 
