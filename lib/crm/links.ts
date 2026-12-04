@@ -58,6 +58,20 @@ export function checkQuoteToken(id: string, linkVersion: number, token: string):
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** "/v/<id>-<token>": the private "your visit" page (summary and crew photos). */
+export function visitPath(id: string, linkVersion: number): string | null {
+  const token = sign("visit", id, linkVersion);
+  return token ? `/v/${id}-${token}` : null;
+}
+
+export function checkVisitToken(id: string, linkVersion: number, token: string): boolean {
+  const want = sign("visit", id, linkVersion);
+  if (!want || !TOKEN.test(token)) return false;
+  const a = Buffer.from(want);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** The public address of the site, with no trailing slash. */
 export function siteOrigin(): string {
   return siteConfig.url.replace(/\/+$/, "");

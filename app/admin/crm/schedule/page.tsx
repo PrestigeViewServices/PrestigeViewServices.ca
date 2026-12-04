@@ -56,6 +56,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     customer: { select: { firstName: true, lastName: true, companyName: true, kind: true } },
     property: { select: { streetAddress: true, street2: true, city: true, lat: true, lng: true } },
     stop: { select: { id: true } },
+    clientReply: true,
   } as const;
 
   const [crews, rows, loose, yardRaw] = await Promise.all([
@@ -78,6 +79,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     id: v.id, date: v.date, crewId: v.crewId, status: v.status, title: v.title, division: v.job.division,
     client: clientName(v.customer), address: v.property ? oneLineAddress(v.property) : "", window: windowLabel(v.windowStart, v.windowEnd),
     jobNumber: v.job.number, onApp: !!v.stop, movable: !VISIT_CLOSED.includes(v.status) && v.status !== "in_progress", note: v.status === "skipped" ? v.crewNote : null,
+    reply: v.status === "scheduled" ? v.clientReply : null,
   });
   const visits = rows.map(toBoard);
   const unscheduled = loose.map(toBoard);

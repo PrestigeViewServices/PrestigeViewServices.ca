@@ -3,6 +3,7 @@ import { logCrm, type Actor } from "./activity";
 import { oneLineAddress } from "./format";
 import { clock, dayShort, mergeChecks, toChecks, type CheckItem } from "./schedule-shared";
 import { maybeFinishJob } from "./jobs";
+import { onVisitChanged, onVisitCompleted, onVisitOnMyWay } from "./reminders";
 
 /**
  * The hand-off between the CRM schedule and the crew app.
@@ -170,7 +171,10 @@ export async function crewProgress(db: Db, who: CrewWho, stopId: string, action:
     await db.gamePlanStop.update({ where: { id: stopId }, data: { onMyWayAt: now } });
     if (stop.crmVisitId) {
       const done = await db.crmVisit.updateMany({ where: { id: stop.crmVisitId, status: "scheduled" }, data: { status: "on_my_way", onMyWayAt: now } });
-      if (done.count) await logCrm(db, crewActor(who), { entityType: "CrmVisit", entityId: stop.crmVisitId }, "on_my_way", `${who.name} is on the way to ${stop.address}`);
+      if (done.count) {
+        await logCrm(db, crewActor(who), { entityType: "CrmVisit", entityId: stop.crmVisitId }, "on_my_way", `${who.name} is on the way to ${stop.address}`);
+        await onVisitOnMyWay(db, stop.crmVisitId);
+      }
     }
     return { ok: true };
   }
@@ -217,12 +221,14 @@ export async function mirrorStop(db: Db, stopId: string, who: Actor, now: Date =
       await logCrm(db, who, ref, "completed", `Visit for job #${v.job.number} completed by ${stop.doneBy?.name ?? who.name}${stop.photoUrls.length ? ` with ${stop.photoUrls.length} photo${stop.photoUrls.length === 1 ? "" : "s"}` : ""}`);
       if (stop.doneBy) await awardChecklist(db, stop.id, stop.doneBy.id, checklist, stop.address);
       await maybeFinishJob(db, who, v.jobId, at);
+      await onVisitCompleted(db, v.id, now);
     }
   } else if (stop.status === "SKIPPED") {
     await db.$transaction([
       db.crmTimeEntry.updateMany({ where: { visitId: v.id, endedAt: null }, data: { endedAt: stop.doneAt ?? now } }),
       db.crmVisit.update({ where: { id: v.id }, data: { status: "skipped", crewNote: stop.crewNote, completedAt: null } }),
     ]);
+    if (v.status !== "skipped") await onVisitChanged(db, v.id, "Not sent: the crew skipped this visit.");
     if (v.status !== "skipped") await logCrm(db, who, ref, "skipped", `Visit for job #${v.job.number} skipped by ${stop.doneBy?.name ?? who.name}: ${stop.crewNote ?? "no reason given"}`);
   } else if (v.status === "completed" || v.status === "skipped") {
     await db.crmVisit.update({ where: { id: v.id }, data: { status: stop.startedAt ? "in_progress" : stop.onMyWayAt ? "on_my_way" : "scheduled", completedAt: null, completedByName: null } });

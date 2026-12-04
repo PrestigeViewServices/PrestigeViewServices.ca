@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   let path = typeof body?.path === "string" ? body.path : "";
   // Pathname only, cap length, and never record the admin area.
   path = path.split("?")[0].split("#")[0].slice(0, 200);
-  if (!path.startsWith("/") || path.startsWith("/admin") || path.startsWith("/q/")) {
+  if (!path.startsWith("/") || path.startsWith("/admin") || path.startsWith("/q/") || path.startsWith("/v/")) {
     return new NextResponse(null, { status: 204 });
   }
 

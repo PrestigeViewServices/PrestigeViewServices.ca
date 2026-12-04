@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
+  BellRing,
+  MessagesSquare,
   FileEdit,
   Gift,
   LayoutDashboard,
@@ -131,6 +133,8 @@ const groups: NavGroup[] = [
       { href: "/admin/crm/schedule", label: "Schedule", icon: CalendarRange },
       { href: "/admin/crm/routes", label: "Routes", icon: Route },
       { href: "/admin/crm/catalog", label: "Price List", icon: Tags },
+      { href: "/admin/crm/inbox", label: "Inbox", icon: MessagesSquare },
+      { href: "/admin/crm/messages", label: "Reminders & Wording", icon: BellRing },
       { href: "/admin/crm/outbox", label: "Message Outbox", icon: Send },
       { href: "/admin/crm/settings", label: "CRM Settings", icon: Wrench },
     ],

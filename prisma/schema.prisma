@@ -434,6 +434,7 @@ model Customer {
   crmQuotes      CrmQuote[]
   crmJobs        CrmJob[]
   crmVisits      CrmVisit[]
+  crmThread      CrmThread?
 
   @@index([lastName, firstName])
   @@index([email])
@@ -2028,6 +2029,11 @@ model CrmVisit {
   officeNote      String?
   /// Photos from the crew app (Cloudinary URLs).
   photoUrls       String[]
+  /// What the client answered to a reminder: "confirmed" | "reschedule". Cleared when the visit moves.
+  clientReply     String?
+  clientReplyAt   DateTime?
+  /// Bump to cancel the private "your visit" link sent to the client.
+  linkVersion     Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -2073,4 +2079,92 @@ model CrmTimeEntry {
   createdAt DateTime  @default(now())
 
   @@index([visitId])
+}
+
+/// One conversation per client (texts, emails and staff notes in one timeline).
+/// A text from a number nobody recognises gets a thread with no client.
+model CrmThread {
+  id            String    @id @default(cuid())
+  customerId    String?   @unique
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// E.164 phone of an unknown sender (threads with no client).
+  phone         String?
+  /// "open" | "closed"
+  status        String    @default("open")
+  unread        Boolean   @default(false)
+  /// "reschedule" when the client asked to move a visit and nobody has dealt with it yet.
+  flag          String?
+  /// Staff name it is assigned to.
+  assignedTo    String?
+  lastAt        DateTime  @default(now())
+  lastPreview   String?
+  /// "in" | "out" | "note"
+  lastDirection String?
+  createdAt     DateTime  @default(now())
+
+  messages CrmMessage[]
+
+  @@index([status, lastAt])
+  @@index([phone])
+}
+
+model CrmMessage {
+  id         String    @id @default(cuid())
+  threadId   String
+  thread     CrmThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// "in" | "out" | "note"
+  direction  String
+  /// "sms" | "email" | "note"
+  channel    String
+  subject    String?
+  body       String
+  /// Their phone or email for this message.
+  address    String?
+  authorName String?
+  /// The outbox row that delivers an outgoing message (delivery status lives there).
+  outboxId   String?   @unique
+  /// The provider's id for an incoming message. Unique, so a repeated webhook adds nothing.
+  providerId String?   @unique
+  visitId    String?
+  createdAt  DateTime  @default(now())
+
+  @@index([threadId, createdAt])
+}
+
+/// Wording for an automatic message. A row here overrides the built-in
+/// default; `division` "" applies to every service type.
+model CrmTemplate {
+  id            String   @id @default(cuid())
+  kind          String
+  /// "sms" | "email"
+  channel       String
+  division      String   @default("")
+  subject       String?
+  body          String
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
+
+  @@unique([kind, channel, division])
+}
+
+/// When visit reminders go out for a service type. `division` "" is the
+/// default for every service type without its own row.
+model CrmReminderRule {
+  id            String   @id @default(cuid())
+  division      String   @unique @default("")
+  /// Hours before the visit for the first and second reminder. Null = not sent.
+  firstHours    Int?
+  secondHours   Int?
+  sms           Boolean  @default(true)
+  email         Boolean  @default(true)
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
+}
+
+model CrmSavedReply {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 }

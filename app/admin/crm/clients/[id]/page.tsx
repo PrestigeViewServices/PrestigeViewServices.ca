@@ -37,6 +37,7 @@ import {
   saveContactAction,
   savePropertyAction,
 } from "@/app/admin/crm/actions";
+import { openThreadAction } from "@/app/admin/crm/message-actions";
 import { createQuoteAction } from "@/app/admin/crm/quote-actions";
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
@@ -156,6 +157,7 @@ export default async function ClientPage({
             {client.jobberClientId && (
               <Badge cls="border-sky-400/30 bg-sky-400/10 text-sky-200">{locked && <Lock className="h-3 w-3" />}Jobber</Badge>
             )}
+            {client.smsConsent === "revoked" && <Badge cls={CONSENT_BADGE.revoked}>Opted out of texts</Badge>}
           </>
         }
         description={
@@ -180,6 +182,10 @@ export default async function ClientPage({
                 <Mail className="h-3.5 w-3.5" /> Email
               </a>
             )}
+            <ActionForm action={openThreadAction} quiet>
+              <input type="hidden" name="customerId" value={id} />
+              <SubmitButton className={adminBtn.secondary}><MessageSquare className="h-3.5 w-3.5" /> Inbox</SubmitButton>
+            </ActionForm>
             <Link href={`/admin/crm/clients/${id}/edit`} className={adminBtn.primary}>
               <Pencil className="h-3.5 w-3.5" /> Edit
             </Link>

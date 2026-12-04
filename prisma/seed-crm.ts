@@ -4,7 +4,7 @@
  * example.com. No real customer appears in this file, and none ever should
  * (this repository is public).
  *
- *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs and visits
+ *   npm run db:seed:crm              add the sample clients, price list, requests, quotes, crews, jobs, visits and inbox conversations
  *   npm run db:seed:crm -- --remove  take them out again
  *
  * Safety: it refuses to touch a database that is not on this computer unless
@@ -20,6 +20,9 @@ import { createQuote, saveQuote } from "../lib/crm/quotes";
 import { torontoDay } from "../lib/crm/quote-shared";
 import { addDays, jobInputSchema, type WorkLineInput } from "../lib/crm/schedule-shared";
 import { createRequest } from "../lib/crm/requests";
+import { handleInboundSms, sendReply } from "../lib/crm/inbox";
+import { templateFor, visitFields } from "../lib/crm/reminders";
+import { fillTemplate, type Senders } from "../lib/crm/messaging";
 import type { QuoteInput } from "../lib/crm/quote-shared";
 
 const url = process.env.DATABASE_URL ?? "";
@@ -69,7 +72,17 @@ const CLIENTS: Seed[] = [
 const phone = (n: number) => `613-555-01${String(n).padStart(2, "0")}`;
 const email = (s: Seed) => `${(s.company ?? `${s.first}.${s.last}`).toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`;
 
+const UNKNOWN_TEXTER = "613-555-0199";
+const SAVED_MARK = " (sample)";
+
 async function remove() {
+  // Messages written for sample clients, their bell notifications, the unknown-number conversation and the sample saved replies.
+  const sample = await db.customer.findMany({ where: { tags: { has: TAG } }, select: { id: true } });
+  const threads = await db.crmThread.findMany({ where: { OR: [{ customerId: { in: sample.map((c) => c.id) } }, { phone: { endsWith: "6135550199" } }] }, select: { id: true } });
+  await db.adminNotification.deleteMany({ where: { href: { in: threads.map((t) => `/admin/crm/inbox/${t.id}`) } } });
+  await db.crmOutbox.deleteMany({ where: { customerId: { in: sample.map((c) => c.id) } } });
+  await db.crmThread.deleteMany({ where: { id: { in: threads.map((t) => t.id) } } });
+  await db.crmSavedReply.deleteMany({ where: { title: { endsWith: SAVED_MARK } } });
   // Requests, quotes and jobs belong to their client and go with it.
   const gone = await db.customer.deleteMany({ where: { tags: { has: TAG } } });
   await db.jobberRecord.deleteMany({ where: { jobberId: { startsWith: J } } });
@@ -198,6 +211,63 @@ async function addPhase3(ids: Record<number, string>) {
   console.log(`Added 2 sample crews, 9 jobs and their visits. ${sent.stops} of today's visits are on ${north.name}'s game plan${pin ? "" : " (no crew PIN set: pass SEED_CREW_PIN=1234 to sign in at /crew)"}.`);
 }
 
+/* ---------- Phase 4: inbox conversations, a confirmed visit and a reschedule request (all invented) ---------- */
+
+/** The seed never sends anything, whatever keys are set: these stand in for the text and email providers. */
+const NO_SEND: Senders = {
+  email: async () => ({ ok: true, id: "sample-not-sent" }),
+  sms: async () => ({ ok: true, id: "sample-not-sent" }),
+};
+
+async function addPhase4(ids: Record<number, string>) {
+  const today = torontoDay();
+  /** Record a reminder as already delivered in test mode for the client's next visit after today, as the morning run would. */
+  const remind = async (n: number) => {
+    const v = await db.crmVisit.findFirst({
+      where: { customerId: ids[n], status: "scheduled", date: { gt: today } },
+      orderBy: { date: "asc" },
+      select: {
+        id: true, date: true, windowStart: true, windowEnd: true, status: true, title: true, linkVersion: true, customerId: true,
+        customer: { select: { firstName: true, email: true, phone: true, smsConsent: true, contactPref: true, emailMarketingOk: true } },
+        property: { select: { streetAddress: true, street2: true, city: true } },
+        crew: { select: { name: true } },
+        job: { select: { number: true, division: true } },
+      },
+    });
+    if (!v) return;
+    const t = await templateFor(db, "visit_reminder_first", "sms", v.job.division);
+    if (!t) return;
+    await db.crmOutbox.create({
+      data: {
+        channel: "sms", toAddress: phone(n), kind: "visit_reminder_first", entityType: "CrmVisit", entityId: v.id, customerId: v.customerId,
+        body: fillTemplate(t.body, visitFields(v)), dedupeKey: `sample:reminder:${v.id}`, status: "test", mode: "test", detail: "Sample data: not delivered to anyone.",
+        sentAt: new Date(Date.now() - 3 * 3_600_000), createdByName: "Sample data",
+      },
+    });
+  };
+  const text = (n: number | null, body: string, key: string) => handleInboundSms(db, { from: n ? phone(n) : UNKNOWN_TEXTER, body, sid: `sample-${key}` }, { senders: NO_SEND });
+
+  await remind(1);
+  await text(1, "C", "avery-confirm");
+  await remind(4);
+  await text(4, "R", "devon-reschedule");
+  const chat = await text(10, "Hi, could the crew also trim the cedar hedge at the side on the next visit? Happy to pay extra.", "indigo-hedge");
+  if (chat.threadId) {
+    await sendReply(db, SAMPLE, { threadId: chat.threadId, channel: "note", body: "Hedge trim is about 45 minutes. Quote it as an add-on before the next visit." }, { senders: NO_SEND });
+    await db.crmThread.update({ where: { id: chat.threadId }, data: { unread: true } });
+  }
+  await text(null, "Hello, do you do snow removal in Petawawa? Looking for a price for a double driveway.", "unknown-snow");
+
+  for (const [i, r] of [
+    ["Running late", "Hi {{name}}, the crew is running about 30 minutes behind today. Thanks for your patience."],
+    ["Rain delay", "Hi {{name}}, the weather has pushed us back a day. We will be there tomorrow instead. Reply here if that does not work."],
+    ["Quote on the way", "Hi {{name}}, thanks for reaching out. We will have a quote over to you within one business day."],
+  ].entries()) {
+    await db.crmSavedReply.create({ data: { title: `${r[0]}${SAVED_MARK}`, body: r[1], sortOrder: i } });
+  }
+  console.log("Added 4 inbox conversations (one confirmed visit, one reschedule request, one unread question, one unknown number) and 3 saved replies.");
+}
+
 async function add() {
   await remove();
   const ids: Record<number, string> = {};
@@ -259,6 +329,7 @@ async function add() {
   }
   await addPhase2(ids);
   await addPhase3(ids);
+  await addPhase4(ids);
   console.log(`Added ${CLIENTS.length} sample clients (tag "${TAG}"). Remove them with: npm run db:seed:crm -- --remove`);
 }
 

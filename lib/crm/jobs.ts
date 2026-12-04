@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { logCrm, type Actor } from "./activity";
 import { clientName } from "./client-shared";
 import { money } from "./format";
+import { onVisitChanged, onVisitCompleted } from "./reminders";
 import { getSetting } from "./settings";
 import { torontoDay } from "./quote-shared";
 import {
@@ -345,6 +346,8 @@ export async function moveVisit(db: Db, actor: Actor, id: string, to: { date: st
     const crew = crewId ? (await db.crew.findUnique({ where: { id: crewId }, select: { name: true } }))?.name : null;
     await logCrm(db, actor, visitRef(id), "moved", `Visit for job #${v.job.number} ${date ? `moved to ${dayShort(date)}` : "taken off the schedule"}${crew ? `, ${crew}` : date ? ", no crew yet" : ""}${v.status === "skipped" ? " (rebooked after a skip)" : ""}`);
   }
+  // A new day means the client's old answer no longer applies, and any reminder still waiting is for the wrong day.
+  if (v.date !== date) await onVisitChanged(db, id, "Not sent: this visit was moved to another day.");
   await syncPlansFor(db, [{ crewId: v.crewId, date: v.date }, { crewId, date }]);
 }
 
@@ -403,6 +406,7 @@ export async function setVisitStatus(db: Db, actor: Actor, id: string, action: "
     ]);
     await logCrm(db, actor, visitRef(id), "completed", `Visit for job #${v.job.number} marked complete from the office`);
     await maybeFinishJob(db, actor, v.jobId, now);
+    await onVisitCompleted(db, id, now);
   } else if (action === "skip") {
     if (!n) throw new Error("Say why it was skipped");
     if (VISIT_CLOSED.includes(v.status)) throw new Error("This visit is already closed");
@@ -412,6 +416,7 @@ export async function setVisitStatus(db: Db, actor: Actor, id: string, action: "
       db.gamePlanStop.updateMany({ where: { crmVisitId: id, status: "PENDING" }, data: { status: "SKIPPED", doneAt: now, crewNote: n } }),
     ]);
     await logCrm(db, actor, visitRef(id), "skipped", `Visit for job #${v.job.number} skipped: ${n}`);
+    await onVisitChanged(db, id, "Not sent: this visit was skipped.");
   } else if (action === "cancel") {
     if (v.status === "completed") throw new Error("A completed visit cannot be cancelled");
     await db.$transaction([
@@ -419,6 +424,7 @@ export async function setVisitStatus(db: Db, actor: Actor, id: string, action: "
       db.crmVisit.update({ where: { id }, data: { status: "cancelled", pinned: true, ...(n ? { officeNote: n } : {}) } }),
     ]);
     await logCrm(db, actor, visitRef(id), "cancelled", `Visit for job #${v.job.number} cancelled${n ? `: ${n}` : ""}`);
+    await onVisitChanged(db, id, "Not sent: this visit was cancelled.");
     await syncPlansFor(db, [{ crewId: v.crewId, date: v.date }]);
   } else {
     if (v.status === "scheduled") return;
