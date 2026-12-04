@@ -86,12 +86,13 @@ export default async function CrmSettingsPage() {
         </ul>
       </Panel>
 
-      <Panel title="Messages to clients" subtitle="Texts and emails the CRM sends: quotes and follow-ups now, reminders and invoices later">
+      <Panel title="Messages to clients" subtitle="Texts and emails the CRM sends: quotes, follow-ups, reminders and inbox replies">
         <div className="flex flex-wrap items-center gap-2">
           <Badge cls={mode === "live" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-amber-400/30 bg-amber-400/10 text-amber-200"}>
             {mode === "live" ? "Live: clients receive messages" : "Test mode: clients receive nothing"}
           </Badge>
           <Link href="/admin/crm/outbox" className="text-[12.5px] text-slate-400 underline hover:text-white">See the outbox</Link>
+          <Link href="/admin/crm/messages" className="text-[12.5px] text-slate-400 underline hover:text-white">Reminders, wording and text number setup</Link>
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-400">
           In test mode every message is written exactly as the client would get it, then delivered to you instead, marked TEST. Going live

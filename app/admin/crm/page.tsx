@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { getCrmActor } from "@/lib/crm/access";
 import { ago, money } from "@/lib/crm/format";
+import { inboxCounts } from "@/lib/crm/inbox";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { addDays, weekStart } from "@/lib/crm/schedule-shared";
@@ -38,6 +39,7 @@ export default async function CrmHomePage() {
     db.crmRequest.count({ where: { status: { in: ["new", "assessment_scheduled"] }, assignedEmail: null } }),
     db.crmQuote.groupBy({ by: ["status"], _count: true, _sum: { totalCents: true } }),
   ]);
+  const inbox = await inboxCounts(db);
   const today = torontoDay();
   const monday = weekStart(today);
   const live = { notIn: ["cancelled", "skipped"] };
@@ -94,12 +96,30 @@ export default async function CrmHomePage() {
                 <Settings className="h-3.5 w-3.5" /> Settings
               </Link>
             )}
+            <Link href="/admin/crm/inbox" className={adminBtn.secondary}>
+              <MessagesSquare className="h-3.5 w-3.5" /> Inbox{inbox.unread ? ` (${inbox.unread})` : ""}
+            </Link>
             <Link href="/admin/crm/clients" className={adminBtn.primary}>
               Clients <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </>
         }
       />
+
+      {(inbox.unread > 0 || inbox.reschedule > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {inbox.reschedule > 0 && (
+            <Link href="/admin/crm/inbox?tab=reschedule" className="inline-flex items-center gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-[13px] font-medium text-rose-100 hover:bg-rose-400/15">
+              <CalendarClock className="h-4 w-4" /> {inbox.reschedule} client{inbox.reschedule === 1 ? " wants" : "s want"} a new time
+            </Link>
+          )}
+          {inbox.unread > 0 && (
+            <Link href="/admin/crm/inbox?tab=unread" className="inline-flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[13px] font-medium text-amber-100 hover:bg-amber-400/15">
+              <MessagesSquare className="h-4 w-4" /> {inbox.unread} unread conversation{inbox.unread === 1 ? "" : "s"}
+            </Link>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {pipeline.map((t) => (

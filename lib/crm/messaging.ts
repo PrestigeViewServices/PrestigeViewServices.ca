@@ -38,6 +38,7 @@ export function moduleOfKind(kind: string): CrmModule | null {
   if (kind.startsWith("quote_")) return "quotes";
   if (kind.startsWith("request_")) return "requests";
   if (kind.startsWith("visit_") || kind.startsWith("job_")) return "jobs";
+  if (kind.startsWith("inbox_")) return "inbox";
   if (kind.startsWith("invoice_") || kind.startsWith("payment_")) return "invoices";
   return null;
 }
@@ -81,7 +82,9 @@ export function smsText(body: string): string {
 
 /** Fill {{name}} style fields. Unknown fields are left blank rather than printed raw. */
 export function fillTemplate(template: string, fields: Record<string, string | null | undefined>): string {
-  return template.replace(/\{\{\s*([a-zA-Z_]+)\s*\}\}/g, (_, k: string) => (fields[k] ?? "").toString());
+  const out = template.replace(/\{\{\s*([a-zA-Z_]+)\s*\}\}/g, (_, k: string) => (fields[k] ?? "").toString());
+  // "...to 12 p.m.. Reply C" -> "...to 12 p.m. Reply C": a field ending in a period, followed by the sentence's own.
+  return out.replace(/([ap]\.m\.)\.(?!\.)/g, "$1");
 }
 
 /* ---------- queue ---------- */
@@ -303,6 +306,15 @@ export async function deliverDue(
     }
   }
   return out;
+}
+
+/**
+ * Stop messages that are still waiting for a record (a visit that moved or
+ * was cancelled). Messages already sent are untouched.
+ */
+export async function cancelQueued(db: PrismaClient, entityType: string, entityId: string, why: string): Promise<number> {
+  const r = await db.crmOutbox.updateMany({ where: { entityType, entityId, status: "queued" }, data: { status: "skipped", detail: why.slice(0, 300) } });
+  return r.count;
 }
 
 /** Put a failed, skipped or stuck message back in the queue under a new key. Staff only. */

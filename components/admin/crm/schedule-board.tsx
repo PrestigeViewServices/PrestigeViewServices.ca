@@ -146,8 +146,8 @@ export function ScheduleBoard({
           <span className="flex items-center gap-1">
             {done && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
             <span className={cn("min-w-0 flex-1 truncate font-semibold text-white", compact ? "text-[11.5px]" : "text-[13px]")}>{v.client}</span>
-            {v.reply === "confirmed" && <span title="Client confirmed" className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />}
-            {v.reply === "reschedule" && <span title="Client asked to reschedule" className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />}
+            {compact && v.reply === "confirmed" && <span role="img" aria-label="Client confirmed" title="Client confirmed" className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />}
+            {compact && v.reply === "reschedule" && <span role="img" aria-label="Client asked for a new time" title="Client asked for a new time" className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />}
             {v.onApp && <Smartphone className="h-3 w-3 shrink-0 text-sky-300" aria-label="On the crew app" />}
           </span>
           {!compact && (
@@ -157,6 +157,8 @@ export function ScheduleBoard({
               {v.status !== "scheduled" && v.status !== "completed" && (
                 <span className={cn("mt-1 inline-block rounded-full border px-1.5 text-[10.5px] font-medium", VISIT_BADGE[v.status])}>{VISIT_STATUS_LABEL[v.status]}</span>
               )}
+              {v.reply === "confirmed" && <span className="mt-1 inline-block rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 text-[10.5px] font-medium text-emerald-200">Confirmed</span>}
+              {v.reply === "reschedule" && <span className="mt-1 inline-block rounded-full border border-rose-400/40 bg-rose-400/10 px-1.5 text-[10.5px] font-medium text-rose-200">Wants a new time</span>}
             </>
           )}
         </button>
@@ -300,7 +302,8 @@ function MoveSheet({ v, crews, today, pending, onClose, onMove, error }: { v: Bo
           {v.date ? dayLong(v.date) : "Not scheduled"}{v.window ? `, ${v.window}` : ""}
           {v.onApp && <span className="inline-flex items-center gap-1 text-sky-300"><Smartphone className="h-3.5 w-3.5" /> on the crew app</span>}
         </p>
-        {v.reply === "reschedule" && <p className="mt-2 rounded-md border border-rose-400/30 bg-rose-400/10 p-2 text-[12.5px] text-rose-100">The client asked to reschedule this visit.</p>}
+        {v.reply === "reschedule" && <p className="mt-2 rounded-md border border-rose-400/30 bg-rose-400/10 p-2 text-[12.5px] text-rose-100">The client replied to the reminder asking for a new time. Moving the visit clears this.</p>}
+        {v.reply === "confirmed" && <p className="mt-2 text-[12.5px] text-emerald-200">The client confirmed this visit.</p>}
         {v.note && <p className="mt-2 text-[12.5px] text-amber-200">Crew note: {v.note}</p>}
 
         {v.movable ? (

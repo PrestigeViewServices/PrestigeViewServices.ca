@@ -3,14 +3,14 @@
 import { usePathname } from "next/navigation";
 
 /**
- * True for pages opened by a secret link (a client's quote now; invoices and
- * the client hub later). The address itself is the key, so these pages load
+ * True for pages opened by a secret link (a client's quote or visit summary now;
+ * invoices and the client hub later). The address itself is the key, so these pages load
  * NO analytics of any kind and no marketing chrome: the link must never be
  * copied into Google, Meta, Vercel or our own page-view log.
  */
 export function isPrivateLinkPath(pathname: string | null | undefined): boolean {
   const p = pathname ?? "/";
-  return p.startsWith("/q/");
+  return p.startsWith("/q/") || p.startsWith("/v/");
 }
 
 /**

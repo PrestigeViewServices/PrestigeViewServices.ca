@@ -15,6 +15,7 @@ import { dayTime, mapsLink, oneLineAddress } from "@/lib/crm/format";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { VISIT_BADGE, VISIT_CLOSED, VISIT_STATUS_LABEL, checklistToText, dayLong, hoursLabel, personMinutes, toChecks, windowLabel } from "@/lib/crm/schedule-shared";
 import { addTimeAction, deleteTimeAction, moveVisitAction, visitStatusAction } from "../../job-actions";
+import { clearReplyAction, openThreadAction } from "../../message-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Visit" };
@@ -84,6 +85,20 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
               <SubmitButton className={`${adminBtn.primary} h-10`}>Book it</SubmitButton>
             </div>
           </ActionForm>
+        </div>
+      )}
+
+      {v.clientReply && !closed && (
+        <div className={`mb-5 rounded-lg border p-3 ${v.clientReply === "reschedule" ? "border-rose-400/30 bg-rose-400/10" : "border-emerald-400/30 bg-emerald-400/10"}`}>
+          <p className={`text-[13.5px] font-medium ${v.clientReply === "reschedule" ? "text-rose-100" : "text-emerald-100"}`}>
+            {v.clientReply === "reschedule" ? "The client asked for a new time" : "The client confirmed this visit"}
+            {v.clientReplyAt ? ` (${dayTime(v.clientReplyAt)})` : ""}
+          </p>
+          {v.clientReply === "reschedule" && <p className="mt-0.5 text-[12.5px] text-rose-100/80">Call or message them, then move the visit below. Moving it clears this and stops any reminder still waiting for the old day.</p>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <ActionForm action={openThreadAction} quiet><input type="hidden" name="customerId" value={v.customer.id} /><SubmitButton className={adminBtn.secondary}>Open the conversation</SubmitButton></ActionForm>
+            <ActionForm action={clearReplyAction} quiet><input type="hidden" name="visitId" value={v.id} /><SubmitButton className={btnGhost}>{v.clientReply === "reschedule" ? "Dealt with, clear this" : "Clear"}</SubmitButton></ActionForm>
+          </div>
         </div>
       )}
 

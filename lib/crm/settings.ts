@@ -17,6 +17,7 @@ export const CRM_MODULES = [
   "requests",
   "quotes",
   "jobs",
+  "inbox",
   "invoices",
 ] as const;
 export type CrmModule = (typeof CRM_MODULES)[number];
@@ -27,6 +28,7 @@ export const MODULE_LABEL: Record<CrmModule, string> = {
   requests: "Requests",
   quotes: "Quotes",
   jobs: "Jobs, visits and schedule",
+  inbox: "Inbox replies to clients",
   invoices: "Invoices and payments",
 };
 
@@ -39,11 +41,13 @@ export const MODULE_HELP: Record<CrmModule, string> = {
     "On Jobber: you can build and send quotes here to try them, but every message stays a test and goes to the owner, never the client. On CRM: quote emails, texts and follow-ups reach clients (messaging must also be live).",
   jobs:
     "On Jobber: you can build jobs, a schedule and routes here and send a day to the crew app when you choose, and Jobber stays your record of what is booked. On CRM: this schedule is the record, and the menu marks Jobs as live.",
+  inbox:
+    "On Jobber: replies you write in the Inbox stay a test and go to the owner, never the client, and incoming texts are still shown. On CRM: replies you send from the Inbox reach the client (messaging must also be live).",
   invoices: "Arrives in Phase 5.",
 };
 
 /** Modules whose screens exist. Later phases add to this list. */
-export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes", "jobs"];
+export const LIVE_MODULES: CrmModule[] = ["clients", "requests", "quotes", "jobs", "inbox"];
 
 const moduleKey = (m: CrmModule) => `module.${m}`;
 

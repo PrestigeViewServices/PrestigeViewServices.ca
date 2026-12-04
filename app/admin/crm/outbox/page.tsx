@@ -11,6 +11,7 @@ import { getCrmActor } from "@/lib/crm/access";
 import { dayTime } from "@/lib/crm/format";
 import { messagingMode } from "@/lib/crm/messaging";
 
+import { messageKindLabel } from "@/lib/crm/message-shared";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Message outbox" };
 
@@ -23,7 +24,6 @@ const BADGE: Record<string, string> = {
   skipped: "border-rose-400/30 bg-rose-400/10 text-rose-200",
   sending: "border-rose-400/30 bg-rose-400/10 text-rose-200",
 };
-const KIND: Record<string, string> = { quote_sent: "Quote", quote_followup: "Quote follow-up" };
 const FILTERS = [
   { key: "all", label: "Everything" },
   { key: "problem", label: "Needs a look" },
@@ -84,7 +84,7 @@ export default async function OutboxPage({ searchParams }: { searchParams: Promi
           {rows.map((m) => (
             <li key={m.id} className="rounded-xl border border-white/[0.07] bg-[#0E1322] p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13.5px] font-medium text-white">{KIND[m.kind] ?? m.kind} by {m.channel === "sms" ? "text" : "email"}</span>
+                <span className="text-[13.5px] font-medium text-white">{messageKindLabel(m.kind)} by {m.channel === "sms" ? "text" : "email"}</span>
                 <Badge cls={BADGE[m.status]}>{LABEL[m.status] ?? m.status}</Badge>
                 <span className="text-[12px] text-slate-500">{dayTime(m.sentAt ?? m.createdAt)}</span>
               </div>

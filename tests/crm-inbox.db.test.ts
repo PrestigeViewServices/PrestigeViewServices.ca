@@ -1,0 +1,365 @@
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { PrismaClient } from "@prisma/client";
+import type { Senders } from "../lib/crm/messaging";
+
+/**
+ * Database tests for reminders, client replies and the inbox. They need a
+ * THROWAWAY Postgres whose name ends in "_test". Everyone is made up, and the
+ * senders are fakes: nothing leaves this machine.
+ */
+
+const url = process.env.TEST_DATABASE_URL ?? "";
+const dbName = url ? new URL(url).pathname.replace(/^\//, "") : "";
+const usable = !!url && dbName.endsWith("_test");
+const skip = usable ? false : url ? "TEST_DATABASE_URL must name a database ending in _test" : "TEST_DATABASE_URL not set";
+
+let db: PrismaClient;
+const OWNER = { name: "Test Owner", kind: "owner" as const };
+const sent: { channel: string; to: string; text: string; subject?: string }[] = [];
+const senders: Senders = {
+  email: async (to, subject, text) => { sent.push({ channel: "email", to, subject, text }); return { ok: true, id: `e${sent.length}` }; },
+  sms: async (to, text) => { sent.push({ channel: "sms", to, text }); return { ok: true, id: `s${sent.length}` }; },
+};
+// Thursday June 10 2027. 14:00Z is 10 a.m. in Toronto.
+const VISIT_DAY = "2027-06-10";
+const at = (day: string, hhmmZ = "14:00") => new Date(`${day}T${hhmmZ}:00Z`);
+let n = 0;
+
+before(async () => {
+  if (!usable) return;
+  process.env.DATABASE_URL = url;
+  process.env.CRM_LINK_SECRET = "test-only-link-secret-0123456789";
+  delete process.env.OWNER_NOTIFY_EMAIL;
+  delete process.env.OWNER_NOTIFY_PHONE;
+  db = new PrismaClient({ datasources: { db: { url } } });
+});
+beforeEach(async () => {
+  if (!usable) return;
+  sent.length = 0;
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "Crew", "CrmSetting", "CrmOutbox", "CrmThread", "CrmTemplate", "CrmReminderRule", "AdminNotification", "ActivityLog" RESTART IDENTITY CASCADE');
+});
+after(async () => {
+  await db?.$disconnect();
+});
+
+async function goLive() {
+  const { setMessagingMode } = await import("../lib/crm/messaging");
+  const { setModuleSource } = await import("../lib/crm/settings");
+  await setMessagingMode(db, "live");
+  await setModuleSource(db, "jobs", "crm");
+  await setModuleSource(db, "inbox", "crm");
+}
+
+async function turnOn(...names: ("visit_reminder" | "on_my_way" | "visit_complete" | "review_request")[]) {
+  const { setAutomation } = await import("../lib/crm/reminders");
+  for (const a of names) await setAutomation(db, a, true, "test");
+}
+
+async function client(extra: Record<string, unknown> = {}) {
+  n++;
+  const phone = `613-555-01${String(n).padStart(2, "0")}`;
+  const c = await db.customer.create({
+    data: {
+      firstName: "Jordan", lastName: `Sample${n}`, phone, email: `jordan${n}@example.com`, status: "active", smsConsent: "granted",
+      contactMethods: { create: { kind: "phone", value: phone, normalized: `+1613555${`01${String(n).padStart(2, "0")}`}` } },
+      properties: { create: { streetAddress: `${100 + n} Example Maple Dr`, city: "Petawawa" } },
+      ...extra,
+    },
+    include: { properties: true },
+  });
+  return { ...c, e164: `+1613555${`01${String(n).padStart(2, "0")}`}` };
+}
+
+async function visit(c: Awaited<ReturnType<typeof client>>, date = VISIT_DAY, extra: Record<string, unknown> = {}) {
+  const { createJob } = await import("../lib/crm/jobs");
+  const jobId = await createJob(db, OWNER, { customerId: c.id });
+  await db.crmJob.update({ where: { id: jobId }, data: { division: "lawn", title: "Weekly lawn mowing" } });
+  return db.crmVisit.create({ data: { jobId, customerId: c.id, propertyId: c.properties[0].id, date, windowStart: "08:00", windowEnd: "12:00", title: "Weekly lawn mowing", status: "scheduled", ...extra } });
+}
+
+const outbox = (where: Record<string, unknown> = {}) => db.crmOutbox.findMany({ where, orderBy: { createdAt: "asc" } });
+
+test("reminders are off until an owner switches them on", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  await visit(await client());
+  const r = await runVisitReminders(db, at("2027-06-08"));
+  assert.deepEqual(r, { on: false, checked: 0, queued: 0 });
+  assert.equal((await outbox()).length, 0);
+});
+
+test("first reminder two mornings before, second the morning before, each exactly once", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { deliverDue } = await import("../lib/crm/messaging");
+  await goLive();
+  await turnOn("visit_reminder");
+  const c = await client();
+  const v = await visit(c);
+
+  assert.equal((await runVisitReminders(db, at("2027-06-07"))).queued, 0);
+  assert.equal((await runVisitReminders(db, at("2027-06-08"))).queued, 2); // text and email
+  assert.equal((await runVisitReminders(db, at("2027-06-08", "18:00"))).queued, 0); // a second run the same day
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  assert.equal(sent.length, 2);
+  const text = sent.find((s) => s.channel === "sms")!;
+  assert.equal(text.to, c.e164);
+  assert.match(text.text, /^Prestige View Services: Hi Jordan, a reminder that your Weekly lawn mowing is booked for Thursday, June 10, arriving 8 a\.m\. to 12 p\.m\. Reply C to confirm or R to ask for a new time\. Reply STOP to opt out\.$/);
+  const email = sent.find((s) => s.channel === "email")!;
+  assert.equal(email.subject, "Reminder: Weekly lawn mowing on Thursday, June 10");
+  assert.match(email.text, /at \d+ Example Maple Dr, Petawawa/);
+
+  assert.equal((await runVisitReminders(db, at("2027-06-09"))).queued, 2);
+  assert.equal((await runVisitReminders(db, at("2027-06-10"))).queued, 0); // already started
+  const kinds = (await outbox({ entityId: v.id })).map((o) => `${o.kind}:${o.channel}`).sort();
+  assert.deepEqual(kinds, ["visit_reminder_first:email", "visit_reminder_first:sms", "visit_reminder_second:email", "visit_reminder_second:sms"]);
+});
+
+test("no consent means no text; a client who prefers texts gets only the text", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  await turnOn("visit_reminder");
+  const noConsent = await client({ smsConsent: "unknown" });
+  const prefersText = await client({ contactPref: "sms" });
+  const a = await visit(noConsent);
+  const b = await visit(prefersText);
+  await runVisitReminders(db, at("2027-06-08"));
+  assert.deepEqual((await outbox({ entityId: a.id })).map((o) => o.channel), ["email"]);
+  assert.deepEqual((await outbox({ entityId: b.id })).map((o) => o.channel), ["sms"]);
+});
+
+test("a service type's own schedule and wording are used", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  await turnOn("visit_reminder");
+  await db.crmReminderRule.create({ data: { division: "lawn", firstHours: null, secondHours: 24, sms: true, email: false } });
+  await db.crmTemplate.create({ data: { kind: "visit_reminder_second", channel: "sms", division: "lawn", body: "Mowing tomorrow, {{name}}. Reply C or R." } });
+  const v = await visit(await client());
+  assert.equal((await runVisitReminders(db, at("2027-06-08"))).queued, 0); // first reminder is off for lawn
+  assert.equal((await runVisitReminders(db, at("2027-06-09"))).queued, 1);
+  const [row] = await outbox({ entityId: v.id });
+  assert.equal(row.channel, "sms");
+  assert.equal(row.body, "Prestige View Services: Mowing tomorrow, Jordan. Reply C or R. Reply STOP to opt out.");
+});
+
+test("in test mode the client receives nothing", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { deliverDue } = await import("../lib/crm/messaging");
+  await turnOn("visit_reminder");
+  await visit(await client());
+  await runVisitReminders(db, at("2027-06-08"));
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  assert.equal(sent.length, 0);
+  assert.deepEqual([...new Set((await outbox()).map((o) => o.status))], ["test"]);
+});
+
+test("C confirms the reminded visit and thanks the client once, even if Twilio repeats itself", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { deliverDue } = await import("../lib/crm/messaging");
+  const { handleInboundSms } = await import("../lib/crm/inbox");
+  await goLive();
+  await turnOn("visit_reminder");
+  const c = await client();
+  const later = await visit(c, "2027-06-17");
+  const v = await visit(c);
+  await runVisitReminders(db, at("2027-06-08"));
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  sent.length = 0;
+
+  const r = await handleInboundSms(db, { from: c.e164, body: "C", sid: "SM-confirm-1" }, { now: at("2027-06-08", "15:00"), senders });
+  assert.equal(r.intent, "confirm");
+  assert.equal(r.visitId, v.id);
+  assert.equal((await db.crmVisit.findUniqueOrThrow({ where: { id: v.id } })).clientReply, "confirmed");
+  assert.equal((await db.crmVisit.findUniqueOrThrow({ where: { id: later.id } })).clientReply, null);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /Thanks Jordan, you are confirmed for Thursday, June 10/);
+  const thread = await db.crmThread.findUniqueOrThrow({ where: { customerId: c.id }, include: { messages: true } });
+  assert.equal(thread.unread, false);
+  assert.equal(thread.flag, null);
+
+  const again = await handleInboundSms(db, { from: c.e164, body: "C", sid: "SM-confirm-1" }, { now: at("2027-06-08", "15:01"), senders });
+  assert.equal(again.duplicate, true);
+  assert.equal(sent.length, 1);
+  assert.equal((await db.crmMessage.count({ where: { threadId: thread.id, direction: "in" } })), 1);
+});
+
+test("R flags the visit and the conversation, and tells the office", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { deliverDue } = await import("../lib/crm/messaging");
+  const { handleInboundSms, inboxCounts } = await import("../lib/crm/inbox");
+  await goLive();
+  await turnOn("visit_reminder");
+  const c = await client();
+  const v = await visit(c);
+  await runVisitReminders(db, at("2027-06-08"));
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  sent.length = 0;
+
+  await handleInboundSms(db, { from: c.e164, body: "r", sid: "SM-r-1" }, { now: at("2027-06-08", "15:00"), senders });
+  assert.equal((await db.crmVisit.findUniqueOrThrow({ where: { id: v.id } })).clientReply, "reschedule");
+  const thread = await db.crmThread.findUniqueOrThrow({ where: { customerId: c.id } });
+  assert.equal(thread.flag, "reschedule");
+  assert.equal(thread.unread, true);
+  assert.deepEqual(await inboxCounts(db), { open: 1, unread: 1, reschedule: 1 });
+  assert.match(sent[0].text, /We got your request for a new time/);
+  const bell = await db.adminNotification.findFirstOrThrow();
+  assert.match(bell.title, /Jordan asked to reschedule/);
+  assert.equal(bell.href, `/admin/crm/inbox/${thread.id}`);
+});
+
+test("moving a visit clears the client's answer, stops waiting reminders, and the new day gets its own", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { moveVisit } = await import("../lib/crm/jobs");
+  await turnOn("visit_reminder");
+  const c = await client();
+  const v = await visit(c, VISIT_DAY, { clientReply: "reschedule", clientReplyAt: new Date() });
+  const thread = await db.crmThread.create({ data: { customerId: c.id, flag: "reschedule" } });
+  await runVisitReminders(db, at("2027-06-08"));
+  assert.equal((await outbox({ status: "queued" })).length, 2);
+
+  await moveVisit(db, OWNER, v.id, { date: "2027-06-15", crewId: null });
+  assert.equal((await db.crmVisit.findUniqueOrThrow({ where: { id: v.id } })).clientReply, null);
+  assert.equal((await db.crmThread.findUniqueOrThrow({ where: { id: thread.id } })).flag, null, "the conversation is no longer flagged");
+  const old = await outbox({ entityId: v.id });
+  assert.deepEqual([...new Set(old.map((o) => o.status))], ["skipped"]);
+  assert.match(old[0].detail ?? "", /moved to another day/);
+
+  assert.equal((await runVisitReminders(db, at("2027-06-13"))).queued, 2);
+  assert.equal((await outbox({ status: "queued" })).every((o) => o.dedupeKey.includes("2027-06-15")), true);
+});
+
+test("STOP ends texts at once, START allows them again, and a sentence with 'stop' in it is just a message", { skip }, async () => {
+  const { handleInboundSms, sendReply, threadForCustomer } = await import("../lib/crm/inbox");
+  await goLive();
+  const c = await client();
+
+  const chat = await handleInboundSms(db, { from: c.e164, body: "Can you stop by Tuesday instead?", sid: "SM-1" }, { senders });
+  assert.equal(chat.intent, "message");
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).smsConsent, "granted");
+  assert.equal((await db.crmThread.findUniqueOrThrow({ where: { customerId: c.id } })).unread, true);
+
+  await handleInboundSms(db, { from: c.e164, body: "STOP", sid: "SM-2" }, { senders });
+  const stopped = await db.customer.findUniqueOrThrow({ where: { id: c.id } });
+  assert.equal(stopped.smsConsent, "revoked");
+  assert.equal(stopped.smsConsentSource, "Replied STOP by text");
+  assert.equal(sent.length, 0); // no reply is ever sent to a STOP
+  const threadId = await threadForCustomer(db, c.id);
+  await assert.rejects(() => sendReply(db, OWNER, { threadId, channel: "sms", body: "Are you sure?" }, { senders }), /replied STOP/);
+  assert.equal(sent.length, 0);
+
+  await handleInboundSms(db, { from: c.e164, body: "Start", sid: "SM-3" }, { senders });
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).smsConsent, "granted");
+  const log = await db.activityLog.findMany({ where: { entityId: c.id }, orderBy: { createdAt: "asc" } });
+  assert.deepEqual(log.map((l) => l.action), ["sms_opt_out", "sms_opt_in"]);
+});
+
+test("a text already queued is not sent after the client replies STOP", { skip }, async () => {
+  const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { deliverDue } = await import("../lib/crm/messaging");
+  const { handleInboundSms } = await import("../lib/crm/inbox");
+  await goLive();
+  await turnOn("visit_reminder");
+  const c = await client({ contactPref: "sms" });
+  await visit(c);
+  await runVisitReminders(db, at("2027-06-08"));
+  await handleInboundSms(db, { from: c.e164, body: "stop", sid: "SM-stop" }, { senders });
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  assert.equal(sent.length, 0);
+  const [row] = await outbox();
+  assert.equal(row.status, "skipped");
+});
+
+test("a text from an unknown number opens a conversation that can be linked to a client", { skip }, async () => {
+  const { handleInboundSms, linkThread } = await import("../lib/crm/inbox");
+  const r = await handleInboundSms(db, { from: "+16135550999", body: "Do you do eavestroughs?", sid: "SM-new" }, { senders });
+  assert.equal(r.customerId, null);
+  const t = await db.crmThread.findUniqueOrThrow({ where: { id: r.threadId! } });
+  assert.equal(t.phone, "+16135550999");
+  assert.equal(t.unread, true);
+  const c = await client();
+  const target = await linkThread(db, OWNER, t.id, c.id);
+  const linked = await db.crmThread.findUniqueOrThrow({ where: { id: target }, include: { messages: true } });
+  assert.equal(linked.customerId, c.id);
+  assert.equal(linked.messages.length, 1);
+});
+
+test("a reply from the inbox goes through the outbox; a note never does", { skip }, async () => {
+  const { sendReply, threadForCustomer } = await import("../lib/crm/inbox");
+  const c = await client();
+  const threadId = await threadForCustomer(db, c.id);
+
+  const note = await sendReply(db, OWNER, { threadId, channel: "note", body: "Prefers mornings." }, { senders });
+  assert.match(note.note, /never see notes/);
+  assert.equal((await outbox()).length, 0);
+
+  // Test mode first: saved, shown, not delivered to the client.
+  const test1 = await sendReply(db, OWNER, { threadId, channel: "sms", body: "We can do Tuesday at 9." }, { senders, now: at("2027-06-08") });
+  assert.match(test1.note, /Test mode: the client did not receive this/);
+  assert.equal(sent.length, 0);
+
+  await goLive();
+  const live = await sendReply(db, OWNER, { threadId, channel: "email", subject: "Your visit", body: "We can do Tuesday at 9." }, { senders, now: at("2027-06-08") });
+  assert.equal(live.note, "Sent.");
+  assert.deepEqual(sent.map((s) => [s.channel, s.to, s.subject]), [["email", c.email, "Your visit"]]);
+  const msg = await db.crmMessage.findUniqueOrThrow({ where: { id: live.messageId } });
+  assert.ok(msg.outboxId);
+  assert.equal(msg.authorName, "Test Owner");
+});
+
+test("a text reply at night waits for 8 a.m.", { skip }, async () => {
+  const { sendReply, threadForCustomer } = await import("../lib/crm/inbox");
+  await goLive();
+  const c = await client();
+  const threadId = await threadForCustomer(db, c.id);
+  const r = await sendReply(db, OWNER, { threadId, channel: "sms", body: "See you tomorrow." }, { senders, now: at("2027-06-09", "02:30") }); // 10:30 p.m. Toronto
+  assert.match(r.note, /Held until 8 a\.m\./);
+  assert.equal(sent.length, 0);
+  const [row] = await outbox();
+  assert.equal(row.status, "queued");
+  assert.equal(row.sendAfter.toISOString(), "2027-06-09T12:00:00.000Z");
+});
+
+test("on my way, job complete and review request each go once, and only when switched on", { skip }, async () => {
+  const { onVisitOnMyWay, onVisitCompleted } = await import("../lib/crm/reminders");
+  const { setSetting } = await import("../lib/crm/settings");
+  await goLive();
+  const c = await client({ contactPref: "sms" });
+  const v = await visit(c);
+  const now = at("2027-06-10", "13:00");
+
+  await onVisitOnMyWay(db, v.id, senders);
+  assert.equal(sent.length, 0); // off
+
+  await turnOn("on_my_way", "visit_complete", "review_request");
+  await setSetting(db, "reviews.settings", { url: "https://example.com/review", delayHours: 2 });
+  await onVisitOnMyWay(db, v.id, senders);
+  await onVisitOnMyWay(db, v.id, senders);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /our crew is on the way to \d+ Example Maple Dr, Petawawa/);
+
+  await db.crmVisit.update({ where: { id: v.id }, data: { status: "completed", completedAt: now } });
+  await onVisitCompleted(db, v.id, now, senders);
+  await onVisitCompleted(db, v.id, now, senders);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].text, /is done\. Photos: https?:\/\/\S+\/v\/c[a-z0-9]+-[A-Za-z0-9_-]{22}/);
+  const review = await outbox({ kind: "visit_review" });
+  assert.equal(review.length, 1);
+  assert.equal(review[0].status, "queued");
+  assert.equal(review[0].sendAfter.toISOString(), "2027-06-10T15:00:00.000Z");
+  assert.match(review[0].body, /https:\/\/example\.com\/review/);
+
+  // A second visit a week later: completion message yes, a second review request no.
+  const v2 = await visit(c, "2027-06-17");
+  const later = at("2027-06-17", "13:00");
+  await db.crmVisit.update({ where: { id: v2.id }, data: { status: "completed", completedAt: later } });
+  await onVisitCompleted(db, v2.id, later, senders);
+  assert.equal((await outbox({ kind: "visit_review" })).length, 1);
+  assert.equal((await outbox({ kind: "visit_complete" })).length, 2);
+});
+
+test("the private visit link opens only with the right token", { skip }, async () => {
+  const { visitPath, parseSlug, checkVisitToken } = await import("../lib/crm/links");
+  const v = await visit(await client());
+  const slug = visitPath(v.id, 0)!.replace("/v/", "");
+  const p = parseSlug(slug)!;
+  assert.equal(checkVisitToken(p.id, 0, p.token), true);
+  assert.equal(checkVisitToken(p.id, 1, p.token), false); // links cancelled
+  assert.equal(checkVisitToken(p.id, 0, p.token.slice(0, 21) + (p.token.endsWith("A") ? "B" : "A")), false);
+});

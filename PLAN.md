@@ -95,7 +95,7 @@ New tables by phase:
 | 1 | `CrmContact`, `CrmContactMethod`, `CrmNote`, `CrmAttachment`, `CrmSavedView`, `CrmSetting`, `JobberRecord`, `CrmSyncRun` |
 | 2 | `CrmRequest`, `CrmCatalogItem`, `CrmQuote`, `CrmQuoteLine`, `CrmOutbox`, `CrmJob`, `CrmJobLine` (a converted quote needs somewhere to land) |
 | 3 | `CrmVisit`, `CrmVisitLine`, `CrmTimeEntry`, plus scheduling columns on `CrmJob` |
-| 4 | `CrmThread`, `CrmMessage`, `CrmTemplate`, `CrmReminderRule` |
+| 4 | `CrmThread`, `CrmMessage`, `CrmTemplate`, `CrmReminderRule`, `CrmSavedReply`, plus `clientReply`, `clientReplyAt`, `linkVersion` on `CrmVisit` |
 | 5 | `CrmInvoice`, `CrmInvoiceLine`, `CrmPayment`, `CrmCreditEntry`, `CrmInstallment`, `CrmHubToken` |
 | 6 | none (reports read existing tables) |
 
@@ -113,7 +113,8 @@ Staff (`/admin/crm`, inside the existing admin shell):
   `/admin/crm/jobs/[id]` (read only until P3), `/admin/crm/outbox`
 - P3: `/admin/crm/jobs`, `/new`, `/[id]`, `/admin/crm/visits/[id]`,
   `/admin/crm/schedule` (week, day, month, list, map), `/admin/crm/routes`
-- P4: `/admin/crm/inbox`, `/admin/crm/templates`
+- P4: `/admin/crm/inbox`, `/[id]`, `/admin/crm/messages` (automations, reminder
+  times, wording, saved replies, text number setup)
 - P5: `/admin/crm/invoices`, `/[id]`, `/admin/crm/payments`
 - P6: `/admin/crm/reports`
 
@@ -129,6 +130,7 @@ pages load no analytics, send no referrer and are closed to search engines.
   switches Requests to the CRM. From then on all five show the CRM's own form,
   which writes a `CrmRequest`. They switch together so leads never split
   between two systems.
+- P4: `/v/[slug]` visit summary (what was done and the crew's photos; no prices)
 - P5: `/pay/[token]` invoice page, `/hub/[token]` client hub
 
 Machine endpoints: `/api/cron/crm` (one idempotent runner for follow-ups,
@@ -200,6 +202,56 @@ for the core logic (`npm test`), and a phone and laptop checklist in
 - **Not done in this phase**: hiding the old Accounts, Job Pipeline and Crew
   Dispatch pages (decision 11) waits for the menu regrouping after Phase 6.
 
+## Phase 4 as built (reminders and inbox)
+
+- **Nothing is on by default.** Each automatic message (visit reminders,
+  on-my-way text, job complete, review request, invoice reminders) is its own
+  switch, off until an owner types ON. Messaging test mode still applies on
+  top: in test mode a switched-on automation writes the message and delivers
+  a TEST copy to the owner only.
+- **Reminders**: 48 h and 24 h before the arrival window by default, by text
+  and email. Times and channels can be set per service type (lawn, exterior,
+  snow, interlock, lights). A client who prefers one way of being reached
+  gets only that one. A visit that moves gets reminders for its new day and
+  anything queued for the old day is cancelled.
+- **Timing**: the site's runner fires once each morning, so 48 h means two
+  mornings before and 24 h means the morning before. An "every hour" setting
+  exists for when an hourly runner is added (open question 12).
+- **C and R**: a client replying C confirms the next visit they were
+  reminded of; R flags it. Both show on the schedule card and visit page. R
+  also flags the conversation, raises a bell notification and sends a short
+  acknowledgement. Only a message that is just the keyword counts, so "can
+  you come Friday" is treated as a normal message.
+- **STOP / START**: handled before anything else, never rate-limited, and
+  written to the client record with the date and how. A client who opted out
+  cannot be texted from the inbox either.
+- **Wording**: every message has a text and (where it makes sense) an email
+  version, editable per service type, with merge fields (name, service, date,
+  time window, address, crew, phone, photo link, review link). Unknown fields
+  are refused and a live preview shows made-up details. Reminder texts must
+  keep the C / R instruction.
+- **Inbox**: one conversation per client with texts, emails sent from here,
+  internal notes and the automatic messages in one timeline; unread state,
+  assign to a staff member, close and reopen, saved replies. A text from an
+  unknown number opens a conversation that can be linked to a client.
+- **Inbound texts** arrive at `/api/crm/twilio`. Every request must carry a
+  valid Twilio signature; a repeat delivery of the same message changes
+  nothing; replies always go through the outbox.
+- **Job complete** links to a private page (`/v/...`) with what was ticked
+  off and the crew's photos. No prices, no staff notes, no analytics.
+- **Review requests** need a review link, wait a set number of hours, go by
+  one channel, skip clients who opted out of marketing email, and are capped
+  at one per client every 90 days.
+- **Email replies from clients are not pulled in yet** (open question 11).
+  Emails sent from the inbox work; the client's answer lands in the normal
+  business mailbox, and staff can log it on the conversation by hand.
+- **Fixed along the way**: the daily runner reported a failure even when
+  every step had worked (it misread the outbox's count of failed messages).
+  It did its work regardless; it now reports correctly.
+- **Switch**: "Inbox replies to clients" is a new module switch. Replies
+  written in the inbox reach real clients only when messaging is live and
+  that switch is on the CRM.
+
 ## Messages to clients (from Phase 2 on)
 
 Everything a client could receive goes through one outbox (`CrmOutbox`).
@@ -223,8 +275,13 @@ Everything a client could receive goes through one outbox (`CrmOutbox`).
 - **Twilio, Stripe, QuickBooks.** Built against their documented HTTP APIs and
   unit tested with recorded-shape payloads. None has been run against a live
   account. Each stays off until its keys are in Vercel and you switch it on.
-- **Vercel plan.** Reminders at the right hour need a cron that runs more than
-  once a day, which Vercel's free plan does not allow. Checked in Phase 4.
+- **Vercel plan.** I could not read which plan the site is on. By-the-hour
+  reminders need a runner that fires more than once a day, which the free
+  plan does not allow, so reminders go with the once-a-morning run (open
+  question 12).
+- **Photos on the job complete page** come from the crew app's Cloudinary
+  uploads, which cannot be reached from the build sandbox. The page was
+  checked with a completed visit that has no photos.
 
 ## Open questions (defaults are in use until you answer)
 
@@ -246,9 +303,19 @@ Everything a client could receive goes through one outbox (`CrmOutbox`).
 9. Marketing consent for people who come in through the website form. Today
    the record is created with "Marketing emails: allowed", the same default as
    every other client, on the basis that an inquiry gives implied consent in
-   Canada for six months. Nothing sends marketing email yet. Before Phase 4
-   adds review requests and promotions: keep that default, or require a tick
-   box on the form?
+   Canada for six months. Review requests (Phase 4) are the first thing that
+   honours this flag, and they are off by default. Keep that default, or
+   require a tick box on the form?
 10. Package quotes count toward "Waiting on clients" at their base amount
    until the client picks Good, Better or Best. Set a suggested package on the
    quote if you want the pipeline number to reflect it.
+11. Email replies in the inbox. Pulling client emails into the conversation
+   needs the email provider's inbound feature and a reply-to address on a
+   subdomain (for example reply.prestigeviewservices.ca). Its documentation
+   could not be reached from the build sandbox, so this was not built on
+   guesswork. Default: emails go out from the inbox, replies arrive in the
+   normal mailbox. Want inbound email added?
+12. Which Vercel plan is the site on? On Pro, one added line makes the runner
+   hourly and reminders can go out by the hour (and quiet-hour texts go at
+   8 a.m. sharp instead of with the morning run). On the free plan they stay
+   once a morning.
