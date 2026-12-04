@@ -9,10 +9,18 @@
  *   and the GA/Meta inline snippets (no nonce plumbing yet). The main
  *   protection here is the strict external-host allowlist.
  * - frame-ancestors 'none' = nobody can iframe this site (clickjacking).
+ *   One exception: the PVS Dispatch app may frame the /admin pages, so the
+ *   owner can work in the dashboard from inside that app. Only that one
+ *   address, only /admin (see lib/dispatch-embed.ts, which reads the same
+ *   variable). Every other page still refuses all frames.
  */
 const isDev = process.env.NODE_ENV !== "production";
 
-const csp = [
+const DISPATCH_APP_ORIGIN = (
+  process.env.NEXT_PUBLIC_DISPATCH_APP_ORIGIN || "https://app.prestigeviewservices.ca"
+).replace(/\/+$/, "");
+
+const buildCsp = (frameAncestors) => [
   "default-src 'self'",
   [
     "script-src 'self' 'unsafe-inline'",
@@ -47,7 +55,7 @@ const csp = [
     "https://*.trustindex.io",
   ].join(" "),
   "worker-src 'self' blob:",
-  "frame-ancestors 'none'",
+  `frame-ancestors ${frameAncestors}`,
   "object-src 'none'",
   "base-uri 'self'",
   // 'self' + the Meta pixel's form-based transport (facebook.com/tr) —
@@ -56,15 +64,18 @@ const csp = [
   "upgrade-insecure-requests",
 ].join("; ");
 
-const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
+/** `framedBy` is null for "nobody", or the one address allowed to frame the page. */
+const securityHeaders = (framedBy) => [
+  { key: "Content-Security-Policy", value: buildCsp(framedBy || "'none'") },
   {
     // Browsers remember to ALWAYS use HTTPS for this domain (2 years).
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains",
   },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
+  // X-Frame-Options cannot name one allowed address, so the pages the
+  // Dispatch app may frame rely on frame-ancestors above and leave it out.
+  ...(framedBy ? [] : [{ key: "X-Frame-Options", value: "DENY" }]),
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     // Rep canvassing map uses geolocation; nothing needs camera/mic/payment.
@@ -91,7 +102,13 @@ const nextConfig = {
     ];
   },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    const framed = securityHeaders(DISPATCH_APP_ORIGIN);
+    return [
+      // Everything except the dashboard and the Dispatch hand-over.
+      { source: "/((?!admin$|admin/|api/admin/sso$).*)", headers: securityHeaders(null) },
+      { source: "/admin/:path*", headers: framed },
+      { source: "/api/admin/sso", headers: framed },
+    ];
   },
   images: {
     // === Remote hosts (none today) ===

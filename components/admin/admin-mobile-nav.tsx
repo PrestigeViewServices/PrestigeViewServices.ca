@@ -41,7 +41,7 @@ export function AdminMobileNav({
       <SheetTrigger asChild>
         <button
           type="button"
-          className="relative grid h-9 w-9 shrink-0 place-items-center rounded-sm border border-white/[0.08] text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white lg:hidden"
+          className="relative grid h-9 w-9 shrink-0 place-items-center rounded-sm border border-white/[0.08] text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white lg:hidden embedded:grid"
           aria-label="Open admin menu"
         >
           <Menu className="h-[18px] w-[18px]" />
@@ -61,7 +61,7 @@ export function AdminMobileNav({
         <div className="flex-1 overflow-y-auto px-2 py-4">
           <AdminSidebar unread={unread} hideOld={hideOld} />
         </div>
-        <div className="border-t border-white/[0.06] p-2">
+        <div className="border-t border-white/[0.06] p-2 embedded:hidden">
           <AdminLogoutButton />
         </div>
       </SheetContent>

@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { Role } from "./roles";
 import { getAdminSession, isAdminAuthConfigured } from "./admin-session";
 import { adminAccountProfile } from "./admin-credentials";
+import { dispatchUsername } from "./dispatch-embed";
 
 /**
  * Server-side auth helpers — fully IN-HOUSE, no external auth service.
@@ -30,7 +31,12 @@ export const getSession = cache(async (): Promise<Session | null> => {
   if (!isAdminAuthConfigured()) return null;
   const admin = await getAdminSession();
   if (!admin) return null;
-  const profile = await adminAccountProfile(admin.email);
+  // A session handed over from the PVS Dispatch app belongs to a Dispatch
+  // admin, which is the owner level. It has no stored sign-in to look up.
+  const fromDispatch = dispatchUsername(admin.email);
+  const profile = fromDispatch
+    ? { role: "owner" as const, name: `${fromDispatch} (PVS Dispatch)` }
+    : await adminAccountProfile(admin.email);
   const staffRole = profile.role;
   return {
     userId: "internal-admin",
