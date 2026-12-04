@@ -22,9 +22,11 @@ import { AdminLogoutButton } from "@/components/admin/logout-button";
 export function AdminMobileNav({
   unread = 0,
   brand,
+  hideOld = false,
 }: {
   unread?: number;
   brand?: React.ReactNode;
+  hideOld?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -57,7 +59,7 @@ export function AdminMobileNav({
           {brand}
         </SheetHeader>
         <div className="flex-1 overflow-y-auto px-2 py-4">
-          <AdminSidebar unread={unread} />
+          <AdminSidebar unread={unread} hideOld={hideOld} />
         </div>
         <div className="border-t border-white/[0.06] p-2">
           <AdminLogoutButton />

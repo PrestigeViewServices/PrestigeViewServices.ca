@@ -14,7 +14,8 @@ in.
 
 ## Laptop
 
-1. **Menu.** The CRM group has Reports, and CRM Home has a Reports button.
+1. **Menu.** Reports is in the menu (under Logs & Reporting once the menu
+   regrouping is merged), and CRM Home has a Reports button.
 2. **Where the numbers come from.** Open Reports. The blue note at the top
    says which numbers are read from the copy of Jobber's data and when the
    last import ran. While Invoices and Quotes are still on Jobber this is

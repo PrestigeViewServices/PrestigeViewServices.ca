@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ADMIN_NAV, activeAdminItem, adminBreadcrumb } from "../components/admin/sidebar";
+
+const all = [...ADMIN_NAV.pinned, ...ADMIN_NAV.groups.flatMap((g) => g.items)];
+
+test("admin menu: every page is listed once and points at a page that exists", () => {
+  const hrefs = all.map((i) => i.href);
+  assert.equal(new Set(hrefs).size, hrefs.length, "a page is in the menu twice");
+  for (const href of hrefs) {
+    assert.ok(existsSync(join(process.cwd(), "app", ...href.split("/").filter(Boolean), "page.tsx")), `${href} has no page`);
+  }
+  // Regrouping must not lose a page: the menu had 50 before it was grouped.
+  assert.equal(hrefs.length, 50);
+});
+
+test("admin menu: categories are few, named once, and none is empty", () => {
+  const titles = ADMIN_NAV.groups.map((g) => g.title);
+  assert.deepEqual(titles, ["CRM", "Operations", "Accounts & Sales", "Logs & Reporting", "Management", "Prestige Club", "Website & Marketing"]);
+  assert.equal(new Set(ADMIN_NAV.groups.map((g) => g.id)).size, titles.length);
+  for (const g of ADMIN_NAV.groups) assert.ok(g.items.length >= 3 && g.items.length <= 10, `${g.title} has ${g.items.length} pages`);
+});
+
+test("admin menu: only the three older tools are marked to leave the menu", () => {
+  assert.deepEqual(all.filter((i) => i.old).map((i) => i.href).sort(), ["/admin/accounts", "/admin/dispatch", "/admin/pipeline"]);
+});
+
+test("admin menu: the current page is found by its longest matching address", () => {
+  assert.equal(activeAdminItem("/admin")?.label, "Command Center");
+  assert.equal(activeAdminItem("/admin/crm/clients/abc123")?.label, "Clients");
+  assert.equal(activeAdminItem("/admin/crm/invoices/batch")?.label, "Invoices");
+  assert.equal(activeAdminItem("/admin/club/tickets")?.label, "Club Requests");
+  assert.deepEqual(adminBreadcrumb("/admin/crm/reports").group, "Logs & Reporting");
+  assert.equal(adminBreadcrumb("/admin/notifications").group, undefined);
+  // An older tool is still recognised when opened by its address.
+  assert.equal(adminBreadcrumb("/admin/pipeline").item?.label, "Job Pipeline");
+});
