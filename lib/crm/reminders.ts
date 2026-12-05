@@ -203,14 +203,14 @@ const quiet = async (run: () => Promise<void>) => {
   }
 };
 
-/** The crew pressed On my way. Text only, sent straight away. */
-export async function onVisitOnMyWay(db: Db, visitId: string, senders?: Senders): Promise<void> {
+/** The crew pressed On my way. Text only, sent straight away unless `now` falls in quiet hours, when the outbox holds it. */
+export async function onVisitOnMyWay(db: Db, visitId: string, now: Date = new Date(), senders?: Senders): Promise<void> {
   await quiet(async () => {
     if (!(await automationOn(db, "on_my_way"))) return;
     const v = await loadVisit(db, visitId);
     if (!v || !channelsFor(v.customer, { sms: true, email: false }).length) return;
-    const id = await queueVisitMessage(db, v, "visit_on_my_way", "sms", `visit:${v.id}:${v.date ?? "none"}:omw`);
-    if (id) await deliverDue(db, { onlyIds: [id], senders });
+    const id = await queueVisitMessage(db, v, "visit_on_my_way", "sms", `visit:${v.id}:${v.date ?? "none"}:omw`, { sendAfter: now });
+    if (id) await deliverDue(db, { onlyIds: [id], senders, now });
   });
 }
 
@@ -222,7 +222,7 @@ export async function onVisitCompleted(db: Db, visitId: string, now: Date = new 
     const ids: string[] = [];
     if (await automationOn(db, "visit_complete")) {
       for (const channel of channelsFor(v.customer, { sms: true, email: true })) {
-        const id = await queueVisitMessage(db, v, "visit_complete", channel, `visit:${v.id}:complete:${channel}`);
+        const id = await queueVisitMessage(db, v, "visit_complete", channel, `visit:${v.id}:complete:${channel}`, { sendAfter: now });
         if (id) ids.push(id);
       }
     }
@@ -237,7 +237,7 @@ export async function onVisitCompleted(db: Db, visitId: string, now: Date = new 
         if (channel) await queueVisitMessage(db, v, "visit_review", channel, `visit:${v.id}:review`, { sendAfter: new Date(now.getTime() + review.delayHours * 3_600_000), extra: { review_link: review.url } });
       }
     }
-    if (ids.length) await deliverDue(db, { onlyIds: ids, senders });
+    if (ids.length) await deliverDue(db, { onlyIds: ids, senders, now });
   });
 }
 
