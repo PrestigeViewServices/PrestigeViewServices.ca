@@ -44,6 +44,8 @@ test("admin menu: PVS Dispatch is the only link out, pinned on top", () => {
   const out = everything.filter((i) => i.external);
   assert.deepEqual(out.map((i) => [i.label, i.href]), [["PVS Dispatch", DISPATCH_URL]]);
   assert.ok(DISPATCH_URL.startsWith("https://"));
+  // The app's own address: the only place it can show these pages inside itself.
+  assert.equal(DISPATCH_URL, "https://app.prestigeviewservices.ca");
   assert.ok(ADMIN_NAV.pinned.some((i) => i.external), "the Dispatch link is pinned");
   // A link out never claims to be the current page.
   assert.equal(activeAdminItem("/admin")?.label, "Command Center");

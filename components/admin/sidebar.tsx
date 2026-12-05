@@ -59,6 +59,7 @@ import {
   Tractor,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
 
 export type NavItem = {
   href: string;
@@ -78,8 +79,13 @@ export type NavItem = {
 
 export type NavGroup = { id: string; title: string; icon: typeof LayoutDashboard; items: NavItem[] };
 
-/** PVS Dispatch: the crew, equipment and snow operations app. A separate app with its own sign-in. */
-export const DISPATCH_URL = "https://pvs-command.vercel.app";
+/**
+ * PVS Dispatch: the crew, equipment and snow operations app. A separate app
+ * with its own sign-in, at the company's own address. That is also the one
+ * address where it can show these pages inside itself, so the link and the
+ * frame permission share one setting.
+ */
+export const DISPATCH_URL = DISPATCH_APP_ORIGIN;
 
 /** Always on show at the top of the menu, outside the categories. */
 const pinned: NavItem[] = [
