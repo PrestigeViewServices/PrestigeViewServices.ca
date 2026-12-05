@@ -322,15 +322,15 @@ test("on my way, job complete and review request each go once, and only when swi
   await goLive();
   const c = await client({ contactPref: "sms" });
   const v = await visit(c);
-  const now = at("2027-06-10", "13:00");
+  const now = at("2027-06-10", "13:00"); // 9 a.m. Toronto: the result must not depend on when the suite runs
 
-  await onVisitOnMyWay(db, v.id, senders);
+  await onVisitOnMyWay(db, v.id, now, senders);
   assert.equal(sent.length, 0); // off
 
   await turnOn("on_my_way", "visit_complete", "review_request");
   await setSetting(db, "reviews.settings", { url: "https://example.com/review", delayHours: 2 });
-  await onVisitOnMyWay(db, v.id, senders);
-  await onVisitOnMyWay(db, v.id, senders);
+  await onVisitOnMyWay(db, v.id, now, senders);
+  await onVisitOnMyWay(db, v.id, now, senders);
   assert.equal(sent.length, 1);
   assert.match(sent[0].text, /our crew is on the way to \d+ Example Maple Dr, Petawawa/);
 
@@ -352,6 +352,38 @@ test("on my way, job complete and review request each go once, and only when swi
   await onVisitCompleted(db, v2.id, later, senders);
   assert.equal((await outbox({ kind: "visit_review" })).length, 1);
   assert.equal((await outbox({ kind: "visit_complete" })).length, 2);
+});
+
+test("on my way and job complete texts at night wait for 8 a.m.", { skip }, async () => {
+  const { onVisitOnMyWay, onVisitCompleted } = await import("../lib/crm/reminders");
+  await goLive();
+  await turnOn("on_my_way", "visit_complete");
+  const c = await client({ contactPref: "sms" });
+  const v = await visit(c);
+  const night = at("2027-06-10", "02:30"); // 10:30 p.m. Toronto on June 9
+
+  await onVisitOnMyWay(db, v.id, night, senders);
+  await onVisitOnMyWay(db, v.id, night, senders); // tapped twice: still one message, still held
+  assert.equal(sent.length, 0);
+  const omw = await outbox({ kind: "visit_on_my_way" });
+  assert.equal(omw.length, 1);
+  assert.equal(omw[0].status, "queued");
+  assert.equal(omw[0].sendAfter.toISOString(), "2027-06-10T12:00:00.000Z"); // 8 a.m. Toronto
+  assert.match(omw[0].detail ?? "", /Held until 8 a\.m\./);
+
+  await db.crmVisit.update({ where: { id: v.id }, data: { status: "completed", completedAt: night } });
+  await onVisitCompleted(db, v.id, night, senders);
+  assert.equal(sent.length, 0);
+  const done = await outbox({ kind: "visit_complete" });
+  assert.equal(done.length, 1);
+  assert.equal(done[0].status, "queued");
+  assert.equal(done[0].sendAfter.toISOString(), "2027-06-10T12:00:00.000Z");
+
+  // The morning run delivers both, once.
+  const { deliverDue } = await import("../lib/crm/messaging");
+  await deliverDue(db, { now: at("2027-06-10", "12:00"), senders });
+  await deliverDue(db, { now: at("2027-06-10", "12:05"), senders });
+  assert.deepEqual(sent.map((s) => s.channel), ["sms", "sms"]);
 });
 
 test("the private visit link opens only with the right token", { skip }, async () => {
