@@ -155,3 +155,54 @@ export async function uploadCrmFile(
     stream.end(buffer);
   });
 }
+
+// ---- Private crew photos (Game Plan Phase 1) --------------------------------
+//
+// Stored as Cloudinary "authenticated" images: there is no public address for
+// them at all. The site hands them out itself, through /api/photos/<id>,
+// after checking who is asking.
+
+/** Stores an already-prepared JPEG privately under pvs/crew-private/<folder>. */
+export async function uploadPrivateImage(buffer: Buffer, folder: string): Promise<{ publicId: string; bytes: number }> {
+  if (!isCloudinaryConfigured()) throw new Error("Cloudinary is not configured");
+  configure();
+  const safe = folder.toLowerCase().replace(/[^a-z0-9/_-]/g, "-");
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: `pvs/crew-private/${safe}`, resource_type: "image", type: "authenticated", format: "jpg" },
+      (err, result) => {
+        if (err || !result) return reject(err ?? new Error("Upload failed"));
+        resolve({ publicId: result.public_id, bytes: result.bytes });
+      }
+    );
+    stream.end(buffer);
+  });
+}
+
+/**
+ * A link to a private image that stops working after `seconds`. Used only on
+ * the server, to fetch the bytes; it is never sent to a browser.
+ */
+export function privateImageUrl(publicId: string, seconds = 120): string {
+  configure();
+  return cloudinary.utils.private_download_url(publicId, "jpg", {
+    type: "authenticated",
+    expires_at: Math.floor(Date.now() / 1000) + seconds,
+  });
+}
+
+/** The address a private image would have if it were public. Used by the self-test to prove it is not. */
+export function unsignedImageUrl(publicId: string): string {
+  configure();
+  return cloudinary.url(publicId, { type: "authenticated", resource_type: "image", format: "jpg", secure: true, sign_url: false });
+}
+
+export async function deletePrivateImage(publicId: string): Promise<void> {
+  if (!isCloudinaryConfigured()) return;
+  configure();
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: "image", type: "authenticated", invalidate: true });
+  } catch (err) {
+    console.error("Cloudinary destroy failed for a private image", err);
+  }
+}

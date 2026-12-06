@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { thumbUrl } from "@/lib/gameplan/photo-url";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -605,7 +606,7 @@ function StopRow({
               {stop.photoUrls.map((u) => (
                 <a key={u} href={u} target="_blank" rel="noopener" className="shrink-0">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={u} alt="" className="h-20 w-20 rounded-lg object-cover" />
+                  <img src={thumbUrl(u, 240)} alt="" loading="lazy" className="h-20 w-20 rounded-lg object-cover" />
                 </a>
               ))}
             </div>
