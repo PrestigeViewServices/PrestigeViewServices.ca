@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { awardAuto, getCrewSession } from "@/lib/crew-app";
-import { isCloudinaryConfigured, uploadCrewPhoto } from "@/lib/cloudinary";
+import { getCrewSession } from "@/lib/crew-app";
+import { isCloudinaryConfigured } from "@/lib/cloudinary";
 import { mirrorStop } from "@/lib/crm/crew-sync";
+import { crossSite, refuseCrossSite } from "@/lib/gameplan/http";
+import { ImageError } from "@/lib/gameplan/images";
+import { storeCrewPhoto } from "@/lib/gameplan/photos";
+import { completeStop, crewActor, reopenStop, skipStop, stopForCrew } from "@/lib/gameplan/stops";
 
 export const runtime = "nodejs";
 
-const MAX_BYTES = 4 * 1024 * 1024;
-const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
+const MAX_PHOTOS = 6;
+const fields = z.object({
+  action: z.enum(["done", "skip", "reopen"]).default("done"),
+  note: z.string().max(2000).default(""),
+});
 
 /**
  * POST /api/crew/stops/:id/done — multipart:
@@ -15,10 +23,10 @@ const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
  *   note     optional crew note
  *   action   "done" (default) | "skip" | "reopen"
  *
- * Marks the stop, stores photos on Cloudinary, and auto-awards the
- * "stop_photo" rule to the member who tapped Done. Reopen clears the
- * status but keeps photos and points (admin removes points if needed).
+ * The rules (whose stop, which day, who gets points, once) live in
+ * lib/gameplan/stops.ts. This handler reads the request and stores photos.
  */
+
 /**
  * When the stop came from the CRM schedule, copy what just happened onto the
  * visit (status, photos, note, time on site). A stop typed in by hand has no
@@ -32,108 +40,60 @@ async function mirror(db: NonNullable<ReturnType<typeof getDb>>, stopId: string,
   }
 }
 
-export async function POST(
-  req: Request,
-  ctx: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (crossSite(req)) return refuseCrossSite();
   const session = await getCrewSession();
   if (!session) return NextResponse.json({ error: "signed-out" }, { status: 401 });
   const db = getDb();
   if (!db) return NextResponse.json({ error: "db" }, { status: 503 });
   const { id } = await ctx.params;
+  const who = { memberId: session.memberId, memberName: session.memberName, crewId: session.crewId };
 
-  const stop = await db.gamePlanStop.findUnique({
-    where: { id },
-    include: { plan: { select: { crewId: true, published: true } } },
-  });
-  if (!stop || stop.plan.crewId !== session.crewId || !stop.plan.published) {
-    return NextResponse.json({ error: "Stop not found." }, { status: 404 });
-  }
+  const found = await stopForCrew(db, who, id);
+  if (!found.ok) return NextResponse.json({ error: found.error }, { status: found.status });
+  const stop = found.stop;
 
-  const form = await req.formData();
-  const action = String(form.get("action") ?? "done");
-  const note = String(form.get("note") ?? "").slice(0, 500).trim() || null;
+  const form = await req.formData().catch(() => null);
+  if (!form) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  const parsed = fields.safeParse({ action: form.get("action") ?? undefined, note: form.get("note") ?? undefined });
+  if (!parsed.success) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  const note = parsed.data.note.trim().slice(0, 500) || null;
 
-  if (action === "reopen") {
-    await db.gamePlanStop.update({
-      where: { id },
-      data: { status: "PENDING", doneAt: null, doneById: null },
-    });
+  if (parsed.data.action === "reopen") {
+    await reopenStop(db, crewActor(who), stop.id);
     await mirror(db, id, session.memberName);
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "skip") {
-    if (!note) {
-      return NextResponse.json(
-        { error: "Say why you skipped it (gate locked, customer away...)." },
-        { status: 400 }
-      );
-    }
-    await db.gamePlanStop.update({
-      where: { id },
-      data: {
-        status: "SKIPPED",
-        doneAt: new Date(),
-        doneById: session.memberId,
-        crewNote: note,
-      },
-    });
+  if (parsed.data.action === "skip") {
+    const r = await skipStop(db, who, stop, note);
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
     await mirror(db, id, session.memberName);
     return NextResponse.json({ ok: true });
   }
 
-  const files = form
-    .getAll("photos")
-    .filter((f): f is File => f instanceof File && f.size > 0);
-  const alreadyHas = stop.photoUrls.length > 0;
-  if (!files.length && !alreadyHas) {
-    return NextResponse.json(
-      { error: "Add at least one after photo to mark this stop done." },
-      { status: 400 }
-    );
+  const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > MAX_PHOTOS) return NextResponse.json({ error: `Send ${MAX_PHOTOS} photos at most.` }, { status: 400 });
+  if (!files.length && !stop.photoUrls.length) {
+    return NextResponse.json({ error: "Add at least one after photo to mark this stop done." }, { status: 400 });
   }
   if (files.length && !isCloudinaryConfigured()) {
-    return NextResponse.json(
-      { error: "Photo storage isn't set up. Tell the office." },
-      { status: 503 }
-    );
-  }
-  for (const f of files) {
-    if (!ALLOWED.includes(f.type)) {
-      return NextResponse.json({ error: "Photos must be JPG, PNG or WebP." }, { status: 400 });
-    }
-    if (f.size > MAX_BYTES) {
-      return NextResponse.json({ error: "One photo is too big. Try again." }, { status: 400 });
-    }
+    return NextResponse.json({ error: "Photo storage isn't set up. Tell the office." }, { status: 503 });
   }
 
   const urls: string[] = [];
-  for (const f of files.slice(0, 6)) {
-    const buf = Buffer.from(await f.arrayBuffer());
-    const up = await uploadCrewPhoto(buf, `stops/${stop.id}`);
-    urls.push(up.url);
+  try {
+    for (const f of files) {
+      urls.push(await storeCrewPhoto(db, Buffer.from(await f.arrayBuffer()), `stops/${stop.id}`, { crewId: who.crewId, memberId: who.memberId, stopId: stop.id }));
+    }
+  } catch (err) {
+    if (err instanceof ImageError) return NextResponse.json({ error: err.message }, { status: 400 });
+    console.error("[crew] photo upload failed", err);
+    return NextResponse.json({ error: "A photo didn't upload. Check your signal and try again." }, { status: 502 });
   }
 
-  const firstCompletion = stop.status !== "DONE";
-  await db.gamePlanStop.update({
-    where: { id },
-    data: {
-      status: "DONE",
-      doneAt: new Date(),
-      doneById: session.memberId,
-      photoUrls: { push: urls },
-      crewNote: note ?? stop.crewNote,
-    },
-  });
-
-  if (firstCompletion && (urls.length || alreadyHas)) {
-    await awardAuto("stop_photo", session.memberId, {
-      stopId: stop.id,
-      note: stop.address,
-    });
-  }
-
+  const done = await completeStop(db, who, stop, urls, note);
+  if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status });
   await mirror(db, id, session.memberName);
-  return NextResponse.json({ ok: true, photos: urls.length });
+  return NextResponse.json({ ok: true, photos: done.photos, points: done.awarded });
 }
