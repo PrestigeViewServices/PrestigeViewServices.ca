@@ -1,24 +1,29 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { getCrewSession, toCheckItems } from "@/lib/crew-app";
+import { getCrewSession } from "@/lib/crew-app";
+import { tickPlanItem } from "@/lib/gameplan/checklist";
+import { crossSite, refuseCrossSite } from "@/lib/gameplan/http";
 
 export const runtime = "nodejs";
 
+const body = z.object({
+  planId: z.string().min(1).max(40),
+  kind: z.enum(["gear", "endOfDay"]),
+  index: z.number().int().min(0).max(100),
+  done: z.boolean().default(false),
+});
+
 /** POST { planId, kind: "gear" | "endOfDay", index, done } — tick a checklist box. */
 export async function POST(req: Request) {
+  if (crossSite(req)) return refuseCrossSite();
   const session = await getCrewSession();
   if (!session) return NextResponse.json({ error: "signed-out" }, { status: 401 });
   const db = getDb();
   if (!db) return NextResponse.json({ error: "db" }, { status: 503 });
-  const body = (await req.json().catch(() => null)) as { planId?: string; kind?: string; index?: number; done?: boolean } | null;
-  if (!body?.planId || (body.kind !== "gear" && body.kind !== "endOfDay") || typeof body.index !== "number") {
-    return NextResponse.json({ error: "bad request" }, { status: 400 });
-  }
-  const plan = await db.gamePlan.findUnique({ where: { id: body.planId }, select: { crewId: true, gear: true, endOfDay: true } });
-  if (!plan || plan.crewId !== session.crewId) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const items = toCheckItems(body.kind === "gear" ? plan.gear : plan.endOfDay);
-  if (!items[body.index]) return NextResponse.json({ error: "no such item" }, { status: 400 });
-  items[body.index] = { ...items[body.index], done: !!body.done, byId: body.done ? session.memberId : null };
-  await db.gamePlan.update({ where: { id: body.planId }, data: { [body.kind]: items } });
+  const parsed = body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  const r = await tickPlanItem(db, { crewId: session.crewId, memberId: session.memberId }, parsed.data);
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ ok: true });
 }

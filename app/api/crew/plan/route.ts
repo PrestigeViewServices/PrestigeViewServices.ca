@@ -37,7 +37,7 @@ export async function GET() {
     planDefaults(),
     db.pointRule.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { label: true, points: true } }),
     db.pointEntry.findMany({
-      where: { member: { crewId: session.crewId } },
+      where: { member: { crewId: session.crewId }, status: "approved", voidedAt: null },
       orderBy: { createdAt: "desc" },
       take: 10,
       include: { member: { select: { name: true } } },
