@@ -652,11 +652,23 @@ model CrewMember {
   lastSeenAt DateTime?
   createdAt  DateTime  @default(now())
 
-  points     PointEntry[]
-  doneStops  GamePlanStop[]
-  fieldLeads FieldLead[]
-  issues     FieldIssue[]
-  leadPlans  GamePlan[]     @relation("PlanLead")
+  // ---- Game Plan Phase 1 (all additive): sign-in safety ----
+  /// Bumped to end every signed-in session for this person at once.
+  sessionVersion Int       @default(0)
+  /// Bumped to forget every phone this person was set up on.
+  deviceVersion  Int       @default(0)
+  /// Wrong PINs in a row on this person's own phone. Cleared by a right one.
+  failedPinCount Int       @default(0)
+  /// Sign-in is refused until this time after too many wrong PINs.
+  lockedUntil    DateTime?
+  pinSetAt       DateTime?
+
+  enrollments CrewEnrollment[]
+  points      PointEntry[]
+  doneStops   GamePlanStop[]
+  fieldLeads  FieldLead[]
+  issues      FieldIssue[]
+  leadPlans   GamePlan[]       @relation("PlanLead")
 
   @@index([crewId])
   @@index([userId])
@@ -1518,7 +1530,9 @@ model PointRule {
 model PointEntry {
   id        String        @id @default(cuid())
   memberId  String
-  member    CrewMember    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// Restrict: a ledger is history. A person with points cannot be erased,
+  /// only switched off.
+  member    CrewMember    @relation(fields: [memberId], references: [id], onDelete: Restrict)
   points    Int
   reason    String
   note      String?
@@ -1530,8 +1544,65 @@ model PointEntry {
   stop      GamePlanStop? @relation(fields: [stopId], references: [id])
   createdAt DateTime      @default(now())
 
+  // ---- Game Plan Phase 1 (all additive): who, and never erased ----
+  /// "system" | "owner" | "office" | "lead". Null on entries made before Phase 1.
+  awardedByKind     String?
+  awardedByName     String?
+  /// The crew member who put it forward, when a lead nominates (Phase 3).
+  awardedByMemberId String?
+  /// "approved" | "pending" | "rejected". Only approved entries count.
+  status            String    @default("approved")
+  approvedByName    String?
+  approvedAt        DateTime?
+  /// A mistake is voided, not deleted: it stays in the ledger, struck out.
+  voidedAt          DateTime?
+  voidedByName      String?
+  voidReason        String?
+  /// One automatic award per thing: "stop_photo:<stopId>". Unique while set;
+  /// cleared when the entry is voided so the stop can earn again.
+  dedupeKey         String?   @unique
+
   @@index([memberId, date])
   @@index([date])
+  @@index([status])
+}
+
+/// A one-time link (or QR code) that ties a phone to one crew member. After
+/// that the phone only asks for the PIN, and wrong PINs lock that one person.
+model CrewEnrollment {
+  id            String     @id @default(cuid())
+  memberId      String
+  member        CrewMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the token. The token itself is shown once and never stored.
+  tokenHash     String     @unique
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdByName String?
+  createdAt     DateTime   @default(now())
+
+  @@index([memberId])
+}
+
+/// A crew photo kept privately. The browser never gets its storage address:
+/// pages link to /api/photos/<id>, which checks who is asking and hands back
+/// a link that works for a few minutes.
+model CrewPhoto {
+  id            String    @id @default(cuid())
+  publicId      String
+  thumbPublicId String?
+  crewId        String?
+  stopId        String?
+  issueId       String?
+  uploadedById  String?
+  bytes         Int       @default(0)
+  width         Int?
+  height        Int?
+  createdAt     DateTime  @default(now())
+  deletedAt     DateTime?
+
+  @@index([stopId])
+  @@index([issueId])
+  @@index([crewId, createdAt])
 }
 
 /// Upsell lead flagged from the field ("customer asked about gutters").
