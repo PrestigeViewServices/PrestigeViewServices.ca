@@ -1,17 +1,32 @@
 import { cookies } from "next/headers";
 import type { Prisma } from "@prisma/client";
 import { getDb } from "./db";
-import { hashPassword, verifyPassword } from "./customer-auth";
+import { hashPassword } from "./customer-auth";
+import {
+  createDeviceToken,
+  createSessionToken,
+  DEVICE_MS,
+  memberForSession,
+  pinTaken,
+  SESSION_MS,
+  verifyDeviceToken,
+  verifySessionToken,
+  type DeviceClaim,
+} from "./gameplan/crew-auth";
+import { awardOnce, COUNTED } from "./gameplan/points";
 
 /**
  * Crew app (/crew) — shared helpers.
  *
- * Sign-in is a crew PIN (set by the owner under Admin > Game Plan > Team)
- * plus picking your name. No accounts, no emails: a crew member opens the
- * link on their phone, types the 4 to 6 digit PIN once, taps their name and
- * is in for 90 days. The cookie is a signed token carrying crewId and
- * memberId; the signature uses the same secret as the admin session so one
- * env var covers both. Admin never shares this cookie.
+ * Sign-in is a personal PIN (set by the office under Admin > Game Plan >
+ * Team). No accounts, no emails. The rules live in lib/gameplan/crew-auth.ts:
+ * a session lasts one shift, a phone set up for one person only asks for
+ * that person's PIN, and resetting a PIN signs that person out everywhere.
+ *
+ * Two cookies, both httpOnly:
+ *   pvs_crew      the session. Signed, 14 hours.
+ *   pvs_crew_dev  whose phone this is. Signed, one year. It signs nobody in;
+ *                 it only decides whose PIN the sign-in screen checks.
  *
  * Dates are YYYY-MM-DD strings in the business timezone (America/Toronto),
  * so "today" on a phone in Petawawa and "today" on a Vercel server in
@@ -19,14 +34,18 @@ import { hashPassword, verifyPassword } from "./customer-auth";
  */
 
 export const CREW_COOKIE = "pvs_crew";
-const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
+export const CREW_DEVICE_COOKIE = "pvs_crew_dev";
 export const CREW_SESSION_MAX_AGE_SECONDS = SESSION_MS / 1000;
 export const BUSINESS_TZ = "America/Toronto";
 
+/**
+ * The signing key. It is the dashboard's session secret with a suffix, so a
+ * crew cookie can never pass as a dashboard one. There is deliberately no
+ * fallback to the dashboard password: without ADMIN_SESSION_SECRET, crew
+ * sign-in is simply off.
+ */
 function secret(): string {
-  const s =
-    (process.env.ADMIN_SESSION_SECRET ?? "").trim() ||
-    (process.env.ADMIN_PASSWORD ?? "").trim();
+  const s = (process.env.ADMIN_SESSION_SECRET ?? "").trim();
   return s ? `${s}.crew` : "";
 }
 
@@ -34,56 +53,7 @@ export function isCrewAuthConfigured(): boolean {
   return secret().length > 0;
 }
 
-async function hmacHex(key: string, message: string): Promise<string> {
-  const enc = new TextEncoder();
-  const k = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(key),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", k, enc.encode(message));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 export type CrewSession = { crewId: string; memberId: string; exp: number };
-
-export async function createCrewToken(
-  crewId: string,
-  memberId: string
-): Promise<string> {
-  const exp = Date.now() + SESSION_MS;
-  const payload = `${crewId}.${memberId}.${exp}`;
-  const sig = await hmacHex(secret(), `pvs-crew.${payload}`);
-  return `${payload}.${sig}`;
-}
-
-export async function verifyCrewToken(
-  token: string
-): Promise<CrewSession | null> {
-  if (!isCrewAuthConfigured()) return null;
-  const parts = token.split(".");
-  if (parts.length !== 4) return null;
-  const [crewId, memberId, expStr, sig] = parts;
-  const exp = Number(expStr);
-  if (!Number.isFinite(exp) || exp < Date.now()) return null;
-  const expected = await hmacHex(
-    secret(),
-    `pvs-crew.${crewId}.${memberId}.${expStr}`
-  );
-  if (!timingSafeEqual(sig, expected)) return null;
-  return { crewId, memberId, exp };
-}
 
 /** The signed-in crew member, verified against the database, or null. */
 export async function getCrewSession(): Promise<
@@ -98,35 +68,49 @@ export async function getCrewSession(): Promise<
   const store = await cookies();
   const token = store.get(CREW_COOKIE)?.value;
   if (!token) return null;
-  const s = await verifyCrewToken(token);
-  if (!s) return null;
+  const claim = verifySessionToken(secret(), token);
+  if (!claim) return null;
   const db = getDb();
   if (!db) return null;
-  const member = await db.crewMember.findFirst({
-    where: { id: s.memberId, active: true },
-    include: { crew: { select: { id: true, name: true, active: true } } },
-  });
-  if (!member || !member.crew.active) return null;
-  // A member moved to another crew keeps their session; the crew comes from
-  // the database, not the cookie.
-  return { ...s, crewId: member.crew.id, crewName: member.crew.name, memberName: member.name, rank: member.rank as CrewRank, lastSeenAt: member.lastSeenAt };
+  // The crew comes from the database, not the cookie, so a member moved to
+  // another crew keeps their session and sees the new crew's plan.
+  const m = await memberForSession(db, claim);
+  if (!m) return null;
+  return { crewId: m.crewId, memberId: m.memberId, exp: m.exp, crewName: m.crewName, memberName: m.memberName, rank: m.rank as CrewRank, lastSeenAt: m.lastSeenAt };
 }
 
-export async function setCrewCookie(crewId: string, memberId: string) {
-  const token = await createCrewToken(crewId, memberId);
+const cookieBase = () => ({
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+});
+
+export async function setCrewCookie(memberId: string, sessionVersion: number) {
   const store = await cookies();
-  store.set(CREW_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: CREW_SESSION_MAX_AGE_SECONDS,
-  });
+  store.set(CREW_COOKIE, createSessionToken(secret(), memberId, sessionVersion), { ...cookieBase(), maxAge: CREW_SESSION_MAX_AGE_SECONDS });
 }
 
 export async function clearCrewCookie() {
   const store = await cookies();
   store.set(CREW_COOKIE, "", { path: "/", maxAge: 0 });
+}
+
+/** Whose phone this is, from the device cookie, or null. */
+export async function getCrewDevice(): Promise<DeviceClaim | null> {
+  const store = await cookies();
+  const token = store.get(CREW_DEVICE_COOKIE)?.value;
+  return token ? verifyDeviceToken(secret(), token) : null;
+}
+
+export async function setCrewDeviceCookie(memberId: string, deviceVersion: number) {
+  const store = await cookies();
+  store.set(CREW_DEVICE_COOKIE, createDeviceToken(secret(), memberId, deviceVersion), { ...cookieBase(), maxAge: DEVICE_MS / 1000 });
+}
+
+export async function clearCrewDeviceCookie() {
+  const store = await cookies();
+  store.set(CREW_DEVICE_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
 // ---- Ranks -------------------------------------------------------------------
@@ -163,35 +147,17 @@ export function canSeePhone(vis: PhoneVisibility, rank: CrewRank): boolean {
 
 // ---- PINs ------------------------------------------------------------------
 
-export const PIN_RE = /^\d{4,6}$/;
+export { PIN_RE } from "./gameplan/crew-auth";
 
 export async function hashPin(pin: string): Promise<string> {
   return hashPassword(pin);
 }
 
-/**
- * Finds the active crew member whose personal PIN matches. PINs are kept
- * unique across members (enforced when set), so the first match is the one.
- * A dozen scrypt checks per sign-in is fine; sign-in happens once per phone.
- */
-export async function findMemberByPin(pin: string) {
-  const db = getDb();
-  if (!db || !PIN_RE.test(pin)) return null;
-  const members = await db.crewMember.findMany({
-    where: { active: true, pinHash: { not: null }, crew: { active: true } },
-    orderBy: { name: "asc" },
-    include: { crew: { select: { id: true, name: true } } },
-  });
-  for (const m of members) {
-    if (m.pinHash && (await verifyPassword(pin, m.pinHash))) return m;
-  }
-  return null;
-}
-
 /** True if another active member already uses this PIN. */
 export async function pinInUse(pin: string, exceptMemberId?: string) {
-  const m = await findMemberByPin(pin);
-  return !!m && m.id !== exceptMemberId;
+  const db = getDb();
+  if (!db) return false;
+  return pinTaken(db, pin, exceptMemberId);
 }
 
 /** Stamps lastSeenAt at most every 10 minutes so polling doesn't hammer writes. */
@@ -347,7 +313,7 @@ export async function standings(): Promise<Standing[]> {
       include: { crew: { select: { name: true } } },
     }),
     db.pointEntry.findMany({
-      where: { date: { gte: season < week ? season : week } },
+      where: { date: { gte: season < week ? season : week }, ...COUNTED },
       select: { memberId: true, points: true, date: true },
     }),
   ]);
@@ -374,27 +340,18 @@ export async function standings(): Promise<Standing[]> {
   );
 }
 
-/** Awards an auto rule (by autoKey) if it exists and is active. */
+/**
+ * Pays an automatic rule (by autoKey) once per `key`, if the rule exists and
+ * is on. A second call with the same key pays nothing.
+ */
 export async function awardAuto(
   autoKey: string,
   memberId: string,
-  opts: { stopId?: string; note?: string; date?: string } = {}
-) {
+  opts: { key: string; stopId?: string; note?: string; date?: string }
+): Promise<boolean> {
   const db = getDb();
-  if (!db) return;
-  const rule = await db.pointRule.findUnique({ where: { autoKey } });
-  if (!rule || !rule.active || rule.points === 0) return;
-  await db.pointEntry.create({
-    data: {
-      memberId,
-      points: rule.points,
-      reason: rule.label,
-      note: opts.note ?? null,
-      date: opts.date ?? ymd(),
-      ruleId: rule.id,
-      stopId: opts.stopId ?? null,
-    },
-  });
+  if (!db) return false;
+  return awardOnce(db, { autoKey, key: opts.key, memberId, stopId: opts.stopId ?? null, note: opts.note ?? null, date: opts.date });
 }
 
 // ---- Plan shaping ------------------------------------------------------------
