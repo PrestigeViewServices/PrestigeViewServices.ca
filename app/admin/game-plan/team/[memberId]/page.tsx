@@ -8,7 +8,9 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel, Badge, adminBtn } from "@/components/admin/page-header";
 import { GamePlanTabs } from "@/components/admin/game-plan/tabs";
 import { MemberPinForm } from "@/components/admin/game-plan/member-pin-form";
+import { MemberSecurity } from "@/components/admin/game-plan/member-security";
 
+import { thumbUrl } from "@/lib/gameplan/photo-url";
 export const dynamic = "force-dynamic";
 
 const fmt = (d: Date) => d.toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" });
@@ -32,7 +34,10 @@ export default async function MemberPage(props: { params: Promise<{ memberId: st
     db.fieldIssue.findMany({ where: { memberId }, orderBy: { createdAt: "desc" }, take: 50 }),
   ]);
   const ws = weekStart(ymd());
-  const total = (from: string) => points.filter((p) => p.date >= from).reduce((n, p) => n + p.points, 0);
+  // Removed entries stay in the list below, struck out, but never count.
+  const total = (from: string) => points.filter((p) => p.date >= from && !p.voidedAt && p.status === "approved").reduce((n, p) => n + p.points, 0);
+  const locked = !!m.lockedUntil && m.lockedUntil.getTime() > Date.now();
+  const phones = await db.crewEnrollment.count({ where: { memberId, usedAt: { not: null } } });
   const done = stops.filter((s) => s.status === "DONE");
   const photos = done.reduce((n, s) => n + s.photoUrls.length, 0);
   const last30 = ymd(new Date(Date.now() - 30 * 86400000));
@@ -61,15 +66,23 @@ export default async function MemberPage(props: { params: Promise<{ memberId: st
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Sign-in" subtitle="Their personal PIN for /crew. Change it if it leaks; remove it to lock them out.">
-          <MemberPinForm memberId={m.id} hasPin={!!m.pinHash} />
+        <Panel title="Sign-in" subtitle="Their personal PIN for /crew. Reset it if it leaks: every phone they are signed in on is signed out at once.">
+          <div className="flex flex-col gap-3">
+            <MemberPinForm memberId={m.id} hasPin={!!m.pinHash} />
+            <MemberSecurity memberId={m.id} firstName={m.name.trim().split(/\s+/)[0] ?? m.name} hasPin={!!m.pinHash} locked={locked} active={m.active} />
+            <p className="text-[12px] text-slate-500">
+              {m.pinSetAt ? `PIN last set ${fmt(m.pinSetAt)}. ` : m.pinHash ? "PIN set before this update. " : ""}
+              {locked ? `Locked until ${fmt(m.lockedUntil!)} after too many wrong PINs. ` : ""}
+              {phones ? `${phones} phone${phones === 1 ? "" : "s"} set up with a sign-in link.` : "No phone set up with a sign-in link yet."}
+            </p>
+          </div>
         </Panel>
         <Panel title="Points ledger" subtitle={`${points.length} entries`} bodyClassName="p-0">
           <ul className="max-h-80 divide-y divide-white/[0.05] overflow-y-auto">
             {points.map((e) => (
               <li key={e.id} className="flex items-center gap-3 px-4 py-2 text-[13px]">
-                <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${e.points < 0 ? "text-red-300" : "text-emerald-300"}`}>{e.points > 0 ? "+" : ""}{e.points}</span>
-                <span className="min-w-0 flex-1 truncate text-slate-200">{e.reason}{e.note && !e.note.startsWith("lead:") ? <span className="text-slate-500"> · {e.note}</span> : null}</span>
+                <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${e.voidedAt ? "text-slate-600 line-through" : e.points < 0 ? "text-red-300" : "text-emerald-300"}`}>{e.points > 0 ? "+" : ""}{e.points}</span>
+                <span className={`min-w-0 flex-1 truncate ${e.voidedAt ? "text-slate-500 line-through" : "text-slate-200"}`}>{e.reason}{e.note && !e.note.startsWith("lead:") ? <span className="text-slate-500"> · {e.note}</span> : null}{e.awardedByName ? <span className="text-slate-500"> · by {e.awardedByName}</span> : null}</span>
                 <span className="shrink-0 text-[12px] text-slate-500">{e.date}</span>
               </li>
             ))}
@@ -90,7 +103,7 @@ export default async function MemberPage(props: { params: Promise<{ memberId: st
                   {s.photoUrls.slice(0, 4).map((u) => (
                     <a key={u} href={u} target="_blank" rel="noopener">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u.replace("/upload/", "/upload/c_fill,w_200,h_200,q_auto,f_auto/")} alt="" loading="lazy" className="h-14 w-14 rounded object-cover" />
+                      <img src={thumbUrl(u, 200)} alt="" loading="lazy" className="h-14 w-14 rounded object-cover" />
                     </a>
                   ))}
                 </div>

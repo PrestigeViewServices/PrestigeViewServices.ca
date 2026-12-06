@@ -43,13 +43,14 @@ export function AwardForm({
     if (rule) fd.set("ruleId", rule.id);
     start(async () => {
       try {
-        await awardPoints(fd);
+        const r = await awardPoints(fd);
+        if (!r.ok) return setMsg(r.error);
         const who = members.find((m) => m.id === memberId)?.name ?? "";
         setMsg(`${Number(points) > 0 ? "+" : ""}${points} to ${who}`);
         setNote(""); setPoints(""); setReason(""); setRule(null);
         router.refresh();
-      } catch (err) {
-        setMsg(err instanceof Error ? err.message : "Didn't save.");
+      } catch {
+        setMsg("Didn't save. Check your connection and try again.");
       }
     });
   }

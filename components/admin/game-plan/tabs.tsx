@@ -13,6 +13,7 @@ const TABS = [
   { href: "/admin/game-plan/leads", label: "Leads" },
   { href: "/admin/game-plan/issues", label: "Issues" },
   { href: "/admin/game-plan/team", label: "Team" },
+  { href: "/admin/game-plan/activity", label: "Activity" },
 ];
 
 /** Sub-navigation shared by every Crew App admin page. */

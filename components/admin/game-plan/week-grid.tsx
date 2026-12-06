@@ -40,7 +40,8 @@ export function WeekGrid({ crews, weekStart: ws }: { crews: CrewRow[]; weekStart
       try {
         for (const r of rows) {
           if (!dirty.has(r.id)) continue;
-          await saveWeek({ crewId: r.id, days: r.days.map((d) => ({ date: d.date, headline: d.headline, startTime: d.startTime, truck: d.truck })) });
+          const out = await saveWeek({ crewId: r.id, days: r.days.map((d) => ({ date: d.date, headline: d.headline, startTime: d.startTime, truck: d.truck })) });
+          if (!out.ok) return setMsg(`${r.name}: ${out.error}`);
         }
         setDirty(new Set());
         setMsg("Week posted. Crews see it now.");

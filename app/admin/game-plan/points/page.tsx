@@ -6,7 +6,8 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel, Badge, th, td } from "@/components/admin/page-header";
 import { GamePlanTabs } from "@/components/admin/game-plan/tabs";
 import { AwardForm } from "@/components/admin/game-plan/award-form";
-import { deletePointEntry } from "../actions";
+import { VoidEntry } from "@/components/admin/game-plan/void-entry";
+import { duplicateAwards } from "@/lib/gameplan/points";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function PointsPage() {
     return <NotConfigured service="Database" reason="Points live in Postgres." envVars={["DATABASE_URL"]} missing={missingDbEnvVars()} />;
   }
   const db = getDb()!;
-  const [board, rules, ledger, season] = await Promise.all([
+  const [board, rules, ledger, season, doubles] = await Promise.all([
     standings(),
     db.pointRule.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     db.pointEntry.findMany({
@@ -25,6 +26,7 @@ export default async function PointsPage() {
       include: { member: { select: { name: true, crew: { select: { name: true } } } } },
     }),
     seasonStart(),
+    duplicateAwards(db),
   ]);
   const members = board.map((b) => ({ id: b.memberId, name: b.name, crew: b.crewName }));
 
@@ -67,27 +69,41 @@ export default async function PointsPage() {
             </div>
           </Panel>
 
-          <Panel title="Ledger" subtitle="Latest 80 entries. Remove a mistake here; auto-awards show the stop address." bodyClassName="p-0">
+          <Panel title="Ledger" subtitle="Latest 80 entries, with who gave each one. Removing a mistake strikes it out and keeps it on record; nothing is deleted." bodyClassName="p-0">
             <ul className="divide-y divide-white/[0.05]">
-              {ledger.map((e) => (
-                <li key={e.id} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-                  <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${e.points < 0 ? "text-red-300" : "text-emerald-300"}`}>{e.points > 0 ? "+" : ""}{e.points}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium text-slate-100">{e.member.name}</span>
-                    <span className="text-slate-500"> · {e.member.crew.name} · </span>
-                    <span className="text-slate-300">{e.reason}</span>
-                    {e.note && !e.note.startsWith("lead:") && <span className="text-slate-500"> · {e.note}</span>}
-                  </span>
-                  <span className="shrink-0 text-[12px] tabular-nums text-slate-500">{e.date}</span>
-                  <form action={deletePointEntry}>
-                    <input type="hidden" name="id" value={e.id} />
-                    <button className="text-[11px] text-slate-500 hover:text-red-300">remove</button>
-                  </form>
-                </li>
-              ))}
+              {ledger.map((e) => {
+                const gone = !!e.voidedAt;
+                return (
+                  <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[13px]">
+                    <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${gone ? "text-slate-600 line-through" : e.points < 0 ? "text-red-300" : "text-emerald-300"}`}>{e.points > 0 ? "+" : ""}{e.points}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className={gone ? "text-slate-500 line-through" : ""}>
+                        <span className={`font-medium ${gone ? "" : "text-slate-100"}`}>{e.member.name}</span>
+                        <span className="text-slate-500"> · {e.member.crew.name} · </span>
+                        <span className={gone ? "" : "text-slate-300"}>{e.reason}</span>
+                        {e.note && !e.note.startsWith("lead:") && <span className="text-slate-500"> · {e.note}</span>}
+                      </span>
+                      <span className="block text-[11px] text-slate-500">
+                        {e.awardedByName ? `by ${e.awardedByName}` : e.ruleId && e.stopId ? "automatic" : "before sign-in names were recorded"}
+                        {gone ? ` · removed by ${e.voidedByName ?? "?"}: ${e.voidReason ?? ""}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[12px] tabular-nums text-slate-500">{e.date}</span>
+                    {gone ? <span className="shrink-0 text-[11px] text-slate-600">removed</span> : <VoidEntry id={e.id} />}
+                  </li>
+                );
+              })}
               {ledger.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-slate-500">No points yet.</li>}
             </ul>
           </Panel>
+
+          {doubles.length > 0 && (
+            <Panel title="Paid more than once" subtitle="Before this update a stop could be reopened and finished again for a second photo award. These stops were paid more than once. Nothing was changed: remove the extras in the ledger if you want them gone.">
+              <p className="text-[13px] text-slate-300">
+                {doubles.length} stop{doubles.length === 1 ? "" : "s"} · {doubles.reduce((n, x) => n + (x.count - 1), 0)} extra award{doubles.reduce((n, x) => n + (x.count - 1), 0) === 1 ? "" : "s"} · {doubles.reduce((n, x) => n + Math.round((x.points / x.count) * (x.count - 1)), 0)} extra points
+              </p>
+            </Panel>
+          )}
         </div>
       </div>
     </div>

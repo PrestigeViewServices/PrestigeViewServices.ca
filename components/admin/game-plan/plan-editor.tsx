@@ -124,14 +124,20 @@ export const PlanEditor = forwardRef<PlanEditorHandle, Props>(function PlanEdito
     return new Promise<SubmitResult>((resolve) => {
       start(async () => {
         try {
-          await savePlan(input);
+          const r = await savePlan(input);
+          if (!r.ok) {
+            setMsg(r.error);
+            return resolve("failed");
+          }
           setPublished(publish);
           setDirty(false);
-          setMsg(publish ? "Posted. Crews see it now." : "Saved as draft (hidden from crews).");
+          const kept = r.kept.length ? ` ${r.kept.length} finished stop${r.kept.length === 1 ? " was" : "s were"} kept (${r.kept.slice(0, 3).join(", ")}${r.kept.length > 3 ? "..." : ""}): work already recorded on a stop is never deleted.` : "";
+          setMsg((publish ? "Posted. Crews see it now." : "Saved as draft (hidden from crews).") + kept);
+          if (r.kept.length) router.refresh();
           onSaved?.();
           resolve("saved");
-        } catch (e) {
-          setMsg(e instanceof Error ? e.message : "Save failed.");
+        } catch {
+          setMsg("Save failed. Check your connection and try again.");
           resolve("failed");
         }
       });
@@ -225,7 +231,7 @@ export const PlanEditor = forwardRef<PlanEditorHandle, Props>(function PlanEdito
         </button>
         <button type="button" disabled={pending} onClick={() => submit(false)} className="h-10 rounded-sm border border-white/[0.09] px-4 text-sm text-slate-300 hover:bg-white/[0.05] disabled:opacity-50">Save draft</button>
         {plan && (
-          <button type="button" disabled={pending} onClick={() => start(async () => { await deletePlan(plan.id); router.refresh(); setStops([emptyStop()]); setMsg("Plan deleted."); onSaved?.(); })} className="ml-auto h-10 rounded-sm border border-red-500/30 px-3 text-sm text-red-300 hover:bg-red-500/10">Delete plan</button>
+          <button type="button" disabled={pending} onClick={() => start(async () => { const r = await deletePlan(plan.id); if (!r.ok) return setMsg(r.error); router.refresh(); setStops([emptyStop()]); setMsg("Plan deleted."); onSaved?.(); })} className="ml-auto h-10 rounded-sm border border-red-500/30 px-3 text-sm text-red-300 hover:bg-red-500/10">Delete plan</button>
         )}
         {msg && <span className="basis-full text-[13px] text-slate-300">{msg}</span>}
       </div>

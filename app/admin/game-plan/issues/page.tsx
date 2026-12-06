@@ -5,6 +5,7 @@ import { PageHeader, Panel, Badge } from "@/components/admin/page-header";
 import { GamePlanTabs } from "@/components/admin/game-plan/tabs";
 import { setIssueStatus } from "../actions";
 
+import { thumbUrl } from "@/lib/gameplan/photo-url";
 export const dynamic = "force-dynamic";
 
 const KIND_CLS: Record<string, string> = {
@@ -45,7 +46,7 @@ export default async function IssuesPage() {
             {i.photoUrls.map((u) => (
               <a key={u} href={u} target="_blank" rel="noopener">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u.replace("/upload/", "/upload/c_fill,w_200,h_200,q_auto,f_auto/")} alt="" className="h-16 w-16 rounded object-cover" />
+                <img src={thumbUrl(u, 200)} alt="" className="h-16 w-16 rounded object-cover" />
               </a>
             ))}
           </div>

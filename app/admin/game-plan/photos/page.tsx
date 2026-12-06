@@ -5,6 +5,7 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel } from "@/components/admin/page-header";
 import { GamePlanTabs } from "@/components/admin/game-plan/tabs";
 
+import { thumbUrl } from "@/lib/gameplan/photo-url";
 export const dynamic = "force-dynamic";
 
 const fmtTime = (d: Date) =>
@@ -71,7 +72,7 @@ export default async function PhotosPage(props: { searchParams: Promise<{ date?:
                   {s.photoUrls.map((u) => (
                     <a key={u} href={u} target="_blank" rel="noopener" className="block aspect-square overflow-hidden rounded">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u.replace("/upload/", "/upload/c_fill,w_400,h_400,q_auto,f_auto/")} alt="" loading="lazy" className="h-full w-full object-cover transition hover:scale-105" />
+                      <img src={thumbUrl(u, 400)} alt="" loading="lazy" className="h-full w-full object-cover transition hover:scale-105" />
                     </a>
                   ))}
                 </div>

@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import { getDb, isDbReady, missingDbEnvVars } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { getSession, requireRole } from "@/lib/auth";
 import { RANKS, RANK_LABEL, planDefaults, seasonStart, standings } from "@/lib/crew-app";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel, Badge } from "@/components/admin/page-header";
 import { GamePlanTabs } from "@/components/admin/game-plan/tabs";
 import { MemberPinForm } from "@/components/admin/game-plan/member-pin-form";
+import { SecuritySwitches } from "@/components/admin/game-plan/security-switches";
+import { SETTING_REQUIRE_LINK } from "@/lib/gameplan/crew-auth";
+import { SETTING_PRIVATE_PHOTOS } from "@/lib/gameplan/photos";
 import {
   addMember, createCrew, deleteRule, savePlanDefaults, saveRule, saveSeasonStart, updateCrew, updateMember,
 } from "../actions";
@@ -33,13 +36,18 @@ export default async function TeamPage() {
     return <NotConfigured service="Database" reason="Crews live in Postgres." envVars={["DATABASE_URL"]} missing={missingDbEnvVars()} />;
   }
   const db = getDb()!;
-  const [crews, rules, season, board, defaults] = await Promise.all([
+  const [crews, rules, season, board, defaults, switches, linked, me] = await Promise.all([
     db.crew.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], include: { members: { orderBy: [{ active: "desc" }, { rank: "asc" }, { name: "asc" }] } } }),
     db.pointRule.findMany({ orderBy: { sortOrder: "asc" } }),
     seasonStart(),
     standings(),
     planDefaults(),
+    db.crewSetting.findMany({ where: { key: { in: [SETTING_REQUIRE_LINK, SETTING_PRIVATE_PHOTOS] } } }),
+    db.crewEnrollment.findMany({ where: { usedAt: { not: null } }, select: { memberId: true }, distinct: ["memberId"] }),
+    getSession(),
   ]);
+  const on = (key: string) => switches.find((x) => x.key === key)?.value === "1";
+  const now = Date.now();
   const pts = new Map(board.map((b) => [b.memberId, b]));
   const noPin = crews.flatMap((c) => c.members).filter((m) => m.active && !m.pinHash);
 
@@ -47,10 +55,20 @@ export default async function TeamPage() {
     <div className="space-y-5">
       <PageHeader
         title="Team"
-        description="Each person signs in to /crew with their own PIN. Crew Lead and above see customer phone numbers marked leads-only. Tap a name for their profile."
+        description="Each person signs in to /crew with their own PIN. Resetting a PIN signs that person out everywhere at once. Tap a name for their profile, sign-in link and lock-out controls."
         meta={noPin.length ? <Badge cls="border-amber-500/30 bg-amber-500/10 text-amber-200">{noPin.length} without a PIN</Badge> : <Badge cls="border-emerald-500/30 bg-emerald-500/10 text-emerald-200">everyone has a PIN</Badge>}
       />
       <GamePlanTabs />
+
+      <Panel title="Crew app security" subtitle="Five wrong PINs lock a person for 15 minutes. A sign-in lasts one shift (14 hours).">
+        <SecuritySwitches
+          owner={me?.staffRole === "owner"}
+          requireLink={on(SETTING_REQUIRE_LINK)}
+          privatePhotos={on(SETTING_PRIVATE_PHOTOS)}
+          linkedPeople={linked.length}
+          people={crews.flatMap((c) => c.members).filter((m) => m.active && m.pinHash).length}
+        />
+      </Panel>
 
       <div className="grid gap-4 xl:grid-cols-2">
         {crews.map((c) => (
@@ -76,6 +94,7 @@ export default async function TeamPage() {
                           {m.title ? <span className="ml-1.5 text-[12px] font-normal text-slate-500">{m.title}</span> : null}
                         </Link>
                         <div className="flex items-center gap-2 text-[12px] text-slate-400">
+                          {m.lockedUntil && m.lockedUntil.getTime() > now && <Badge cls="border-red-500/30 bg-red-500/10 text-red-200">locked</Badge>}
                           {m.pinHash ? <Badge cls="border-emerald-500/30 bg-emerald-500/10 text-emerald-200"><KeyRound className="h-3 w-3" /> PIN set</Badge> : <Badge cls="border-amber-500/30 bg-amber-500/10 text-amber-200">no PIN</Badge>}
                           <span>{lastSeen(m.lastSeenAt)}</span>
                           <span className="tabular-nums text-amber-200">{p?.season ?? 0} pts</span>
