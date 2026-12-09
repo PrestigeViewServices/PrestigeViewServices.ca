@@ -275,7 +275,8 @@ export async function syncQbo(db: Db, opts: { limit?: number; fetcher?: Fetcher;
 
   // 1. Sent invoices that are not in QuickBooks yet (deposit requests are not revenue and stay here).
   const invoices = await db.crmInvoice.findMany({
-    where: { kind: "standard", status: { in: ["sent", "partial", "paid"] }, qboInvoiceId: null },
+    // Invoices brought over from Jobber stay out: they were billed (and booked) from Jobber.
+    where: { kind: "standard", status: { in: ["sent", "partial", "paid"] }, qboInvoiceId: null, jobberInvoiceId: null },
     orderBy: { number: "asc" },
     take: limit,
     select: { id: true, number: true, customerId: true, issueDate: true, dueDate: true, totalCents: true, customer: { select: { qboCustomerId: true } }, job: { select: { division: true } }, lines: { orderBy: { sort: "asc" } } },
@@ -336,7 +337,8 @@ export async function syncQbo(db: Db, opts: { limit?: number; fetcher?: Fetcher;
 
   // 3. Money received. "Client credit used" rows are not new money and stay here; refunds are recorded in QuickBooks by hand.
   const payments = await db.crmPayment.findMany({
-    where: { amountCents: { gt: 0 }, method: { not: "credit" }, qboPaymentId: null },
+    // Money on invoices brought over from Jobber is not new money for QuickBooks: it was received through Jobber.
+    where: { amountCents: { gt: 0 }, method: { not: "credit" }, qboPaymentId: null, OR: [{ invoiceId: null }, { invoice: { jobberInvoiceId: null } }] },
     orderBy: { receivedAt: "asc" },
     take: limit,
     select: { id: true, customerId: true, amountCents: true, appliedCents: true, method: true, reference: true, receivedAt: true, invoice: { select: { number: true, kind: true, status: true, qboInvoiceId: true } } },

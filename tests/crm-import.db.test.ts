@@ -90,8 +90,8 @@ test("Jobber import builds clients, properties and staged work", { skip }, async
   assert.ok(status.state?.warnings.some((w) => /Visits were skipped/.test(w)), "a kind Jobber does not offer is reported, not fatal");
 
   const { stagedWorkFor } = await import("../lib/crm/jobber-import");
-  const work = await stagedWorkFor(db, "c1");
-  assert.deepEqual(work.map((w) => w.kind).sort(), ["invoice", "job", "quote"]);
+  assert.equal(await db.jobberRecord.count({ where: { clientJobberId: "c1", kind: { in: ["invoice", "job", "quote"] } } }), 3, "the raw copies are kept");
+  assert.deepEqual(await stagedWorkFor(db, "c1"), [], "work that came over as real CRM records is no longer listed as a Jobber copy");
   assert.equal(await db.jobberRecord.count({ where: { kind: "product" } }), 1);
   assert.equal((await db.crmSyncRun.findFirst({ where: { source: "jobber" } }))?.status, "done");
 });

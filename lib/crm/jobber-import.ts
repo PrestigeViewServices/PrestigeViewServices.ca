@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { JOBBER_API, JOBBER_API_VERSION, getJobberAccessToken } from "@/lib/jobber";
 import { JOBBER_ACTOR, describeChanges, logCrm } from "./activity";
+import { copyJobberProducts } from "./catalog";
 import { clientName } from "./client-shared";
 import { syncPrimaryMethods } from "./clients";
 import { geocodeLocal } from "./geocode";
@@ -19,8 +20,10 @@ import {
   type GqlTypeMap,
   type JobberKind,
 } from "./jobber-map";
+import { WORK_BUILDERS, builtJobberIds, cancelVanishedVisits, prepareNumbers, type WorkKind, type WorkModules } from "./jobber-work";
 import { normalizeEmail, normalizePhone, phoneDigits } from "./phone";
-import { getSetting, moduleSource, setSetting } from "./settings";
+import { torontoDay } from "./quote-shared";
+import { getSetting, moduleSources, setSetting } from "./settings";
 
 /**
  * One-way import: Jobber -> CRM. Never writes to Jobber.
@@ -30,7 +33,10 @@ import { getSetting, moduleSource, setSetting } from "./settings";
  *
  *   1. fetch clients, properties   -> raw copies in JobberRecord
  *   2. build / refresh Customer and Property rows from those copies
- *   3. fetch products, quotes, jobs, visits, invoices -> JobberRecord
+ *   3. fetch products, quotes, jobs, visits, invoices, requests -> JobberRecord
+ *   4. build / refresh the catalog, requests, quotes, jobs, invoices (with
+ *      what was paid on them) and visits from those copies (jobber-work.ts),
+ *      so the business can run from here and Jobber can be closed
  *
  * Everything is an upsert keyed on Jobber's id, so re-running it changes
  * nothing that has not changed in Jobber. Progress lives in CrmSetting
@@ -56,9 +62,10 @@ export type JobberQueryFn = (
   variables: Record<string, unknown>
 ) => Promise<JobberQueryResult>;
 
+type BuildWhat = "client" | "property" | "product" | WorkKind;
 type Stage =
   | { t: "fetch"; kind: JobberKind }
-  | { t: "build"; what: "client" | "property" };
+  | { t: "build"; what: BuildWhat };
 
 const STAGES: Stage[] = [
   { t: "fetch", kind: "client" },
@@ -70,7 +77,28 @@ const STAGES: Stage[] = [
   { t: "fetch", kind: "job" },
   { t: "fetch", kind: "visit" },
   { t: "fetch", kind: "invoice" },
+  // New stages are only ever added at the end, so a run that was part-way
+  // through when this code went live carries on from the right place.
+  { t: "fetch", kind: "request" },
+  { t: "build", what: "product" },
+  { t: "build", what: "request" },
+  { t: "build", what: "quote" },
+  { t: "build", what: "job" },
+  { t: "build", what: "invoice" },
+  { t: "build", what: "visit" },
 ];
+
+/** What each build stage is called on the screen, and the key its counts go under. */
+const BUILD_LABEL: Record<BuildWhat, { noun: string; key: string }> = {
+  client: { noun: "clients", key: "clients" },
+  property: { noun: "properties", key: "properties" },
+  product: { noun: "the catalog", key: "catalog" },
+  request: { noun: "requests", key: "requests" },
+  quote: { noun: "quotes", key: "quotes" },
+  job: { noun: "jobs", key: "jobs" },
+  invoice: { noun: "invoices and payments", key: "invoices" },
+  visit: { noun: "visits", key: "visits" },
+};
 
 export type ImportCounts = Record<string, { seen?: number; created?: number; updated?: number; skipped?: number }>;
 
@@ -87,6 +115,8 @@ export type ImportState = {
   error?: string;
   /** Failed steps in a row. Three ends the run. */
   strikes?: number;
+  /** Kinds this run read from Jobber from first page to last. */
+  fetched?: string[];
 };
 
 export type ImportStatus = {
@@ -113,7 +143,7 @@ function describe(state: ImportState | null): ImportStatus {
     ? "Finishing"
     : s.t === "fetch"
       ? `Reading ${JOBBER_KIND_LABEL[s.kind].toLowerCase()} from Jobber`
-      : `Updating ${s.what === "client" ? "clients" : "properties"} in the CRM`;
+      : `Saving ${BUILD_LABEL[s.what].noun} in the CRM`;
   return { state, label, percent: Math.round((state.stage / STAGES.length) * 100) };
 }
 
@@ -292,7 +322,10 @@ async function fetchPage(
   }
 
   const next = conn.pageInfo?.hasNextPage ? conn.pageInfo.endCursor ?? null : null;
-  if (!next || next === state.cursor) return true;
+  if (!next || next === state.cursor) {
+    state.fetched = [...new Set([...(state.fetched ?? []), kind])];
+    return true;
+  }
   state.cursor = next;
   return false;
 }
@@ -535,7 +568,17 @@ export async function buildProperty(
 }
 
 /** Builds one batch of staged records. Returns true when the stage is finished. */
-async function buildBatch(db: Db, state: ImportState, what: "client" | "property", clientsOnCrm: boolean) {
+async function buildBatch(db: Db, state: ImportState, what: BuildWhat, on: WorkModules & { clients: boolean }) {
+  const key = BUILD_LABEL[what].key;
+  if (what === "product") {
+    // Prices already edited here are never overwritten: only items not copied yet are added.
+    const r = await copyJobberProducts(db, JOBBER_ACTOR);
+    if (r.added) bump(state, key, "created", r.added);
+    if (r.skipped) bump(state, key, "skipped", r.skipped);
+    return true;
+  }
+  const work = what === "client" || what === "property" ? null : what;
+  if (work && !state.cursor) await prepareNumbers(db, work);
   const rows = await db.jobberRecord.findMany({
     where: { kind: what },
     orderBy: { id: "asc" },
@@ -545,14 +588,33 @@ async function buildBatch(db: Db, state: ImportState, what: "client" | "property
   });
   for (const row of rows) {
     try {
-      if (what === "client") await buildClient(db, state, row.data, clientsOnCrm);
-      else await buildProperty(db, state, row, clientsOnCrm);
+      if (what === "client") await buildClient(db, state, row.data, on.clients);
+      else if (what === "property") await buildProperty(db, state, row, on.clients);
+      else if (work) {
+        const out = await WORK_BUILDERS[work](db, row.data, on);
+        if (out === "created" || out === "updated") bump(state, key, out);
+        else if (out !== "same") {
+          bump(state, key, "skipped");
+          pushWarning(state, `Some Jobber ${BUILD_LABEL[what].noun.split(" ")[0]} ${out.skipped}.`);
+        }
+      }
     } catch (err) {
-      bump(state, what === "client" ? "clients" : "properties", "skipped");
+      bump(state, key, "skipped");
       pushWarning(state, `One ${what} could not be saved: ${String(err).slice(0, 140)}`);
     }
   }
-  if (rows.length < 40) return true;
+  if (rows.length < 40) {
+    // Visits removed in Jobber leave the schedule here, but only when this run
+    // read every visit Jobber has and Jobs is still Jobber's to decide.
+    if (what === "visit" && !on.jobs && state.fetched?.includes("visit")) {
+      const gone = await cancelVanishedVisits(db, new Date(state.startedAt), torontoDay());
+      if (gone) {
+        bump(state, key, "updated", gone);
+        pushWarning(state, `${gone} upcoming visit${gone === 1 ? " was" : "s were"} removed in Jobber and taken off the schedule here.`);
+      }
+    }
+    return true;
+  }
   state.cursor = rows[rows.length - 1].id;
   return false;
 }
@@ -621,14 +683,21 @@ export async function stepJobberImport(
       query = liveJobberQuery(token);
     }
     const schema = await loadSchema(db, query, state.warnings);
-    const clientsOnCrm = (await moduleSource(db, "clients")) === "crm";
+    const sources = await moduleSources(db);
+    const on = {
+      clients: sources.clients === "crm",
+      requests: sources.requests === "crm",
+      quotes: sources.quotes === "crm",
+      jobs: sources.jobs === "crm",
+      invoices: sources.invoices === "crm",
+    };
 
     while (state.stage < STAGES.length && Date.now() < deadline) {
       const stage = STAGES[state.stage];
       const finished =
         stage.t === "fetch"
           ? await fetchPage(db, state, stage.kind, schema, query)
-          : await buildBatch(db, state, stage.what, clientsOnCrm);
+          : await buildBatch(db, state, stage.what, on);
       if (finished) {
         state.stage += 1;
         state.cursor = null;
@@ -671,13 +740,23 @@ export async function cronJobberImport(db: Db, budgetMs: number): Promise<Import
   return stepJobberImport(db, { budgetMs });
 }
 
-/** Staged quotes, jobs, visits and invoices for one client, newest first. */
+/**
+ * Staged quotes, jobs, visits and invoices for one client, newest first.
+ * Records that have been brought over as real CRM records are left out, so
+ * nothing is listed (or counted as owing) twice.
+ */
 export async function stagedWorkFor(db: Db, jobberClientId: string | null) {
   if (!jobberClientId) return [];
-  return db.jobberRecord.findMany({
+  const rows = await db.jobberRecord.findMany({
     where: { clientJobberId: jobberClientId, kind: { in: ["quote", "job", "visit", "invoice"] } },
     orderBy: { updatedAt: "desc" },
     take: 400,
     select: { kind: true, jobberId: true, data: true },
   });
+  const ids = (kind: string) => rows.filter((r) => r.kind === kind).map((r) => r.jobberId);
+  const [quotes, jobs, visits, invoices] = await Promise.all(
+    (["quote", "job", "visit", "invoice"] as const).map((k) => (ids(k).length ? builtJobberIds(db, k, ids(k)) : Promise.resolve(new Set<string>())))
+  );
+  const built: Record<string, Set<string>> = { quote: quotes, job: jobs, visit: visits, invoice: invoices };
+  return rows.filter((r) => !built[r.kind]?.has(r.jobberId));
 }

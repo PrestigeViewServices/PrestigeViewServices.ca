@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { mergeServices, servicesIn, servicesInJobberWork } from "./cross-sell";
 import { toCents } from "./jobber-map";
+import { builtJobberIds } from "./jobber-work";
 import { torontoDay } from "./quote-shared";
 import { addDays, isYmd, personMinutes } from "./schedule-shared";
 import { getSetting, setSetting, type ModuleSource } from "./settings";
@@ -380,8 +381,9 @@ const ymd = (v: unknown): string | null => {
  * History never counts as money owed: only CRM invoices do from then on.
  */
 export async function loadInvoiceRows(db: Db, source: ModuleSource): Promise<{ rows: InvoiceRow[]; taxIncluded: number; history: number }> {
-  const old = await jobberInvoiceRows(db);
-  if (source !== "crm") return { ...old, history: 0 };
+  if (source !== "crm") return { ...(await jobberInvoiceRows(db)), history: 0 };
+  // Jobber invoices that were brought over are CRM invoices now, so they are left out of the old copy.
+  const old = await jobberInvoiceRows(db, await builtJobberIds(db, "invoice"));
   const list = await db.crmInvoice.findMany({
     where: { kind: "standard", status: { in: ["sent", "partial", "paid"] } },
     select: { customerId: true, issueDate: true, dueDate: true, subtotalCents: true, totalCents: true, paidCents: true },
@@ -391,10 +393,10 @@ export async function loadInvoiceRows(db: Db, source: ModuleSource): Promise<{ r
   return { rows: [...rows, ...old.rows.map((r) => ({ ...r, balanceCents: 0 }))], taxIncluded: old.taxIncluded, history: old.rows.length };
 }
 
-async function jobberInvoiceRows(db: Db): Promise<{ rows: InvoiceRow[]; taxIncluded: number }> {
+async function jobberInvoiceRows(db: Db, skip: Set<string> = new Set()): Promise<{ rows: InvoiceRow[]; taxIncluded: number }> {
   const [list, map] = await Promise.all([
-    db.$queryRaw<{ client: string | null; status: string | null; issued: string | null; created: string | null; due: string | null; subtotal: string | null; total: string | null; balance: string | null }[]>`
-      SELECT "clientJobberId" AS client, data->>'invoiceStatus' AS status, data->>'issuedDate' AS issued, data->>'createdAt' AS created, data->>'dueDate' AS due,
+    db.$queryRaw<{ jid: string; client: string | null; status: string | null; issued: string | null; created: string | null; due: string | null; subtotal: string | null; total: string | null; balance: string | null }[]>`
+      SELECT "jobberId" AS jid, "clientJobberId" AS client, data->>'invoiceStatus' AS status, data->>'issuedDate' AS issued, data->>'createdAt' AS created, data->>'dueDate' AS due,
              data->'amounts'->>'subtotal' AS subtotal, COALESCE(data->'amounts'->>'total', data->>'total') AS total, data->'amounts'->>'invoiceBalance' AS balance
       FROM "JobberRecord" WHERE kind = 'invoice' LIMIT 50000`,
     jobberClientMap(db),
@@ -402,6 +404,7 @@ async function jobberInvoiceRows(db: Db): Promise<{ rows: InvoiceRow[]; taxInclu
   let taxIncluded = 0;
   const rows: InvoiceRow[] = [];
   for (const r of list) {
+    if (skip.has(r.jid)) continue;
     const status = (r.status ?? "").toLowerCase();
     if (/draft|void/.test(status)) continue;
     const total = toCents(r.total) ?? 0;
@@ -420,23 +423,24 @@ async function jobberClientMap(db: Db): Promise<Map<string, string>> {
 
 /** Quotes that were sent. Same rule as invoices: Jobber's copy while Quotes is on Jobber, then the CRM's quotes with the Jobber copy kept as history. */
 export async function loadQuoteRows(db: Db, source: ModuleSource): Promise<QuoteRow[]> {
-  const old = await jobberQuoteRows(db);
-  if (source !== "crm") return old;
+  if (source !== "crm") return jobberQuoteRows(db);
+  const old = await jobberQuoteRows(db, await builtJobberIds(db, "quote"));
   const list = await db.crmQuote.findMany({ where: { sentAt: { not: null } }, select: { customerId: true, sentAt: true, status: true, subtotalCents: true, discountCents: true }, take: 50_000 });
   const rows: QuoteRow[] = list.map((q) => ({ client: q.customerId, sentOn: ymd(q.sentAt), outcome: /approved|converted/.test(q.status) ? "won" : /declined|expired|archived/.test(q.status) ? "lost" : "open", valueCents: Math.max(0, q.subtotalCents - q.discountCents) }));
   // A quote still waiting in the frozen Jobber copy will never be answered there: count it as sent, not as open.
   return [...rows, ...old.map((q) => (q.outcome === "open" ? { ...q, outcome: "lost" as const } : q))];
 }
 
-async function jobberQuoteRows(db: Db): Promise<QuoteRow[]> {
+async function jobberQuoteRows(db: Db, skip: Set<string> = new Set()): Promise<QuoteRow[]> {
   const [list, map] = await Promise.all([
-    db.$queryRaw<{ client: string | null; status: string | null; sent: string | null; created: string | null; total: string | null }[]>`
-      SELECT "clientJobberId" AS client, data->>'quoteStatus' AS status, data->>'sentAt' AS sent, data->>'createdAt' AS created, COALESCE(data->'amounts'->>'subtotal', data->'amounts'->>'total', data->>'total') AS total
+    db.$queryRaw<{ jid: string; client: string | null; status: string | null; sent: string | null; created: string | null; total: string | null }[]>`
+      SELECT "jobberId" AS jid, "clientJobberId" AS client, data->>'quoteStatus' AS status, data->>'sentAt' AS sent, data->>'createdAt' AS created, COALESCE(data->'amounts'->>'subtotal', data->'amounts'->>'total', data->>'total') AS total
       FROM "JobberRecord" WHERE kind = 'quote' LIMIT 50000`,
     jobberClientMap(db),
   ]);
   const rows: QuoteRow[] = [];
   for (const r of list) {
+    if (skip.has(r.jid)) continue;
     const status = (r.status ?? "").toLowerCase();
     if (!status || status === "draft") continue;
     rows.push({ client: (r.client && map.get(r.client)) || `jobber:${r.client ?? "unknown"}`, sentOn: ymd(r.sent) ?? ymd(r.created), outcome: /approved|converted/.test(status) ? "won" : /archived|declined|expired/.test(status) ? "lost" : "open", valueCents: toCents(r.total) ?? 0 });
