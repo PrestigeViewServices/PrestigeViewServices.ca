@@ -2,9 +2,12 @@ import { JOB_STATUS_LABEL, dayShort, recurrenceLabel } from "@/lib/crm/schedule-
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  Briefcase,
   ChevronLeft,
   ExternalLink,
   FileText,
+  Inbox,
+  ListTodo,
   Lock,
   Mail,
   MapPin,
@@ -24,6 +27,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { CopyLink } from "@/components/admin/crm/copy-link";
 import { FileUploader } from "@/components/admin/crm/file-uploader";
 import { PropertyFields } from "@/components/admin/crm/property-fields";
+import { TaskAddForm, TaskList } from "@/components/admin/crm/task-list";
 import { CONSENT_BADGE, STATUS_BADGE, btnDanger, btnGhost, chip, chipOn, hint, input, label, textarea } from "@/components/admin/crm/styles";
 import {
   addMethodAction,
@@ -55,7 +59,10 @@ import { crmWorkFor, upcomingVisits } from "@/lib/crm/client-work";
 import { hubPath, siteOrigin } from "@/lib/crm/links";
 import { QUOTE_BADGE, QUOTE_STATUS_LABEL, REQUEST_BADGE, REQUEST_STATUS_LABEL, torontoDay, type QuoteStatus, type RequestStatus } from "@/lib/crm/quote-shared";
 import { listCards, stripeConfigured, type SavedCard } from "@/lib/crm/stripe";
+import { staffList } from "@/lib/crm/requests";
 import { moduleSource } from "@/lib/crm/settings";
+import { countTasks, sortTasks } from "@/lib/crm/task-shared";
+import { tasksFor } from "@/lib/crm/tasks";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +70,7 @@ const TABS = [
   { key: "overview", label: "Overview" },
   { key: "properties", label: "Properties" },
   { key: "work", label: "Work" },
+  { key: "tasks", label: "Tasks" },
   { key: "billing", label: "Billing" },
   { key: "messages", label: "Messages" },
   { key: "notes", label: "Notes and files" },
@@ -116,6 +124,9 @@ export default async function ClientPage({
   const today = torontoDay();
   const upcoming = upcomingVisits(work, today, new Date().toISOString());
   const openQuotes = byKind("quote").filter((q) => /await|sent|draft|changes/.test(q.status ?? ""));
+  // Finished work on this client's file: `work` is newest first, so the first one is the latest.
+  const visitsDone = byKind("visit").filter((v) => /complet/.test(v.status ?? ""));
+  const invoiced = byKind("invoice").filter((i) => !/draft|void/.test(i.status ?? "")).reduce((sum, i) => sum + (i.totalCents ?? 0), 0);
   // Only the Jobber copies: what is owed on CRM invoices is added up below.
   const jobberOwing = jobberWork.filter((w) => w.kind === "invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
 
@@ -143,6 +154,11 @@ export default async function ClientPage({
         ]).then(([invoices, ready, ledger, payments, cards]) => ({ invoices, ready, ledger, payments, cards }))
       : null;
   const hub = hubPath(id, client.hubLinkVersion);
+
+  // To-dos on this client's file. Open ones count on the tab and show on the Overview.
+  const [tasks, staff] = await Promise.all([tasksFor(db, id), tab === "tasks" ? staffList(db) : Promise.resolve([])]);
+  const openTasks = sortTasks(tasks.open, today);
+  const taskCount = countTasks(tasks.open, today);
 
   const crmWork =
     tab === "work" || tab === "activity"
@@ -232,11 +248,33 @@ export default async function ClientPage({
         }
       />
 
+      {client.status !== "archived" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.07] bg-[#0E1322] p-3" aria-label="Add to this client">
+          <span className="mr-1 text-[12px] font-medium uppercase tracking-wide text-slate-500">Add</span>
+          <Link href={`/admin/crm/jobs/new?client=${client.id}`} className={adminBtn.primary}>
+            <Briefcase className="h-3.5 w-3.5" /> New job
+          </Link>
+          <Link href={`${tabHref("tasks")}#new-task`} className={adminBtn.secondary}>
+            <ListTodo className="h-3.5 w-3.5" /> New task
+          </Link>
+          <ActionForm action={createQuoteAction} quiet>
+            <input type="hidden" name="customerId" value={client.id} />
+            <SubmitButton className={adminBtn.secondary}><FileText className="h-3.5 w-3.5" /> New quote</SubmitButton>
+          </ActionForm>
+          <Link href={`/admin/crm/requests/new?client=${client.id}`} className={adminBtn.secondary}>
+            <Inbox className="h-3.5 w-3.5" /> New request
+          </Link>
+        </div>
+      )}
+
       <nav className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Client sections">
         {TABS.map((t) => (
           <Link key={t.key} href={tabHref(t.key)} scroll={false} className={t.key === tab ? chipOn : chip} aria-current={t.key === tab ? "page" : undefined}>
             {t.label}
             {t.key === "properties" && liveProps.length > 0 && <span className="text-slate-400">{liveProps.length}</span>}
+            {t.key === "tasks" && taskCount.open > 0 && (
+              <span className={taskCount.overdue > 0 ? "text-rose-300" : "text-slate-400"}>{taskCount.open}</span>
+            )}
             {t.key === "notes" && client.crmNotes.length + client.attachments.length > 0 && (
               <span className="text-slate-400">{client.crmNotes.length + client.attachments.length}</span>
             )}
@@ -282,6 +320,17 @@ export default async function ClientPage({
                 </div>
               </Panel>
             )}
+
+            <Panel
+              title="Tasks"
+              subtitle={taskCount.open === 0 ? undefined : `${taskCount.open} open${taskCount.overdue ? `, ${taskCount.overdue} late` : ""}`}
+              action={<Link href={`${tabHref("tasks")}#new-task`} className={btnGhost}>Add task</Link>}
+            >
+              <TaskList tasks={openTasks.slice(0, 5)} today={today} empty="Nothing to do for this client right now." />
+              {openTasks.length > 5 && (
+                <Link href={tabHref("tasks")} scroll={false} className={`${btnGhost} mt-2`}>See all {openTasks.length}</Link>
+              )}
+            </Panel>
 
             <Panel title="Properties" action={<Link href={tabHref("properties")} className={btnGhost}>Manage</Link>}>
               {liveProps.length === 0 ? (
@@ -539,13 +588,10 @@ export default async function ClientPage({
       {/* ---------------------------------------------------------------- Work */}
       {tab === "work" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2">
-            <Link href={`/admin/crm/requests/new?client=${client.id}`} className={adminBtn.secondary}>New request</Link>
-            <Link href={`/admin/crm/jobs/new?client=${client.id}`} className={adminBtn.secondary}>New job</Link>
-            <ActionForm action={createQuoteAction} quiet>
-              <input type="hidden" name="customerId" value={client.id} />
-              <SubmitButton className={adminBtn.primary}>New quote</SubmitButton>
-            </ActionForm>
+          <div className="grid grid-cols-3 gap-3">
+            <Stat label="Jobs" value={String(byKind("job").length)} sub={`${byKind("job").filter((j) => !/complet|archiv|cancel|closed/.test(j.status ?? "")).length} still running`} />
+            <Stat label="Visits done" value={String(visitsDone.length)} sub={visitsDone[0]?.date ? `Last ${day(visitsDone[0].date)}` : "None yet"} />
+            <Stat label="Invoiced" value={money(invoiced) || "$0.00"} sub={`${byKind("invoice").length} invoice${byKind("invoice").length === 1 ? "" : "s"}`} />
           </div>
 
           <Panel title="CRM requests" subtitle={`${crmWork.requests.length} on file`}>
@@ -641,6 +687,32 @@ export default async function ClientPage({
               </Panel>
             );
           })}
+        </div>
+      )}
+
+      {/* --------------------------------------------------------------- Tasks */}
+      {tab === "tasks" && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="min-w-0 space-y-5 lg:col-span-2">
+            <Panel title="To do" subtitle={taskCount.open === 0 ? "Nothing open" : `${taskCount.open} open${taskCount.overdue ? `, ${taskCount.overdue} late` : ""}`}>
+              <TaskList tasks={openTasks} today={today} empty="Nothing to do for this client right now. Add a task and it shows here and on the Tasks list." edit={{ staff, properties: liveProps }} />
+            </Panel>
+            {tasks.done.length > 0 && (
+              <Panel title="Done" subtitle={`Last ${tasks.done.length}`}>
+                <TaskList tasks={tasks.done} today={today} empty="" />
+              </Panel>
+            )}
+          </div>
+          <div id="new-task" className="scroll-mt-24 space-y-5">
+            <Panel title="New task" subtitle="A to-do for the office: a call back, a drop-off, a check. Paid work is a job.">
+              {client.status === "archived" ? (
+                <p className="text-[13px] text-slate-500">This client is archived. Restore them to add tasks.</p>
+              ) : (
+                <TaskAddForm customerId={id} staff={staff} properties={liveProps} />
+              )}
+            </Panel>
+            <Link href="/admin/crm/tasks" className={btnGhost}>See tasks for every client</Link>
+          </div>
         </div>
       )}
 

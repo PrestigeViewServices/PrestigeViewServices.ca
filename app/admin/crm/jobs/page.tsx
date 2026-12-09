@@ -72,7 +72,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         description="Work that is booked: one time jobs and repeating service. Each job makes the visits you see on the schedule."
         actions={
           <>
+            <Link href="/admin/crm/tasks" className={adminBtn.secondary}>Tasks</Link>
             <Link href="/admin/crm/schedule" className={adminBtn.secondary}>Schedule</Link>
+            <Link href="/admin/crm/routes" className={adminBtn.secondary}>Routes</Link>
             <Link href="/admin/crm/jobs/new" className={adminBtn.primary}><Plus className="h-4 w-4" /> New job</Link>
           </>
         }
