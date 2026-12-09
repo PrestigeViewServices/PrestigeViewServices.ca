@@ -429,6 +429,7 @@ model Customer {
   contacts       CrmContact[]
   contactMethods CrmContactMethod[]
   crmNotes       CrmNote[]
+  crmTasks       CrmTask[]
   attachments    CrmAttachment[]
   crmRequests    CrmRequest[]
   crmQuotes      CrmQuote[]
@@ -489,6 +490,7 @@ model Property {
   contracts RecurringContract[]
 
   crmNotes    CrmNote[]
+  crmTasks    CrmTask[]
   attachments CrmAttachment[]
   crmRequests CrmRequest[]
   crmQuotes   CrmQuote[]
@@ -1648,6 +1650,32 @@ model CrmNote {
   @@index([customerId, createdAt])
 }
 
+/// A to-do tied to a client: call back, drop off a sign, check a repair. It
+/// is not billable work (that is a job) and never reaches the crew app.
+/// Shown on the client's file and on the Tasks list.
+model CrmTask {
+  id            String    @id @default(cuid())
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId    String?
+  property      Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  title         String
+  details       String?
+  /// YYYY-MM-DD in business time. Null = no deadline.
+  dueOn         String?
+  assignedEmail String?
+  assignedName  String?
+  /// Null while the task is open.
+  doneAt        DateTime?
+  doneByName    String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([customerId, doneAt])
+  @@index([doneAt, dueOn])
+}
+
 /// A file on a client (photo, PDF, signed form). Stored on Cloudinary; only
 /// the URL and metadata live here.
 model CrmAttachment {
@@ -2201,49 +2229,49 @@ model CrmSavedReply {
 /// An invoice. Editable while it is a draft; once sent it is locked (void it
 /// and issue a new one to change it), so what the client saw never changes.
 model CrmInvoice {
-  id            String    @id @default(cuid())
+  id              String    @id @default(cuid())
   /// Given out in order by the app, continuing from the owner's starting number.
-  number        Int       @unique
-  customerId    String
-  customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  propertyId    String?
-  property      Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
-  jobId         String?
-  job           CrmJob?   @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  number          Int       @unique
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId      String?
+  property        Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  jobId           String?
+  job             CrmJob?   @relation(fields: [jobId], references: [id], onDelete: SetNull)
   /// "standard": bills work. "deposit": asks for money up front; paying it
   /// becomes client credit that is applied to a later invoice.
-  kind          String    @default("standard")
-  title         String
+  kind            String    @default("standard")
+  title           String
   /// "draft" | "sent" | "partial" | "paid" | "void". Overdue is worked out from the due date.
-  status        String    @default("draft")
+  status          String    @default("draft")
   /// YYYY-MM-DD in business time.
-  issueDate     String?
-  dueDate       String?
-  subtotalCents Int       @default(0)
-  taxCents      Int       @default(0)
-  totalCents    Int       @default(0)
+  issueDate       String?
+  dueDate         String?
+  subtotalCents   Int       @default(0)
+  taxCents        Int       @default(0)
+  totalCents      Int       @default(0)
   /// Payments and credit applied to this invoice, less refunds.
-  paidCents     Int       @default(0)
+  paidCents       Int       @default(0)
   /// Shown to the client above the lines.
-  message       String?
-  terms         String?
+  message         String?
+  terms           String?
   /// Bump to cancel every pay link sent so far.
-  linkVersion   Int       @default(0)
-  sentAt        DateTime?
-  viewedAt      DateTime?
-  paidAt        DateTime?
-  voidedAt      DateTime?
-  voidReason    String?
-  qboInvoiceId  String?
-  qboSyncedAt   DateTime?
+  linkVersion     Int       @default(0)
+  sentAt          DateTime?
+  viewedAt        DateTime?
+  paidAt          DateTime?
+  voidedAt        DateTime?
+  voidReason      String?
+  qboInvoiceId    String?
+  qboSyncedAt     DateTime?
   /// Why the last QuickBooks sync of this invoice failed, in plain words.
-  qboError      String?
+  qboError        String?
   /// Set on an invoice brought over from Jobber. These are never chased
   /// automatically and never copied to QuickBooks: they were billed in Jobber.
-  jobberInvoiceId String? @unique
-  createdByName String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  jobberInvoiceId String?   @unique
+  createdByName   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   lines       CrmInvoiceLine[]
   payments    CrmPayment[]
