@@ -47,6 +47,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     },
   });
   if (!inv) notFound();
+  const invoicesOnJobber = !!inv.jobberInvoiceId && (await moduleSource(db, "invoices")) !== "crm";
   const today = torontoDay();
   const open = INVOICE_OPEN.includes(inv.status);
   const draft = inv.status === "draft";
@@ -93,6 +94,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           </>
         }
       />
+
+      {inv.jobberInvoiceId && (
+        <p className="rounded-lg border border-sky-400/20 bg-sky-400/[0.06] p-3 text-[13px] text-slate-300">
+          Brought over from Jobber. It is never chased automatically and never copied to QuickBooks. What was paid on it is
+          the total Jobber recorded{invoicesOnJobber ? ", and it is refreshed from Jobber each day while Invoices is still run from Jobber" : ""}.
+        </p>
+      )}
 
       {inv.status === "void" && (
         <p className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-[13px] text-slate-300">

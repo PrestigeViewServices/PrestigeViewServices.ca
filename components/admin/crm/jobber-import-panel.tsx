@@ -21,8 +21,15 @@ const LABEL: Record<string, string> = {
   job: "Jobs read",
   visit: "Visits read",
   invoice: "Invoices read",
+  request: "Requests read",
   clients: "CRM clients",
   properties: "CRM properties",
+  catalog: "Catalog items",
+  requests: "CRM requests",
+  quotes: "CRM quotes",
+  jobs: "CRM jobs",
+  invoices: "CRM invoices",
+  visits: "CRM visits",
 };
 
 /**
