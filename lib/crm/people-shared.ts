@@ -4,14 +4,9 @@
  * A job can go to a crew, to people picked one by one, or to both. The people
  * come from Crew Team (the same list the crews are built from), and what is
  * kept on the job is the person's id and their name. Nothing else about them.
- *
- * Once the PVS Dispatch bridge is set up, the people come from Dispatch's own
- * list instead, and are kept with `src: "dispatch"`: only those are sent to
- * the Dispatch To-do list. Someone picked earlier from Crew Team stays on the
- * job, marked "not in Dispatch, pick again", and is never sent.
  */
 
-export type Assignee = { id: string; name: string; src?: "dispatch" };
+export type Assignee = { id: string; name: string };
 
 export const MAX_PEOPLE = 12;
 
@@ -26,10 +21,10 @@ export function toAssignees(v: unknown): Assignee[] {
   const seen = new Set<string>();
   for (const raw of v) {
     if (!raw || typeof raw !== "object") continue;
-    const { id, name, src } = raw as { id?: unknown; name?: unknown; src?: unknown };
+    const { id, name } = raw as { id?: unknown; name?: unknown };
     if (!isPersonId(id) || typeof name !== "string" || !name.trim() || seen.has(id)) continue;
     seen.add(id);
-    out.push(src === "dispatch" ? { id, name: name.trim().slice(0, 80), src: "dispatch" } : { id, name: name.trim().slice(0, 80) });
+    out.push({ id, name: name.trim().slice(0, 80) });
   }
   return out.slice(0, MAX_PEOPLE);
 }
