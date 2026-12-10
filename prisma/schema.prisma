@@ -1823,6 +1823,33 @@ model CrmCatalogItem {
   @@index([active, category, sort])
 }
 
+/// A ready-made job: what the service is, what the crew does and its lines. Picking one fills a new job.
+model CrmJobPreset {
+  id           String   @id @default(cuid())
+  /// Stable key of a built-in preset, so loading the starter set twice never doubles it. Null for ones staff made.
+  key          String?  @unique
+  name         String
+  /// "lawn" | "exterior" | "snow" | "interlock" | "lights" | "other"
+  division     String   @default("other")
+  /// What the client gets, in plain words.
+  description  String?
+  /// "one_off" | "recurring"
+  kind         String   @default("one_off")
+  repeat       String?
+  durationMin  Int?
+  /// string[]
+  checklist    Json?
+  instructions String?
+  /// [{ name, description, qtyHundredths, unitPriceCents, unitCostCents, taxable }]
+  lines        Json
+  active       Boolean  @default(true)
+  sort         Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([active, division, sort])
+}
+
 model CrmQuote {
   id                 String      @id @default(cuid())
   number             Int         @unique @default(autoincrement())
@@ -1999,6 +2026,8 @@ model CrmJob {
   completedAt      DateTime?
   /// Set on a job brought over from Jobber. The import refreshes it while Jobs is on Jobber.
   jobberJobId      String?   @unique
+  /// People the visits go to, picked one by one from Crew Team: [{ id (CrewMember), name }]. Used with or instead of a crew.
+  assignees        Json?
 
   lines        CrmJobLine[]
   visits       CrmVisit[]
@@ -2081,6 +2110,11 @@ model CrmVisit {
   linkVersion     Int       @default(0)
   /// Set on a visit brought over from Jobber.
   jobberVisitId   String?   @unique
+  /// People on this visit, picked one by one from Crew Team: [{ id (CrewMember), name }].
+  assignees       Json?
+  /// The last booking confirmation staff sent the client: when, and "sms", "email" or "sms+email".
+  confirmSentAt   DateTime?
+  confirmSentVia  String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
