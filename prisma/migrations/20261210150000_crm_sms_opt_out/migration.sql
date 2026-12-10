@@ -10,7 +10,7 @@ CREATE TABLE "CrmSmsOptOut" (
 );
 
 -- Carry over STOPs already in the inbox: for each number, its latest incoming
--- STOP or START text decides. Only numbers whose latest one was STOP are added.
+-- STOP or START text decides (a STOP wins a tie). Only numbers whose latest one was STOP are added.
 -- The words match classifyInbound in lib/crm/message-shared.ts.
 INSERT INTO "CrmSmsOptOut" ("phone", "optedOut", "source", "changedAt")
 SELECT "address", true, 'Replied STOP by text', "createdAt"
@@ -23,6 +23,7 @@ FROM (
         WHERE "direction" = 'in' AND "channel" = 'sms' AND "address" IS NOT NULL
     ) m
     WHERE m."word" IN ('stop', 'stopall', 'unsubscribe', 'cancel', 'end', 'quit', 'arret', 'arrêt', 'start', 'unstop')
-    ORDER BY m."address", m."createdAt" DESC
+    -- When a STOP and a START share the same time, the STOP wins (false sorts before true).
+    ORDER BY m."address", m."createdAt" DESC, (m."word" IN ('start', 'unstop')) ASC
 ) latest
 WHERE latest."word" NOT IN ('start', 'unstop');
