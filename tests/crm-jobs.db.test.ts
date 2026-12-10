@@ -21,7 +21,7 @@ before(async () => {
   if (!usable) return;
   process.env.DATABASE_URL = url;
   db = new PrismaClient({ datasources: { db: { url } } });
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "Crew", "CrmCatalogItem", "CrmSetting", "ActivityLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "Crew", "CrmCatalogItem", "CrmSetting", "ActivityLog" RESTART IDENTITY CASCADE');
 });
 after(async () => {
   await db?.$disconnect();

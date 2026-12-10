@@ -24,6 +24,7 @@ import { torontoDay } from "@/lib/crm/quote-shared";
 import { dayLong } from "@/lib/crm/schedule-shared";
 import { moduleSource } from "@/lib/crm/settings";
 import { listCards, stripeConfigured, type SavedCard } from "@/lib/crm/stripe";
+import { canText as textAllowed } from "@/lib/crm/text-consent";
 import {
   applyCreditAction, chargeCardAction, deleteDraftAction, markSentAction, recordPaymentAction, refundAction, sendInvoiceAction, voidInvoiceAction,
 } from "../../invoice-actions";
@@ -66,7 +67,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const owed = open ? Math.max(0, inv.totalCents - inv.paidCents) : 0;
   const path = invoicePath(inv.id, inv.linkVersion);
   const live = mode === "live" && source === "crm";
-  const canText = !!inv.customer.phone && inv.customer.smsConsent === "granted";
+  // An invoice is a service text: it goes unless the client replied STOP.
+  const canText = textAllowed(inv.customer, "service").ok;
   const refundedOf = (pid: string) => -inv.payments.filter((p) => p.refundOfId === pid).reduce((a, p) => a + p.amountCents, 0);
 
   return (
@@ -157,7 +159,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     <input type="checkbox" name="email" defaultChecked={!!inv.customer.email} disabled={!inv.customer.email} className="h-5 w-5" /> Email{inv.customer.email ? "" : " (no address on file)"}
                   </label>
                   <label className={`flex min-h-10 items-center gap-2 text-[13.5px] ${canText ? "text-slate-200" : "text-slate-600"}`}>
-                    <input type="checkbox" name="sms" defaultChecked={canText && !inv.customer.email} disabled={!canText} className="h-5 w-5" /> Text{canText ? "" : inv.customer.phone ? " (client has not agreed to texts)" : " (no mobile number)"}
+                    <input type="checkbox" name="sms" defaultChecked={canText && !inv.customer.email} disabled={!canText} className="h-5 w-5" /> Text{canText ? "" : inv.customer.phone ? " (client replied STOP to texts)" : " (no mobile number)"}
                   </label>
                 </div>
                 <SubmitButton className={`${adminBtn.primary} mt-2`}><Send className="h-3.5 w-3.5" /> {draft ? "Send invoice" : "Send again"}</SubmitButton>

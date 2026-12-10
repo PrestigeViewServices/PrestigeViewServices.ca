@@ -9,6 +9,8 @@ import { torontoDay } from "./quote-shared";
 import { templateFor, visitFields } from "./reminders";
 import { fillTemplate } from "./messaging";
 import { dayShort } from "./schedule-shared";
+import { applyNumberOptOut, numberOptedOut, recordNumberChoice } from "./opt-out";
+import { canText } from "./text-consent";
 
 /**
  * The inbox: one conversation per client, holding incoming texts, staff
@@ -16,7 +18,9 @@ import { dayShort } from "./schedule-shared";
  *
  * Staff replies go through the same outbox as everything else, so test mode,
  * consent and quiet hours apply. Incoming texts are matched to a client by
- * phone number. STOP and START change the client's consent on the spot.
+ * phone number. STOP and START change the client's consent on the spot, and
+ * are also kept by number (opt-out.ts), so a STOP from an unknown number
+ * still counts once that number is linked or added to a client.
  */
 
 type Db = PrismaClient;
@@ -134,6 +138,8 @@ export async function handleInboundSms(
 
   if (intent === "stop" || intent === "start") {
     const granted = intent === "start";
+    // Kept by number too, so a STOP from a number that is on no client's file is not lost.
+    await recordNumberChoice(db, e164, !granted, granted ? "Replied START by text" : "Replied STOP by text", now);
     for (const id of matches) {
       await db.customer.update({ where: { id }, data: { smsConsent: granted ? "granted" : "revoked", smsConsentAt: now, smsConsentSource: granted ? "Replied START by text" : "Replied STOP by text" } });
       await logCrm(db, client, { entityType: "Customer", entityId: id }, granted ? "sms_opt_in" : "sms_opt_out", granted ? "Client replied START: texts are allowed again" : "Client replied STOP: no more texts will be sent");
@@ -193,8 +199,12 @@ export async function sendReply(db: Db, actor: Actor, raw: unknown, opts: { send
   if (input.channel === "sms") {
     const to = c?.phone ?? thread.phone;
     if (!to) throw new Error("There is no phone number on file for this client");
-    if (c && c.smsConsent !== "granted") throw new Error(c.smsConsent === "revoked" ? "This client replied STOP, so texts cannot be sent. Email or call instead." : "This client has not agreed to texts yet. Record their consent on the client page first.");
-    if (!c) throw new Error("This number is not linked to a client yet. Add them as a client (with text consent) before replying.");
+    // A reply to a client is a service text: no recorded opt-in needed, but never after STOP.
+    if (c) {
+      const check = canText({ ...c, numberOptedOut: await numberOptedOut(db, c.phone) }, "service");
+      if (!check.ok) throw new Error(check.why);
+    }
+    if (!c) throw new Error("This number is not linked to a client yet. Add them as a client before replying.");
   } else if (!c?.email) throw new Error("There is no email on file for this client");
 
   const to = input.channel === "sms" ? (c!.phone as string) : (c!.email as string);
@@ -261,6 +271,8 @@ export async function linkThread(db: Db, actor: Actor, threadId: string, custome
     await db.crmThread.update({ where: { id: threadId }, data: { customerId, phone: null } });
   }
   await logCrm(db, actor, { entityType: "Customer", entityId: customerId }, "inbox_linked", `Texts from ${t.phone ?? "an unknown number"} linked to ${clientName(c)}`);
+  // A STOP that came in before the number was linked still counts: texts to this client stop.
+  await applyNumberOptOut(db, customerId, [t.phone]);
   return target;
 }
 

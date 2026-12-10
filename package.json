@@ -23,7 +23,8 @@
     "db:seed:crm": "dotenv -e .env.local -- tsx prisma/seed-crm.ts",
     "db:deploy": "dotenv -e .env.local -- prisma migrate deploy",
     "vercel-build": "node scripts/vercel-build.mjs",
-    "leads": "dotenv -e .env.local -- node scripts/leads.mjs"
+    "leads": "dotenv -e .env.local -- node scripts/leads.mjs",
+    "sms:sync-opt-outs": "dotenv -e .env.local -- tsx scripts/sync-sms-opt-outs.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

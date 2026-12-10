@@ -97,7 +97,11 @@ export default async function CrmSettingsPage() {
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-400">
           In test mode every message is written exactly as the client would get it, then delivered to you instead, marked TEST. Going live
           only affects modules that are run from the CRM above: a module still on Jobber always stays in test. No texts go out between
-          8 p.m. and 8 a.m., and never to a client who has not agreed to texts.
+          8 p.m. and 8 a.m. Service texts (booking confirmations, visit reminders, quotes, invoices, receipts and inbox replies) go to
+          any client with a mobile number unless they replied STOP, and only when staff send them or an automation is switched on.
+          Promotional texts (review requests, quote follow-ups) only go to clients who agreed to texts. Every text starts with the
+          business name and says how to opt out. This is our reading of Canada&apos;s anti-spam law, not legal advice — confirm with a
+          lawyer.
         </p>
         <ul className="mt-3 space-y-1.5 text-[13px]">
           {ready.map((r) => (
@@ -137,7 +141,7 @@ export default async function CrmSettingsPage() {
               </label>
               <label className="flex min-h-9 items-center gap-2 text-[13.5px] text-slate-200">
                 <input type="checkbox" name="sms" defaultChecked={followUps.sms} className="h-4 w-4 accent-blue-500" />
-                By text (only clients who agreed to texts)
+                By text (only clients who agreed to texts: a follow-up counts as promotional)
               </label>
             </div>
           </div>

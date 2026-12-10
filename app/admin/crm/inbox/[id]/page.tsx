@@ -76,8 +76,7 @@ export default async function ThreadPage({ params, searchParams }: { params: Pro
   const blocked = {
     sms: !c ? "This number is not linked to a client yet. Link it below (or add them as a client) before replying by text."
       : !c.phone ? "There is no phone number on file for this client."
-      : c.smsConsent === "revoked" ? "This client replied STOP, so no texts can be sent. Email or call instead. Texts resume if they reply START."
-      : c.smsConsent !== "granted" ? "This client has not agreed to texts yet. Record their consent on the client page first."
+      : c.smsConsent === "revoked" ? "This client replied STOP, so texts cannot be sent. Email or call instead. Texts resume if they reply START."
       : null,
     email: !c ? "Link this conversation to a client to send an email." : !c.email ? "There is no email on file for this client." : null,
   };

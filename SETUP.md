@@ -244,8 +244,8 @@ Command Center shows an amber "alerts are off" banner until it's set.
 
 **Texts too?** Either add Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
 `TWILIO_FROM_NUMBER`, `OWNER_NOTIFY_PHONE`) or set `OWNER_SMS_GATEWAY` to
-your carrier's email-to-text address — Telus `6137626009@msg.telus.com`,
-Bell `6137626009@txt.bell.ca`, Rogers `6137626009@pcs.rogers.com`.
+your carrier's email-to-text address — Telus `6135550100@msg.telus.com`,
+Bell `6135550100@txt.bell.ca`, Rogers `6135550100@pcs.rogers.com`.
 
 ---
 

@@ -1,6 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 import { CRM_TZ } from "./format";
 import { getSetting, moduleSource, setSetting, type CrmModule } from "./settings";
+import { numberOptedOut } from "./opt-out";
+import { canText, NUMBER_OPTED_OUT, textPurpose } from "./text-consent";
 
 /**
  * Client messaging: every email and text to a client is written to the
@@ -16,9 +18,12 @@ import { getSetting, moduleSource, setSetting, type CrmModule } from "./settings
  *   3. `dedupeKey` is unique, so the same message is never queued twice, and a
  *      row is claimed before sending, so it is never delivered twice. A row
  *      left at "sending" (the server died mid-send) is NOT retried by itself.
- *   4. Texts need consent "granted" on the client, are only sent between
- *      8 a.m. and 8 p.m. Toronto time, always start with the business name
- *      and always say how to opt out.
+ *   4. Texts are never sent to a client who replied STOP, nor to any number
+ *      that replied STOP, even one not on a client's file. Service texts
+ *      (bookings, reminders, quotes, invoices, inbox replies) need no recorded
+ *      opt-in; promotional ones need consent "granted" (see text-consent.ts).
+ *      Texts are only sent between 8 a.m. and 8 p.m. Toronto time, always
+ *      start with the business name and always say how to opt out.
  */
 
 export const BUSINESS_NAME = "Prestige View Services";
@@ -72,11 +77,20 @@ export function nextAllowedSmsTime(now: Date): Date {
 
 /* ---------- wording ---------- */
 
-/** Every text starts with the business name and ends with the opt-out line. */
+/** The opt-out line every text ends with. Plain GSM-7 characters only. */
+export const SMS_OPT_OUT_LINE = "Reply STOP to opt out.";
+
+/**
+ * Every text starts with the business name and carries the opt-out line:
+ * "Prestige View Services: <body> Reply STOP to opt out."
+ * The line is left off only when the body already has the exact phrase
+ * "Reply STOP to opt out" (any case). A body that merely mentions STOP still
+ * gets it.
+ */
 export function smsText(body: string): string {
   let t = body.trim().replace(/\s+\n/g, "\n");
   if (!t.toLowerCase().startsWith(BUSINESS_NAME.toLowerCase())) t = `${BUSINESS_NAME}: ${t}`;
-  if (!/\bSTOP\b/.test(t)) t = `${t} Reply STOP to opt out.`;
+  if (!t.toLowerCase().includes("reply stop to opt out")) t = `${t} ${SMS_OPT_OUT_LINE}`;
   return t;
 }
 
@@ -257,20 +271,40 @@ export async function deliverDue(
     const finish = (status: string, data: { mode?: string; deliveredTo?: string | null; detail?: string | null; providerId?: string | null }) =>
       db.crmOutbox.update({ where: { id: row.id }, data: { status, sentAt: status === "sent" || status === "test" ? new Date() : null, ...data } });
 
+    // Why a text was allowed (service text or recorded consent), kept on the row.
+    let basis = "";
+    // The exact number a live text goes to. The STOP check below looks at this very value
+    // (and the stored one), so a number written two ways can never slip past it.
+    const smsTo = row.channel === "sms" ? toE164(row.toAddress) : null;
     try {
       if (row.channel === "sms") {
-        if (inQuietHours(now)) {
-          await db.crmOutbox.update({ where: { id: row.id }, data: { status: "queued", sendAfter: nextAllowedSmsTime(now), detail: "Held until 8 a.m. (no texts between 8 p.m. and 8 a.m.)" } });
-          out.waiting++;
-          continue;
-        }
-        const client = row.customerId ? await db.customer.findUnique({ where: { id: row.customerId }, select: { smsConsent: true } }) : null;
-        if (!client || client.smsConsent !== "granted") {
-          await finish("skipped", { detail: "Not sent: this client has not agreed to texts." });
+        // A number that replied STOP is never texted, linked to a client or not.
+        const stopped = (!!smsTo && (await numberOptedOut(db, smsTo))) || (await numberOptedOut(db, row.toAddress));
+        if (stopped) {
+          await finish("skipped", { detail: `Not sent: ${NUMBER_OPTED_OUT}` });
           out.skipped++;
           continue;
         }
+        const client = row.customerId ? await db.customer.findUnique({ where: { id: row.customerId }, select: { smsConsent: true } }) : null;
+        if (!client) {
+          await finish("skipped", { detail: "Not sent: this text is not linked to a client, so their text choice cannot be checked." });
+          out.skipped++;
+          continue;
+        }
+        const check = canText({ phone: row.toAddress, smsConsent: client.smsConsent, numberOptedOut: stopped }, textPurpose(row.kind));
+        if (!check.ok) {
+          await finish("skipped", { detail: `Not sent: ${check.why}` });
+          out.skipped++;
+          continue;
+        }
+        basis = check.note;
+        if (inQuietHours(now)) {
+          await db.crmOutbox.update({ where: { id: row.id }, data: { status: "queued", sendAfter: nextAllowedSmsTime(now), detail: `Held until 8 a.m. (no texts between 8 p.m. and 8 a.m.) ${basis}` } });
+          out.waiting++;
+          continue;
+        }
       }
+      const withBasis = (detail: string | null) => [detail, basis].filter(Boolean).join(" ") || null;
 
       const mod = moduleOfKind(row.kind);
       let live = false;
@@ -283,7 +317,7 @@ export async function deliverDue(
         const target = ownerTestTarget(row.channel as Channel);
         const why = mode === "live" ? "This part of the CRM is still run from Jobber, so client messages stay in test." : "Test mode: the client did not receive this.";
         if (!target) {
-          await finish("test", { mode: "test", deliveredTo: null, detail: `${why} Saved here only.` });
+          await finish("test", { mode: "test", deliveredTo: null, detail: withBasis(`${why} Saved here only.`) });
           out.test++;
           continue;
         }
@@ -295,13 +329,13 @@ export async function deliverDue(
           mode: "test",
           deliveredTo: res.ok ? target : null,
           providerId: res.id ?? null,
-          detail: res.ok ? `${why} A copy went to ${target}.` : `${why} Saved here only (${res.error ?? "no copy sent"}).`,
+          detail: withBasis(res.ok ? `${why} A copy went to ${target}.` : `${why} Saved here only (${res.error ?? "no copy sent"}).`),
         });
         out.test++;
         continue;
       }
 
-      const to = row.channel === "sms" ? toE164(row.toAddress) : row.toAddress;
+      const to = row.channel === "sms" ? smsTo : row.toAddress;
       if (!to) {
         await finish("failed", { mode: "live", detail: "That phone number is not a valid Canadian or US number." });
         out.failed++;
@@ -309,7 +343,7 @@ export async function deliverDue(
       }
       const res = row.channel === "email" ? await senders.email(to, row.subject ?? BUSINESS_NAME, row.body) : await senders.sms(to, row.body);
       if (res.ok) {
-        await finish("sent", { mode: "live", deliveredTo: to, providerId: res.id ?? null, detail: null });
+        await finish("sent", { mode: "live", deliveredTo: to, providerId: res.id ?? null, detail: withBasis(null) });
         out.sent++;
       } else {
         await finish("failed", { mode: "live", detail: res.error ?? "The provider refused it." });

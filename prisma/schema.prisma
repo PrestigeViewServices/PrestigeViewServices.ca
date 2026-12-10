@@ -2168,6 +2168,20 @@ model CrmTimeEntry {
   @@index([visitId])
 }
 
+/// STOP by phone number, so a STOP from a number that is not on any client's
+/// file is never lost. An incoming STOP sets `optedOut`; an incoming START, or
+/// staff recording a new "yes" with a note, clears it. The outbox never texts
+/// an opted-out number. One row per number, kept as evidence.
+model CrmSmsOptOut {
+  /// E.164, e.g. +16135550101
+  phone     String   @id
+  optedOut  Boolean  @default(true)
+  /// How the last change happened: "Replied STOP by text", "Replied START by text", a staff note.
+  source    String?
+  changedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+}
+
 /// One conversation per client (texts, emails and staff notes in one timeline).
 /// A text from a number nobody recognises gets a thread with no client.
 model CrmThread {

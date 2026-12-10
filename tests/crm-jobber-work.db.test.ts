@@ -86,7 +86,7 @@ before(async () => {
   delete process.env.OWNER_NOTIFY_EMAIL;
   delete process.env.OWNER_NOTIFY_PHONE;
   db = new PrismaClient({ datasources: { db: { url } } });
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "JobberRecord", "CrmSetting", "CrmSyncRun", "ActivityLog", "CrmCatalogItem", "CrmOutbox" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "JobberRecord", "CrmSetting", "CrmSyncRun", "ActivityLog", "CrmCatalogItem", "CrmOutbox" RESTART IDENTITY CASCADE');
   const { addDays } = await import("../lib/crm/schedule-shared");
   const { torontoDay } = await import("../lib/crm/quote-shared");
   tomorrow = addDays(torontoDay(), 1);

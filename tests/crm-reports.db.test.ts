@@ -25,7 +25,7 @@ before(async () => {
 });
 beforeEach(async () => {
   if (!usable) return;
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "Crew", "JobberRecord", "CrmSetting", "CrmOutbox", "CrmThread", "AdminNotification", "ActivityLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "Crew", "JobberRecord", "CrmSetting", "CrmOutbox", "CrmThread", "AdminNotification", "ActivityLog" RESTART IDENTITY CASCADE');
 });
 after(async () => {
   await db?.$disconnect();

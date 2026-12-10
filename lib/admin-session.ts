@@ -94,7 +94,7 @@ export function adminAuthDiagnostics(): AdminAuthDiagnostics {
   };
 }
 
-/** "guerlensky@outlook.com" -> "g***@o***.com" */
+/** "owner@example.com" -> "o***@e***.com" */
 function maskEmail(email: string): string {
   const at = email.indexOf("@");
   if (at < 1) return "***";

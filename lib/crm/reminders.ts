@@ -21,14 +21,18 @@ import {
 import { torontoDay } from "./quote-shared";
 import { addDays, dayLong, windowLabel } from "./schedule-shared";
 import { getSetting, moduleSource, setSetting } from "./settings";
+import { numberOptedOut } from "./opt-out";
+import { canText, TEXT_BLOCKED, type TextPurpose } from "./text-consent";
 
 /**
  * Automatic messages about visits: reminders, on my way, job complete and
  * review requests.
  *
  * Every automation is OFF until an owner switches it on. Everything goes
- * through the outbox, so test mode, consent, quiet hours and the
- * never-send-twice key all apply here without being repeated.
+ * through the outbox, so test mode, the STOP and consent rules, quiet hours
+ * and the never-send-twice key all apply here without being repeated.
+ * Reminders, on my way and job complete are service texts (no opt-in needed,
+ * never after STOP); the review request is promotional and needs consent.
  *
  * The hooks (`onVisit...`) are called from the crew app and the schedule.
  * They never throw: a message problem must not stop a crew closing a stop.
@@ -124,9 +128,12 @@ export function visitFields(v: VisitForMessage, extra: Record<string, string> = 
   };
 }
 
-/** The ways this client can be reached, honouring how they prefer to hear from us. */
-function channelsFor(c: VisitForMessage["customer"], allow: { sms: boolean; email: boolean }): MsgChannel[] {
-  const sms = allow.sms && !!c.phone && c.smsConsent === "granted";
+/**
+ * The ways this client can be reached, honouring how they prefer to hear from us.
+ * A number that replied STOP is not a way: they get the email instead, when there is one.
+ */
+async function channelsFor(db: Db, c: VisitForMessage["customer"], allow: { sms: boolean; email: boolean }, purpose: TextPurpose = "service"): Promise<MsgChannel[]> {
+  const sms = allow.sms && !!c.phone?.trim() && canText({ ...c, numberOptedOut: await numberOptedOut(db, c.phone) }, purpose).ok;
   const email = allow.email && !!c.email;
   if (c.contactPref === "sms" && sms) return ["sms"];
   if (c.contactPref === "email" && email) return ["email"];
@@ -198,7 +205,7 @@ export async function runVisitReminders(db: Db, now: Date = new Date()): Promise
     const slot = reminderDue({ date: v.date, windowStart: v.windowStart }, rule, now, today, timing);
     if (!slot) continue;
     const kind: TemplateKind = slot === "first" ? "visit_reminder_first" : "visit_reminder_second";
-    for (const channel of channelsFor(v.customer, rule)) {
+    for (const channel of await channelsFor(db, v.customer, rule)) {
       const id = await queueVisitMessage(db, v, kind, channel, `visit:${v.id}:${v.date}:reminder:${slot}:${channel}`);
       if (id) queued++;
     }
@@ -221,14 +228,14 @@ const quiet = async (run: () => Promise<void>) => {
   }
 };
 
-/** The crew pressed On my way. Text only, sent straight away. */
-export async function onVisitOnMyWay(db: Db, visitId: string, senders?: Senders): Promise<void> {
+/** The crew pressed On my way. Text only, sent straight away (or at 8 a.m. when pressed in quiet hours). */
+export async function onVisitOnMyWay(db: Db, visitId: string, senders?: Senders, now: Date = new Date()): Promise<void> {
   await quiet(async () => {
     if (!(await automationOn(db, "on_my_way"))) return;
     const v = await loadVisit(db, visitId);
-    if (!v || !channelsFor(v.customer, { sms: true, email: false }).length) return;
+    if (!v || !(await channelsFor(db, v.customer, { sms: true, email: false })).length) return;
     const id = await queueVisitMessage(db, v, "visit_on_my_way", "sms", `visit:${v.id}:${v.date ?? "none"}:omw`);
-    if (id) await deliverDue(db, { onlyIds: [id], senders });
+    if (id) await deliverDue(db, { onlyIds: [id], senders, now });
   });
 }
 
@@ -239,7 +246,7 @@ export async function onVisitCompleted(db: Db, visitId: string, now: Date = new 
     if (!v || v.status !== "completed") return;
     const ids: string[] = [];
     if (await automationOn(db, "visit_complete")) {
-      for (const channel of channelsFor(v.customer, { sms: true, email: true })) {
+      for (const channel of await channelsFor(db, v.customer, { sms: true, email: true })) {
         const id = await queueVisitMessage(db, v, "visit_complete", channel, `visit:${v.id}:complete:${channel}`);
         if (id) ids.push(id);
       }
@@ -250,12 +257,13 @@ export async function onVisitCompleted(db: Db, visitId: string, now: Date = new 
       const recent = review.url ? await db.crmOutbox.count({ where: { customerId: v.customerId, kind: "visit_review", sendAfter: { gte: since }, status: { not: "skipped" } } }) : 1;
       if (review.url && recent === 0) {
         // One request, by the way they prefer. A review request is a courtesy ask, so the email-marketing opt-out applies.
-        const ways = channelsFor(v.customer, { sms: true, email: v.customer.emailMarketingOk });
+        // A text one is promotional, so it needs the client's recorded yes to texts.
+        const ways = await channelsFor(db, v.customer, { sms: true, email: v.customer.emailMarketingOk }, "marketing");
         const channel = ways[0];
         if (channel) await queueVisitMessage(db, v, "visit_review", channel, `visit:${v.id}:review`, { sendAfter: new Date(now.getTime() + review.delayHours * 3_600_000), extra: { review_link: review.url } });
       }
     }
-    if (ids.length) await deliverDue(db, { onlyIds: ids, senders });
+    if (ids.length) await deliverDue(db, { onlyIds: ids, senders, now });
   });
 }
 
@@ -287,7 +295,8 @@ export async function clearClientReply(db: Db, visitId: string, by: { name: stri
 
 /* ---------- booking confirmation (only ever sent when staff press it) ---------- */
 
-export type ConfirmChannelState = "ok" | "no_number" | "no_consent" | "no_address" | "not_set_up" | "no_wording";
+/** `opted_out`: the client replied STOP. A booking confirmation is a service text, so no recorded opt-in is needed. */
+export type ConfirmChannelState = "ok" | "no_number" | "opted_out" | "no_address" | "not_set_up" | "no_wording";
 
 export type ConfirmChannel = {
   state: ConfirmChannelState;
@@ -334,7 +343,7 @@ type ConfirmOpts = { now?: Date; ready?: Ready };
 
 const WHY_NOT: Record<Exclude<ConfirmChannelState, "ok" | "not_set_up">, string> = {
   no_number: "There is no mobile number on the client's file.",
-  no_consent: "This client has not agreed to texts. Record their consent on the client page first.",
+  opted_out: TEXT_BLOCKED.opted_out,
   no_address: "There is no email address on the client's file.",
   no_wording: "There is no wording for this message. Add it under Messages.",
 };
@@ -366,8 +375,10 @@ async function inspectConfirmation(db: Db, visitId: string, opts: ConfirmOpts = 
   const earlier: Record<MsgChannel, number> = { sms: 0, email: 0 };
   const channel = async (c: MsgChannel): Promise<ConfirmChannel> => {
     const off = (state: ConfirmChannelState, why: string): ConfirmChannel => ({ state, why, to: null, subject: null, body: null, already: false, notes: [] });
-    if (c === "sms" && !v.customer.phone) return off("no_number", WHY_NOT.no_number);
-    if (c === "sms" && v.customer.smsConsent !== "granted") return off("no_consent", WHY_NOT.no_consent);
+    if (c === "sms") {
+      const check = canText({ ...v.customer, numberOptedOut: await numberOptedOut(db, v.customer.phone) }, "service");
+      if (!check.ok) return check.reason === "no_number" ? off("no_number", WHY_NOT.no_number) : off("opted_out", check.why);
+    }
     if (c === "email" && !v.customer.email) return off("no_address", WHY_NOT.no_address);
     // With no provider a live message could only fail, so it is refused up front and said plainly.
     if (live && !ready[c]) return off("not_set_up", SENDER_MISSING[c]);
@@ -410,7 +421,7 @@ export async function confirmationPreview(db: Db, visitId: string, opts: Confirm
  * details, the wording or test mode changed since, nothing is sent and they
  * are asked to read it again.
  *
- * It still goes through the outbox, so test mode, consent and quiet hours
+ * It still goes through the outbox, so test mode, the STOP rule and quiet hours
  * apply exactly as they do everywhere else. A channel with no provider is
  * refused with the reason instead of being queued to fail.
  *
