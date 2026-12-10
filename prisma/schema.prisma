@@ -2127,10 +2127,27 @@ model CrmVisit {
   invoiceId String?
   invoice   CrmInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
+  // ---- PVS Dispatch To-do bridge (additive) ----
+  /// "sent" | "closed" | "error". Null = never sent to PVS Dispatch.
+  dispatchState    String?
+  /// The task in PVS Dispatch that stands for this visit.
+  dispatchTaskId   String?
+  /// Staff pressed "Send to Dispatch" for this visit or its day (needed while Jobs is still run from Jobber).
+  dispatchSentAt   DateTime?
+  /// Last time PVS Dispatch answered for this visit.
+  dispatchSyncedAt DateTime?
+  /// Last problem reaching PVS Dispatch, in plain words. Null = fine.
+  dispatchError    String?
+  /// The crew ticked the task done in PVS Dispatch. The visit is NOT completed by this: staff press Mark complete.
+  dispatchDoneAt   DateTime?
+  /// Who ticked it, as PVS Dispatch named them.
+  dispatchDoneBy   String?
+
   @@index([date, crewId, sortOrder])
   @@index([jobId, date])
   @@index([customerId])
   @@index([status, date])
+  @@index([dispatchState, date])
   @@index([invoiceId])
 }
 
