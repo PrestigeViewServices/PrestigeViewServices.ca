@@ -194,6 +194,22 @@ export const httpSenders: Senders = {
   },
 };
 
+/**
+ * Whether the provider for a channel has its keys on this server. Says only
+ * yes or no: no key is ever read out. Email needs RESEND_API_KEY; texts need
+ * the three Twilio settings.
+ */
+export function senderReady(channel: Channel, env: Record<string, string | undefined> = process.env): boolean {
+  if (channel === "email") return !!env.RESEND_API_KEY;
+  return !!env.TWILIO_ACCOUNT_SID && !!env.TWILIO_AUTH_TOKEN && !!env.TWILIO_FROM_NUMBER;
+}
+
+/** What to tell staff when a channel has no provider, in plain words. */
+export const SENDER_MISSING: Record<Channel, string> = {
+  sms: "Texting is not set up on the website yet: no text-message provider (Twilio) has been connected. Until it is, no text can go out from here.",
+  email: "Email sending is not set up on the website yet: the email provider (Resend) has not been connected. Until it is, no email can go out from here.",
+};
+
 /** "6135550101" or "613-555-0101" -> "+16135550101". Null when it is not a 10 or 11 digit North American number. */
 export function toE164(raw: string): string | null {
   const d = raw.replace(/\D/g, "");

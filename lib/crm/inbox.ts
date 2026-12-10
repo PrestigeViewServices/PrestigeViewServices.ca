@@ -93,7 +93,7 @@ async function remindedVisit(db: Db, customerId: string, today: string) {
   const ahead = await db.crmVisit.findMany({ where: { customerId, status: "scheduled", date: { gte: today } }, orderBy: { date: "asc" }, take: 20, select: visitMessageSelect });
   if (!ahead.length) return null;
   const reminded = await db.crmOutbox.findMany({
-    where: { entityType: "CrmVisit", entityId: { in: ahead.map((v) => v.id) }, kind: { startsWith: "visit_reminder" }, status: { in: ["sent", "test"] } },
+    where: { entityType: "CrmVisit", entityId: { in: ahead.map((v) => v.id) }, OR: [{ kind: { startsWith: "visit_reminder" } }, { kind: "visit_booked" }], status: { in: ["sent", "test"] } },
     select: { entityId: true },
   });
   const ids = new Set(reminded.map((r) => r.entityId));

@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { siteConfig } from "@/lib/site";
 import { logCrm } from "./activity";
 import { oneLineAddress } from "./format";
 import { linksConfigured, siteOrigin, visitPath } from "./links";
-import { BUSINESS_NAME, cancelQueued, deliverDue, fillTemplate, queueMessage, type Senders } from "./messaging";
+import { BUSINESS_NAME, cancelQueued, deliverDue, fillTemplate, inQuietHours, messagingMode, queueMessage, senderReady, SENDER_MISSING, smsText, type Senders } from "./messaging";
 import {
   automationKey,
   DEFAULT_RULE,
@@ -132,22 +133,36 @@ function channelsFor(c: VisitForMessage["customer"], allow: { sms: boolean; emai
   return [...(sms ? (["sms"] as const) : []), ...(email ? (["email"] as const) : [])];
 }
 
-async function queueVisitMessage(db: Db, v: VisitForMessage, kind: TemplateKind, channel: MsgChannel, key: string, opts: { sendAfter?: Date; extra?: Record<string, string>; by?: string } = {}): Promise<string | null> {
+type VisitMessage = { to: string; subject: string | null; body: string };
+
+/**
+ * The exact words one visit message carries: who it goes to, the subject and
+ * the body, as they are stored in the outbox and sent. Null when there is no
+ * wording for it or nowhere to send it.
+ */
+async function composeVisitMessage(db: Db, v: VisitForMessage, kind: TemplateKind, channel: MsgChannel, extra?: Record<string, string>): Promise<VisitMessage | null> {
   const t = await templateFor(db, kind, channel, v.job.division);
   if (!t) return null;
-  const to = channel === "sms" ? v.customer.phone : v.customer.email;
+  const to = (channel === "sms" ? v.customer.phone : v.customer.email)?.trim();
   if (!to) return null;
-  const fields = visitFields(v, opts.extra);
+  const fields = visitFields(v, extra);
+  const body = fillTemplate(t.body, fields);
+  return { to, subject: t.subject ? fillTemplate(t.subject, fields).slice(0, 200) : null, body: channel === "sms" ? smsText(body) : body };
+}
+
+async function queueVisitMessage(db: Db, v: VisitForMessage, kind: TemplateKind, channel: MsgChannel, key: string, opts: { sendAfter?: Date; extra?: Record<string, string>; by?: string; message?: VisitMessage } = {}): Promise<string | null> {
+  const m = opts.message ?? (await composeVisitMessage(db, v, kind, channel, opts.extra));
+  if (!m) return null;
   const r = await queueMessage(db, {
     channel,
-    to,
+    to: m.to,
     kind,
     entityType: "CrmVisit",
     entityId: v.id,
     customerId: v.customerId,
     createdByName: opts.by ?? "Automatic",
-    subject: t.subject ? fillTemplate(t.subject, fields) : null,
-    body: fillTemplate(t.body, fields),
+    subject: m.subject,
+    body: m.body,
     dedupeKey: key,
     sendAfter: opts.sendAfter,
   });
@@ -268,4 +283,190 @@ export async function clearClientReply(db: Db, visitId: string, by: { name: stri
   await db.crmVisit.update({ where: { id: visitId }, data: { clientReply: null, clientReplyAt: null } });
   if (v.clientReply === "reschedule") await settleRescheduleFlag(db, v.customerId);
   await logCrm(db, by, { entityType: "CrmVisit", entityId: visitId }, "reply_cleared", `Client's reply on the visit for job #${v.job.number} cleared`);
+}
+
+/* ---------- booking confirmation (only ever sent when staff press it) ---------- */
+
+export type ConfirmChannelState = "ok" | "no_number" | "no_consent" | "no_address" | "not_set_up" | "no_wording";
+
+export type ConfirmChannel = {
+  state: ConfirmChannelState;
+  /** Why it cannot go, as a sentence for the screen. Null when it can. */
+  why: string | null;
+  /** Exactly what goes out, and to where. Null when it cannot go. */
+  to: string | null;
+  subject: string | null;
+  body: string | null;
+  /** One already went, or is waiting, for this day and time. */
+  already: boolean;
+  /** Things to know before pressing send, even though it can go. */
+  notes: string[];
+};
+
+export type ConfirmPreview = {
+  /** Why no confirmation can be sent for this visit at all. Null when one can. */
+  blocked: string | null;
+  /** The day and arrival window being confirmed, in words. */
+  when: string;
+  /** True when pressing send reaches the client. False in test mode: the client gets nothing. */
+  live: boolean;
+  /** Why it is not live, in words. Null when it is. */
+  modeNote: string | null;
+  sms: ConfirmChannel;
+  email: ConfirmChannel;
+  /** A fingerprint of what is shown. Sending is refused when it no longer matches. */
+  stamp: string;
+};
+
+export type ConfirmOutcome = {
+  /** Went to the client. */
+  sent: MsgChannel[];
+  /** Test mode: saved here, and a copy to the owner when a test address is set. The client got nothing. */
+  test: MsgChannel[];
+  /** A text held until 8 a.m. because of quiet hours. */
+  held: MsgChannel[];
+  /** Why a channel that was asked for did not go, in words for the screen. */
+  problems: string[];
+};
+
+type Ready = { sms: boolean; email: boolean };
+type ConfirmOpts = { now?: Date; ready?: Ready };
+
+const WHY_NOT: Record<Exclude<ConfirmChannelState, "ok" | "not_set_up">, string> = {
+  no_number: "There is no mobile number on the client's file.",
+  no_consent: "This client has not agreed to texts. Record their consent on the client page first.",
+  no_address: "There is no email address on the client's file.",
+  no_wording: "There is no wording for this message. Add it under Messages.",
+};
+
+const confirmKey = (v: VisitForMessage, channel: MsgChannel) => `visit:${v.id}:${v.date}:${v.windowStart ?? ""}-${v.windowEnd ?? ""}:booked:${channel}`;
+
+/** Everything the preview and the send both need, worked out once so they cannot disagree. */
+async function inspectConfirmation(db: Db, visitId: string, opts: ConfirmOpts = {}) {
+  const row = await db.crmVisit.findUnique({ where: { id: visitId }, select: { ...visitSelect, job: { select: { number: true, division: true, status: true } } } });
+  if (!row) return null;
+  const v = row as VisitForMessage & { job: { status: string } };
+  const now = opts.now ?? new Date();
+  const ready = opts.ready ?? { sms: senderReady("sms"), email: senderReady("email") };
+  const [mode, source] = await Promise.all([messagingMode(db), moduleSource(db, "jobs")]);
+  const live = mode === "live" && source === "crm";
+  const modeNote = live
+    ? null
+    : mode === "live"
+      ? "Jobs are still run from Jobber, so messages about visits stay in test: the client will not receive this. It is saved under Messages."
+      : "Test mode is on, so the client will not receive this. It is saved under Messages, and a copy goes to the owner's test inbox or phone when one is set.";
+  const blocked = v.job.status !== "active"
+    ? "This job is closed, so there is nothing to confirm."
+    : !v.date
+      ? "Give the visit a day first. There is nothing to confirm yet."
+      : v.status !== "scheduled"
+        ? "This visit is already under way or closed, so there is nothing to confirm."
+        : null;
+
+  const earlier: Record<MsgChannel, number> = { sms: 0, email: 0 };
+  const channel = async (c: MsgChannel): Promise<ConfirmChannel> => {
+    const off = (state: ConfirmChannelState, why: string): ConfirmChannel => ({ state, why, to: null, subject: null, body: null, already: false, notes: [] });
+    if (c === "sms" && !v.customer.phone) return off("no_number", WHY_NOT.no_number);
+    if (c === "sms" && v.customer.smsConsent !== "granted") return off("no_consent", WHY_NOT.no_consent);
+    if (c === "email" && !v.customer.email) return off("no_address", WHY_NOT.no_address);
+    // With no provider a live message could only fail, so it is refused up front and said plainly.
+    if (live && !ready[c]) return off("not_set_up", SENDER_MISSING[c]);
+    // Nothing can be confirmed for this visit, so there is no message to show.
+    if (blocked) return { state: "ok", why: null, to: null, subject: null, body: null, already: false, notes: [] };
+    const m = await composeVisitMessage(db, v, "visit_booked", c);
+    if (!m) return off("no_wording", WHY_NOT.no_wording);
+    const rows = await db.crmOutbox.findMany({ where: { dedupeKey: { startsWith: confirmKey(v, c) } }, select: { status: true } });
+    earlier[c] = rows.length;
+    const notes: string[] = [];
+    if (!ready[c]) notes.push(`${SENDER_MISSING[c]} In test mode the message is only saved under Messages.`);
+    if (c === "sms" && inQuietHours(now)) notes.push("No texts go out between 8 p.m. and 8 a.m. Pressed now, this one is held and goes at 8 a.m.");
+    return { state: "ok", why: null, ...m, already: rows.some((e) => ["sent", "test", "queued", "sending"].includes(e.status)), notes };
+  };
+  const sms = await channel("sms");
+  const email = await channel("email");
+  const stamp = createHash("sha256")
+    .update(JSON.stringify([v.id, v.date, v.windowStart, v.windowEnd, v.status, live, sms.state, sms.to, sms.body, email.state, email.to, email.subject, email.body]))
+    .digest("hex")
+    .slice(0, 32);
+  const window = windowLabel(v.windowStart, v.windowEnd);
+  const preview: ConfirmPreview = { blocked, when: v.date ? `${dayLong(v.date)}${window ? `, ${window}` : ""}` : "", live, modeNote, sms, email, stamp };
+  return { v, preview, earlier };
+}
+
+/**
+ * What the Booking confirmation box shows before anyone presses send: the
+ * exact text and email, where each goes, and anything that stops a channel.
+ * Reading it sends nothing and writes nothing.
+ */
+export async function confirmationPreview(db: Db, visitId: string, opts: ConfirmOpts = {}): Promise<ConfirmPreview | null> {
+  return (await inspectConfirmation(db, visitId, opts))?.preview ?? null;
+}
+
+/**
+ * Tell the client their visit is booked, by text, by email or by both.
+ * Nothing here is automatic: it runs only when someone presses the button
+ * on a job or a visit, after the page showed them the exact message. `stamp`
+ * is the fingerprint of what they were shown; if the visit, the client's
+ * details, the wording or test mode changed since, nothing is sent and they
+ * are asked to read it again.
+ *
+ * It still goes through the outbox, so test mode, consent and quiet hours
+ * apply exactly as they do everywhere else. A channel with no provider is
+ * refused with the reason instead of being queued to fail.
+ *
+ * One confirmation per visit day, time and channel. Moving the visit allows a
+ * new one; `again` resends the same one on purpose.
+ */
+export async function sendVisitConfirmation(
+  db: Db,
+  visitId: string,
+  want: { sms: boolean; email: boolean; stamp: string },
+  by: { name: string; kind: "owner" | "office" },
+  opts: ConfirmOpts & { again?: boolean; senders?: Senders } = {}
+): Promise<ConfirmOutcome> {
+  if (!want.sms && !want.email) throw new Error("Tick Text, Email or both.");
+  const now = opts.now ?? new Date();
+  const found = await inspectConfirmation(db, visitId, { now, ready: opts.ready });
+  if (!found) throw new Error("Visit not found");
+  const { v, preview, earlier } = found;
+  if (preview.blocked) throw new Error(preview.blocked);
+  if (!want.stamp || want.stamp !== preview.stamp) {
+    throw new Error("Nothing was sent. The visit, the client's details or the wording changed after this page was opened. Reload the page, read the message again, then press send.");
+  }
+  const out: ConfirmOutcome = { sent: [], test: [], held: [], problems: [] };
+  const word = (c: MsgChannel) => (c === "sms" ? "Text" : "Email");
+  const ids: { id: string; channel: MsgChannel }[] = [];
+
+  for (const channel of ["sms", "email"] as const) {
+    if (!want[channel]) continue;
+    const p = preview[channel];
+    if (p.state !== "ok" || !p.to || p.body == null) { out.problems.push(`No ${word(channel).toLowerCase()} sent. ${p.why ?? ""}`.trim()); continue; }
+    if (p.already && !opts.again) { out.problems.push(`${word(channel)} already sent for this day and time. Tick "Send it again" to resend.`); continue; }
+    const base = confirmKey(v, channel);
+    // Due at `now`, the same moment the delivery below uses, so it goes on this press and is not left waiting for the next run.
+    const id = await queueVisitMessage(db, v, "visit_booked", channel, earlier[channel] ? `${base}:${earlier[channel] + 1}` : base, { by: by.name, sendAfter: now, message: { to: p.to, subject: p.subject, body: p.body } });
+    if (id) ids.push({ id, channel });
+    else out.problems.push(`${word(channel)} could not be queued. Try again.`);
+  }
+
+  if (ids.length) {
+    await deliverDue(db, { onlyIds: ids.map((i) => i.id), senders: opts.senders, now });
+    const rows = await db.crmOutbox.findMany({ where: { id: { in: ids.map((i) => i.id) } }, select: { id: true, status: true, detail: true } });
+    for (const { id, channel } of ids) {
+      const row = rows.find((r) => r.id === id);
+      if (row?.status === "sent") out.sent.push(channel);
+      else if (row?.status === "test") out.test.push(channel);
+      else if (row?.status === "queued" && channel === "sms") out.held.push(channel);
+      else if (row?.status === "failed" || row?.status === "skipped") out.problems.push(`${word(channel)} not sent: ${row.detail ?? "the provider refused it."}`);
+      else out.problems.push(`${word(channel)} is still on its way out. Look under Messages in a minute before sending it again.`);
+    }
+  }
+
+  const went = [...out.sent, ...out.test, ...out.held];
+  if (went.length && v.date) {
+    await db.crmVisit.update({ where: { id: v.id }, data: { confirmSentAt: now, confirmSentVia: went.join("+") } });
+    const how = went.map((c) => (c === "sms" ? "text" : "email")).join(" and ");
+    await logCrm(db, by, { entityType: "CrmVisit", entityId: v.id }, "confirmation_sent", `Booking confirmation for ${dayLong(v.date)} (job #${v.job.number}) sent by ${how}${out.test.length ? " in test mode" : ""}`);
+  }
+  return out;
 }
