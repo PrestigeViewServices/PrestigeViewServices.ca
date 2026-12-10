@@ -7,6 +7,7 @@ import {
 } from "@/lib/loyalty";
 import { sendClubEmail } from "@/lib/send-club-email";
 import { siteConfig } from "@/lib/site";
+import { cronAuthorized } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -26,9 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *    balance (append-only; history stays intact) + a goodbye-points email.
  */
 export async function GET(req: NextRequest) {
-  const secret = (process.env.CRON_SECRET ?? "").trim();
-  const auth = req.headers.get("authorization") ?? "";
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!cronAuthorized(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const db = getDb();

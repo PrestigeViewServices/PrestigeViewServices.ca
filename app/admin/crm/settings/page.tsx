@@ -7,6 +7,10 @@ import { JobberImportPanel } from "@/components/admin/crm/jobber-import-panel";
 import { OwnerOnly } from "@/components/admin/crm/owner-only";
 import { hint, input, label, textarea } from "@/components/admin/crm/styles";
 import { setModuleSourceAction } from "@/app/admin/crm/actions";
+import { checkDispatchAction, runDispatchNowAction, setDispatchTasksAction } from "@/app/admin/crm/dispatch-actions";
+import { SETTING_PEOPLE, SETTING_SWITCH } from "@/lib/crm/dispatch-tasks";
+import { DISPATCH_WINDOW_AFTER, toDispatchPeople } from "@/lib/crm/dispatch-tasks-shared";
+import { bridgeReadiness } from "@/lib/dispatch-bridge";
 import { saveLabourRateAction, saveYardAction } from "@/app/admin/crm/job-actions";
 import { saveFollowUpsAction, saveQuoteTermsAction, setMessagingModeAction } from "@/app/admin/crm/quote-actions";
 import { linksConfigured } from "@/lib/crm/links";
@@ -31,7 +35,7 @@ export default async function CrmSettingsPage() {
   const actor = await getCrmActor();
   if (actor?.kind !== "owner") return <OwnerOnly what="CRM settings" />;
 
-  const [sources, status, connection, runs, mode, followUps, terms, yardRaw, labourRate] = await Promise.all([
+  const [sources, status, connection, runs, mode, followUps, terms, yardRaw, labourRate, dispatchSwitch, dispatchPeopleRaw] = await Promise.all([
     moduleSources(db),
     jobberImportStatus(db),
     jobberConnectionStatus(db).catch(() => ({ connected: false })),
@@ -41,7 +45,20 @@ export default async function CrmSettingsPage() {
     getSetting<string>(db, "quotes.defaultTerms", DEFAULT_QUOTE_TERMS),
     getSetting<unknown>(db, "routes.yard", null),
     labourRateCents(db),
+    getSetting<string>(db, SETTING_SWITCH, "off"),
+    getSetting<{ at?: unknown; people?: unknown } | null>(db, SETTING_PEOPLE, null),
   ]);
+  // Only whether each part is in place. No value is read into the page.
+  const bridge = bridgeReadiness();
+  const bridgeReady = bridge.production && bridge.address && bridge.secret;
+  const dispatchOn = dispatchSwitch === "on";
+  const dispatchPeople = toDispatchPeople(dispatchPeopleRaw?.people);
+  const dispatchPeopleAt = typeof dispatchPeopleRaw?.at === "string" ? new Date(dispatchPeopleRaw.at) : null;
+  const bridgeParts = [
+    { name: "Live site", ok: bridge.production, fix: "This only works on the live site. Previews and test copies never reach PVS Dispatch." },
+    { name: "Dispatch address", ok: bridge.address, fix: "DISPATCH_SUPABASE_URL and DISPATCH_SUPABASE_KEY are missing in Vercel (the same pair the one sign-in uses)." },
+    { name: "Shared secret", ok: bridge.secret, fix: bridge.secretTooShort ? "PVS_BRIDGE_SECRET is too short. Use 40 or more random characters, the same value in Vercel and in Dispatch." : "PVS_BRIDGE_SECRET is missing in Vercel (Production only). Use the same value as in Dispatch." },
+  ];
   const yard = cleanYard(yardRaw);
   // Only whether each key is present. Values are never read into the page.
   const ready = [
@@ -191,6 +208,48 @@ export default async function CrmSettingsPage() {
             <SubmitButton className={adminBtn.secondary + " mt-2"}>Save</SubmitButton>
           </ActionForm>
         </div>
+      </Panel>
+
+      <Panel title="PVS Dispatch" subtitle="Put booked visits on the Dispatch app's schedule, where people are given to them">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge cls={dispatchOn && bridgeReady ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-sky-400/30 bg-sky-400/10 text-sky-200"}>
+            {dispatchOn ? (bridgeReady ? "Sending jobs to Dispatch" : "Switched on, but not connected") : "Not sending"}
+          </Badge>
+          {dispatchPeopleAt && <span className="text-[12.5px] text-slate-400">Last list: {dispatchPeople.length} {dispatchPeople.length === 1 ? "person" : "people"}, {dayTime(dispatchPeopleAt)}</span>}
+        </div>
+        <ul className="mt-3 space-y-1.5 text-[13px]">
+          {bridgeParts.map((r) => (
+            <li key={r.name} className="flex items-start gap-2">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${r.ok ? "bg-emerald-400" : "bg-amber-400"}`} />
+              <span className="text-slate-200">{r.name}: {r.ok ? "ready" : <span className="text-amber-200">{r.fix}</span>}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-[12.5px] leading-relaxed text-slate-400">
+          A visit goes over when it is booked from yesterday to {DISPATCH_WINDOW_AFTER} days ahead, as one task with nobody on it yet. People are
+          given to it in the app&apos;s Schedule, and their names show back here. Move it or change it here and the same task follows (the people
+          stay); cancel or finish it here and it comes off.
+          {sources.jobs === "crm" ? " Jobs are run from the CRM, so every such visit goes." : " While Jobs is run from Jobber, only visits or days that staff send with Send to Dispatch go."}
+        </p>
+        <p className="mt-2 text-[12.5px] leading-relaxed text-slate-400">
+          Dispatch gets the job number, the client's name, the service, the address, the day and window, the instructions, access and pet notes, and the checklist. Never prices,
+          the client&apos;s phone or email, the gate code or the office note. When the crew ticks a task done in Dispatch, the visit shows
+          &quot;Done in Dispatch&quot; here. It is not marked complete and the client gets nothing until staff press Mark complete.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
+          <ActionForm action={checkDispatchAction}><SubmitButton className={adminBtn.secondary}>Check connection</SubmitButton></ActionForm>
+          <ActionForm
+            action={setDispatchTasksAction}
+            confirm={dispatchOn ? "Stop sending jobs to PVS Dispatch? Tasks already there stay." : "Start sending jobs to PVS Dispatch? Booked visits show up in the app's Schedule, waiting for people."}
+          >
+            <input type="hidden" name="mode" value={dispatchOn ? "off" : "on"} />
+            <SubmitButton className={dispatchOn ? adminBtn.secondary : adminBtn.primary}>{dispatchOn ? "Stop sending" : "Send jobs to Dispatch"}</SubmitButton>
+          </ActionForm>
+          {dispatchOn && bridgeReady && (
+            <ActionForm action={runDispatchNowAction}><SubmitButton className={adminBtn.secondary}>Send now</SubmitButton></ActionForm>
+          )}
+        </div>
+        <p className={hint}>Do not also send the same day to the website crew app, or the crew sees the job twice.</p>
       </Panel>
 
       <Panel title="Import from Jobber" subtitle="One way: reads from Jobber, never writes to it. Safe to run as often as you like.">

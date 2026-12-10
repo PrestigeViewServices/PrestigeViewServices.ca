@@ -18,6 +18,10 @@ import {
 } from "@/lib/crm/schedule-shared";
 import { getSetting } from "@/lib/crm/settings";
 import { pushDayAction } from "../job-actions";
+import { sendToDispatchAction } from "../dispatch-actions";
+import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
+import { appPeopleLabel } from "@/lib/crm/dispatch-tasks-shared";
+import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Schedule" };
@@ -59,7 +63,16 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     stop: { select: { id: true } },
     clientReply: true,
     assignees: true,
+    dispatchState: true,
+    dispatchDoneAt: true,
+    dispatchPeople: true,
   } as const;
+
+  // Who the app gave each visit to, and what the crews ticked done, first. Quick, and silent when Dispatch is off or slow.
+  if (view !== "month") {
+    await refreshDispatchStatusFor(db, (await db.crmVisit.findMany({ where: { date: { gte: days[0], lte: days[days.length - 1] }, dispatchState: { in: ["sent", "error"] } }, select: { id: true }, take: 200 })).map((v) => v.id));
+  }
+  const gate = await dispatchGate(db);
 
   const [crews, rows, loose, yardRaw] = await Promise.all([
     db.crew.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -83,6 +96,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     jobNumber: v.job.number, onApp: !!v.stop, movable: !VISIT_CLOSED.includes(v.status) && v.status !== "in_progress", note: v.status === "skipped" ? v.crewNote : null,
     reply: v.status === "scheduled" ? v.clientReply : null,
     people: assigneeNames(v.assignees),
+    inApp: appPeopleLabel(v),
   });
   const visits = rows.map(toBoard);
   const unscheduled = loose.map(toBoard);
@@ -105,6 +119,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const todays = view === "day" || view === "map" ? rows : [];
   const noCrew = todays.filter((v) => !v.crewId).length;
   const notSent = todays.filter((v) => v.crewId && !v.stop).length;
+  const doneInDispatch = todays.filter((v) => v.dispatchDoneAt && v.status !== "completed").length;
 
   // Map view: number each crew's stops in route order.
   const pins: MapPin[] = [];
@@ -122,6 +137,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-4">
       <AutoRefresh seconds={30} />
+      <p role="note" className="rounded-lg border border-sky-400/30 bg-sky-400/10 p-3 text-[13px] text-sky-100">
+        The schedule now lives in the PVS Dispatch app, under Schedule and To-do: jobs booked here go there, people are put on them there, and everyone tracks them there.{" "}
+        <a href={DISPATCH_APP_ORIGIN} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">Open PVS Dispatch</a>. This page stays for old links.
+      </p>
       <PageHeader
         title="Schedule"
         description={`${title} · ${rows.length} visit${rows.length === 1 ? "" : "s"}${rows.length ? `, ${doneCount} done · ${money(booked)} booked before tax` : ""}`}
@@ -170,10 +189,17 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       {(view === "day" || view === "map") && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/[0.07] bg-[#0E1322] p-3">
           <div className="min-w-0 flex-1 text-[13px] text-slate-300">
+            {doneInDispatch > 0 && <span className="block text-emerald-300">{doneInDispatch} ticked done in PVS Dispatch. Open each to check it and mark it complete.</span>}
             {notSent > 0 ? <span>{notSent} visit{notSent === 1 ? " is" : "s are"} not on the crew app yet.</span> : <span className="text-emerald-300">Every visit with a crew is on the crew app.</span>}
             {noCrew > 0 && <span className="text-amber-200"> {noCrew} {noCrew === 1 ? "has" : "have"} no crew.</span>}
           </div>
-          <ActionForm action={pushDayAction} confirm={`Send ${dayLong(anchor)} to the crew app? Crews will see these stops on their phones.`}>
+          {gate.configured && gate.switchOn && !gate.jobsOnCrm && (
+            <ActionForm action={sendToDispatchAction} confirm={`Send ${dayLong(anchor)} to PVS Dispatch? Each visit goes on the app's Schedule and To-do with nobody on it yet: people are put on it in the app.`}>
+              <input type="hidden" name="date" value={anchor} />
+              <SubmitButton className={adminBtn.secondary}>Send to Dispatch</SubmitButton>
+            </ActionForm>
+          )}
+          <ActionForm action={pushDayAction} confirm={`Send ${dayLong(anchor)} to the crew app? Crews will see these stops on their phones.${gate.configured && gate.switchOn ? " Visits that are also on PVS Dispatch will show twice for the crew." : ""}`}>
             <input type="hidden" name="date" value={anchor} />
             {crewFilter && crewFilter !== "none" && <input type="hidden" name="crewId" value={crewFilter} />}
             <SubmitButton className={adminBtn.primary}><Send className="h-4 w-4" /> Send to crew app</SubmitButton>
@@ -204,6 +230,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                         <span className="flex items-center justify-between gap-2"><span className="text-[14px] font-semibold text-white">{clientName(v.customer)}</span><Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge></span>
                         <span className="block text-[12.5px] text-slate-300">{v.title}</span>
                         <span className="block text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), who(v), v.property ? oneLineAddress(v.property) : ""].filter(Boolean).join(" · ")}</span>
+                        {appPeopleLabel(v) && <span className={`block text-[12px] ${appPeopleLabel(v)!.needs ? "text-amber-200" : "text-slate-400"}`}>{appPeopleLabel(v)!.text}</span>}
                       </Link>
                     </li>
                   ))}
@@ -218,7 +245,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                           <td className={td}><Link href={`/admin/crm/visits/${v.id}`} className="font-medium text-white hover:underline">{clientName(v.customer)}</Link></td>
                           <td className={td}>{v.title}</td>
                           <td className={`${td} text-slate-400`}>{v.property ? oneLineAddress(v.property) : "No address"}</td>
-                          <td className={td}>{v.crewId || assigneeNames(v.assignees) ? who(v) : <span className="text-amber-200">No crew</span>}</td>
+                          <td className={td}>
+                            {v.crewId || assigneeNames(v.assignees) ? who(v) : <span className="text-amber-200">No crew</span>}
+                            {appPeopleLabel(v) && <span className={`block text-[12px] ${appPeopleLabel(v)!.needs ? "text-amber-200" : "text-slate-400"}`}>{appPeopleLabel(v)!.text}</span>}
+                          </td>
                           <td className={td}><Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge></td>
                           <td className={`${td} text-right tabular-nums`}>{money(v.subtotalCents)}</td>
                         </tr>

@@ -20,6 +20,7 @@ import {
   type WorkLineInput,
 } from "./schedule-shared";
 import { syncPlan } from "./crew-sync";
+import { removeFromDispatch, syncJobToDispatch, syncVisitsToDispatch } from "./dispatch-tasks";
 import { resolvePeople } from "./people";
 import { assigneeNames, sameAssignees, toAssignees } from "./people-shared";
 import { presetFill } from "./presets";
@@ -27,6 +28,10 @@ import { presetFill } from "./presets";
 /**
  * Jobs and visits: create, repeat, move, finish, and time on site.
  * Every function logs who did what. Server-only.
+ *
+ * Wherever a save refreshes a crew's game plan it also brings the same
+ * visits in line with the PVS Dispatch To-do list, after the save. That
+ * step never throws and never undoes the save (see dispatch-tasks.ts).
  *
  * A job is the agreement (what, where, how often, for how much). A visit is
  * one trip. Recurring jobs keep about ten weeks of visits made ahead; the
@@ -172,7 +177,13 @@ function visitTemplate(job: JobForVisits) {
  * Safe to run any number of times: each occurrence has a key that can only
  * exist once.
  */
-export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: string = torontoDay()): Promise<{ created: number; removed: number }> {
+/**
+ * `dispatch: false` leaves PVS Dispatch to the caller: the daily cron tops up
+ * every repeating job first and then sends all of them in one go, instead of
+ * calling Dispatch once per job.
+ */
+export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: string = torontoDay(), opts: { dispatch?: boolean } = {}): Promise<{ created: number; removed: number }> {
+  const toDispatchToo = opts.dispatch !== false;
   const job = await db.crmJob.findUnique({ where: { id: jobId }, include: { lines: { orderBy: { sort: "asc" } } } });
   if (!job || job.status !== "active") return { created: 0, removed: 0 };
   const tpl = visitTemplate(job);
@@ -189,10 +200,13 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
     const wanted = occurrences(job, today, through);
     const wantedKeys = new Set(wanted.map((d) => `${jobId}:${d}`));
     // Off-pattern visits go, unless someone edited one by hand.
-    const stale = (await db.crmVisit.findMany({ where: { ...placeable, edited: false }, select: { id: true, occurrenceKey: true } })).filter((v) => !v.occurrenceKey || !wantedKeys.has(v.occurrenceKey));
+    const stale = (await db.crmVisit.findMany({ where: { ...placeable, edited: false }, select: { id: true, occurrenceKey: true, dispatchState: true } })).filter((v) => !v.occurrenceKey || !wantedKeys.has(v.occurrenceKey));
     if (stale.length) {
       await db.crmVisit.deleteMany({ where: { id: { in: stale.map((v) => v.id) } } });
       removed = stale.length;
+      // Their tasks leave the Dispatch Schedule too (the daily status check would catch any this misses).
+      const onDispatch = stale.filter((v) => v.dispatchState === "sent" || v.dispatchState === "error").map((v) => v.id);
+      if (toDispatchToo && onDispatch.length) await removeFromDispatch(db, onDispatch, { today }).catch(() => 0);
     }
     const have = new Set((await db.crmVisit.findMany({ where: { jobId, occurrenceKey: { not: null } }, select: { occurrenceKey: true } })).map((v) => v.occurrenceKey));
     for (const date of wanted) {
@@ -247,6 +261,7 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
     const [crewId, date] = key.split("|");
     await syncPlan(db, crewId, date).catch(() => {});
   }
+  if (toDispatchToo) await syncJobToDispatch(db, jobId, { today }).catch(() => null);
   return { created, removed };
 }
 
@@ -254,7 +269,8 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
 export async function extendRecurringJobs(db: Db, actor: Actor, today: string = torontoDay()): Promise<{ jobs: number; created: number }> {
   const jobs = await db.crmJob.findMany({ where: { status: "active", kind: "recurring" }, select: { id: true }, take: 2000 });
   let created = 0;
-  for (const j of jobs) created += (await syncJobVisits(db, actor, j.id, today)).created;
+  // Dispatch is brought in line once, right after, by the cron's Dispatch step.
+  for (const j of jobs) created += (await syncJobVisits(db, actor, j.id, today, { dispatch: false })).created;
   return { jobs: jobs.length, created };
 }
 
@@ -270,6 +286,7 @@ export async function closeJob(db: Db, actor: Actor, id: string, now: Date = new
   ]);
   await logCrm(db, actor, jobRef(id), "completed", `Job #${job.number} closed${open.length ? `, ${open.length} remaining visit${open.length === 1 ? "" : "s"} cancelled` : ""}`);
   await syncPlansFor(db, open);
+  await toDispatch(db, open.map((v) => v.id));
 }
 
 export async function reopenJob(db: Db, actor: Actor, id: string): Promise<void> {
@@ -303,6 +320,11 @@ export async function maybeFinishJob(db: Db, actor: Actor, jobId: string, now: D
 
 /* ---------- visits ---------- */
 
+/** The PVS Dispatch step after a save. Never throws. */
+async function toDispatch(db: Db, ids: string[]) {
+  await syncVisitsToDispatch(db, ids).catch(() => null);
+}
+
 async function syncPlansFor(db: Db, spots: { crewId: string | null; date: string | null }[]) {
   const seen = new Set<string>();
   for (const s of spots) {
@@ -335,6 +357,7 @@ export async function addVisit(db: Db, actor: Actor, jobId: string, date: string
   });
   await logCrm(db, actor, visitRef(v.id), "created", `Visit added to job #${job.number}${date ? ` for ${dayShort(date)}` : ", not scheduled yet"}`);
   if (date) await syncPlansFor(db, [{ crewId: job.crewId, date }]);
+  await toDispatch(db, [v.id]);
   return v.id;
 }
 
@@ -368,6 +391,7 @@ export async function moveVisit(db: Db, actor: Actor, id: string, to: { date: st
   // A new day means the client's old answer no longer applies, and any reminder still waiting is for the wrong day.
   if (v.date !== date) await onVisitChanged(db, id, "Not sent: this visit was moved to another day.");
   await syncPlansFor(db, [{ crewId: v.crewId, date: v.date }, { crewId, date }]);
+  await toDispatch(db, [id]);
 }
 
 /** Set the stop order for one crew's day (route planning). */
@@ -376,6 +400,7 @@ export async function reorderDay(db: Db, actor: Actor, date: string, crewId: str
   const crew = await db.crew.findUnique({ where: { id: crewId }, select: { name: true } });
   await logCrm(db, actor, { entityType: "CrmRoute", entityId: `${crewId}:${date}` }, "reordered", `${crew?.name ?? "Crew"} route for ${dayShort(date)} ${why}`);
   await syncPlansFor(db, [{ crewId, date }]);
+  await toDispatch(db, orderedIds);
 }
 
 /** Edit one visit. From here on, edits to the job no longer overwrite what this visit is. */
@@ -411,7 +436,10 @@ export async function updateVisit(db: Db, actor: Actor, id: string, input: Visit
   });
   await logCrm(db, actor, visitRef(id), "updated", `Visit for job #${v.job.number} edited${t && t.totalCents !== v.totalCents ? `: total ${money(v.totalCents)} to ${money(t.totalCents)}` : ""}${peopleChanged ? `: ${people.length ? `given to ${assigneeNames(people)}` : "nobody named on it"}` : ""}`);
   if (placeChanged) await moveVisit(db, actor, id, { date, crewId });
-  else await syncPlansFor(db, [{ crewId, date }]);
+  else {
+    await syncPlansFor(db, [{ crewId, date }]);
+    await toDispatch(db, [id]);
+  }
 }
 
 /** Staff finishing, skipping, cancelling or reopening a visit from the office. */
@@ -460,6 +488,8 @@ export async function setVisitStatus(db: Db, actor: Actor, id: string, action: "
     if (job?.status === "completed" && job.kind === "one_off") await db.crmJob.update({ where: { id: v.jobId }, data: { status: "active", completedAt: null } });
     await syncPlansFor(db, [{ crewId: v.crewId, date: v.date }]);
   }
+  // Completed, skipped or cancelled here: the task leaves Dispatch (unless the crew already ticked it). Reopened: it comes back.
+  await toDispatch(db, [id]);
 }
 
 /* ---------- time on site ---------- */

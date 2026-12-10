@@ -1,0 +1,95 @@
+{
+  "about": "Shared test vector for the office schedule bridge (website CRM -> PVS Dispatch crm-bridge). The same file sits in both repositories, byte for byte. Every name, id and secret in it is made up and used only by tests.",
+  "signature": {
+    "secret": "vector-only-not-a-real-secret-0123456789abcdef",
+    "ts": "1765400000",
+    "body": "{\"action\":\"people\"}",
+    "sig": "67b863d07800199358df0b4168c9ce09aa4b6cfbb9e4fbbbf8e673c47ed53c9f"
+  },
+  "allowed": {
+    "action": "upsert",
+    "visits": [
+      {
+        "visit_id": "vector-visit-1",
+        "version": 1765400000123,
+        "state": "open",
+        "reason": null,
+        "job_number": "1042",
+        "title": "Spring cleanup $450",
+        "service": "Spring cleanup ($450), Mulch install $1,200.50",
+        "note": "Side gate by the shed. Dog in the yard. Weekly mow $55/visit",
+        "date": "2026-04-14",
+        "window_start": "09:00",
+        "window_end": "11:30",
+        "duration_min": null,
+        "address": "1 Example Road, Testville",
+        "customer_name": "Test Customer",
+        "people": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"],
+        "crew_label": "North"
+      },
+      {
+        "visit_id": "vector-visit-2",
+        "version": 1765400000456,
+        "state": "closed",
+        "reason": "cancelled"
+      }
+    ]
+  },
+  "forbidden": [
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "open", "title": "Mow", "date": "2026-04-14", "people": [], "price": 45 }] },
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "open", "title": "Mow", "date": "2026-04-14", "people": [], "lines": [{ "name": "Mow", "unit_cents": 4500 }] }] },
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "open", "title": "Mow", "date": "2026-04-14", "people": [], "customer_phone": "000-000-0000" }] },
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "open", "title": "Mow", "date": "2026-04-14", "people": [], "Email": "x@example.test" }] },
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "open", "title": "Mow", "date": "2026-04-14", "people": [], "subTotal": 1 }] },
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "open", "title": "Mow", "date": "2026-04-14", "people": [], "tax_rate": 13 }] },
+    { "action": "upsert", "invoice_id": "INV-1", "visits": [{ "visit_id": "v", "version": 1, "state": "closed" }] },
+    { "action": "upsert", "visits": [{ "visit_id": "v", "version": 1, "state": "closed", "extra": [[{ "deep": { "AmountDue": 10 } }]] }] }
+  ],
+  "money": [
+    { "in": "Spring cleanup $450", "out": "Spring cleanup" },
+    { "in": "Mow front ($45) and back ($1,200.50)", "out": "Mow front and back" },
+    { "in": "Hedges: 45$ per visit", "out": "Hedges: per visit" },
+    { "in": "Snow plan CA$1,999.99/season", "out": "Snow plan" },
+    { "in": "Was 300 dollars, paid", "out": "Was, paid" },
+    { "in": "Discount -$25 applied", "out": "Discount applied" },
+    { "in": "Cost $ 80 + HST", "out": "Cost + HST" },
+    { "in": "US$ 50 deposit", "out": "deposit" },
+    { "in": "$$$ VIP", "out": "VIP" },
+    { "in": "Line 1 $10\nLine 2 $20", "out": "Line 1\nLine 2" },
+    { "in": "Weekly mow $55/visit, edge and trim", "out": "Weekly mow, edge and trim" },
+    { "in": "Back gate by the shed", "out": "Back gate by the shed" },
+    { "in": "Two passes, 3 bags of mulch, 25 min", "out": "Two passes, 3 bags of mulch, 25 min" }
+  ],
+  "scrub": [
+    { "in": "gate code 4321", "out": "gate code: ask the office" },
+    { "in": "5-12 Main St, gate code is: 4321", "out": "5-12 Main St, gate code: ask the office" },
+    { "in": "gate code is 12 34", "out": "gate code: ask the office" },
+    { "in": "gate code 1 2 3 4", "out": "gate code: ask the office" },
+    { "in": "gate-code 1234", "out": "gate code: ask the office" },
+    { "in": "gate_code 1234", "out": "gate code: ask the office" },
+    { "in": "gate 4321", "out": "gate code: ask the office" },
+    { "in": "Unit 4 - 88 King St (gate 4411)", "out": "Unit 4 - 88 King St (gate code: ask the office)" },
+    { "in": "keypad 1234", "out": "keypad code: ask the office" },
+    { "in": "lockbox: 1234", "out": "lockbox code: ask the office" },
+    { "in": "access code 4321", "out": "access code: ask the office" },
+    { "in": "buzzer code 4321", "out": "buzzer code: ask the office" },
+    { "in": "gate code: ask the office", "out": "gate code: ask the office" },
+    { "in": "gate code: ask the office-12 Main St", "out": "gate code: ask the office-12 Main St" },
+    { "in": "Unit 5-gate code 4321-12 Main St", "out": "Unit 5-gate code: ask the office-12 Main St" },
+    { "in": "Back gate by the shed", "out": "Back gate by the shed" },
+    { "in": "Gate Code: 4321*", "out": "Gate code: ask the office" },
+    { "in": "gate code is #1234", "out": "gate code: ask the office" },
+    { "in": "door code 12-34", "out": "door code: ask the office" },
+    { "in": "garage pin 9876", "out": "garage code: ask the office" },
+    { "in": "lock box code 1234", "out": "lock box code: ask the office" },
+    { "in": "Side gate by the shed. Dog in the yard.", "out": "Side gate by the shed. Dog in the yard." },
+    { "in": "2 garage doors, use the side door 2 times", "out": "2 garage doors, use the side door 2 times" },
+    { "in": "gate code 12 34 then left", "out": "gate code: ask the office then left" },
+    { "in": "gate code 12 34 at the back gate", "out": "gate code: ask the office at the back gate" },
+    { "in": "Unit 5-gate code 4321-12 Glen Abbey Way", "out": "Unit 5-gate code: ask the office-12 Glen Abbey Way" },
+    { "in": "Gate: 4821", "out": "Gate code: ask the office" },
+    { "in": "Lockbox 4821", "out": "Lockbox code: ask the office" },
+    { "in": "keypad: 4821#", "out": "keypad code: ask the office" },
+    { "in": "Use gate 2 on the left", "out": "Use gate 2 on the left" }
+  ]
+}

@@ -30,6 +30,8 @@ export type BoardVisit = {
   note?: string | null;
   /** Names of the people picked one by one for this visit, if any. */
   people?: string;
+  /** Who the PVS Dispatch app gave this visit to (read only). Null when it is not on Dispatch. */
+  inApp?: { text: string; needs: boolean } | null;
 };
 export type BoardCrew = { id: string; name: string };
 type Target = { date: string | null; crewId?: string | null; beforeId?: string | null };
@@ -156,6 +158,7 @@ export function ScheduleBoard({
             <>
               <span className="block truncate text-[12px] text-slate-300">{v.title}</span>
               <span className="block truncate text-[11.5px] text-slate-500">{[v.window, showCrew && (v.crewId || !v.people) ? crewName(v.crewId) : "", v.people, v.address].filter(Boolean).join(" · ")}</span>
+              {v.inApp && <span className={cn("block truncate text-[11.5px]", v.inApp.needs ? "font-medium text-amber-200" : "text-slate-400")}>{v.inApp.text}</span>}
               {v.status !== "scheduled" && v.status !== "completed" && (
                 <span className={cn("mt-1 inline-block rounded-full border px-1.5 text-[10.5px] font-medium", VISIT_BADGE[v.status])}>{VISIT_STATUS_LABEL[v.status]}</span>
               )}
@@ -304,6 +307,7 @@ function MoveSheet({ v, crews, today, pending, onClose, onMove, error }: { v: Bo
           {v.date ? dayLong(v.date) : "Not scheduled"}{v.window ? `, ${v.window}` : ""}
           {v.onApp && <span className="inline-flex items-center gap-1 text-sky-300"><Smartphone className="h-3.5 w-3.5" /> on the crew app</span>}
         </p>
+        {v.inApp && <p className={cn("mt-2 text-[12.5px]", v.inApp.needs ? "font-medium text-amber-200" : "text-slate-300")}>{v.inApp.text}</p>}
         {v.reply === "reschedule" && <p className="mt-2 rounded-md border border-rose-400/30 bg-rose-400/10 p-2 text-[12.5px] text-rose-100">The client replied to the reminder asking for a new time. Moving the visit clears this.</p>}
         {v.reply === "confirmed" && <p className="mt-2 text-[12.5px] text-emerald-200">The client confirmed this visit.</p>}
         {v.note && <p className="mt-2 text-[12.5px] text-amber-200">Crew note: {v.note}</p>}

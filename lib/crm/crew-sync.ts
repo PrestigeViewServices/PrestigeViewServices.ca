@@ -3,6 +3,7 @@ import { logCrm, type Actor } from "./activity";
 import { oneLineAddress } from "./format";
 import { clock, dayShort, mergeChecks, toChecks, type CheckItem } from "./schedule-shared";
 import { maybeFinishJob } from "./jobs";
+import { syncVisitsToDispatch } from "./dispatch-tasks";
 import { onVisitChanged, onVisitCompleted, onVisitOnMyWay } from "./reminders";
 
 /**
@@ -236,6 +237,8 @@ export async function mirrorStop(db: Db, stopId: string, who: Actor, now: Date =
     const job = await db.crmJob.findUnique({ where: { id: v.jobId }, select: { status: true, kind: true } });
     if (job?.status === "completed" && job.kind === "one_off") await db.crmJob.update({ where: { id: v.jobId }, data: { status: "active", completedAt: null } });
   }
+  // Finished, skipped or reopened from the crew app: the PVS Dispatch task follows. Never throws.
+  await syncVisitsToDispatch(db, [v.id]).catch(() => null);
 }
 
 /** Optional points for a fully ticked checklist. Does nothing unless the owner switched the rule on. Once per stop. */

@@ -2,12 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { SYSTEM_ACTOR } from "@/lib/crm/activity";
 import { runInstallments, runOverdueReminders } from "@/lib/crm/invoices";
+import { runDispatchSync } from "@/lib/crm/dispatch-tasks";
 import { cronJobberImport } from "@/lib/crm/jobber-import";
 import { extendRecurringJobs } from "@/lib/crm/jobs";
 import { deliverDue } from "@/lib/crm/messaging";
 import { syncQbo } from "@/lib/crm/qbo";
 import { runQuoteFollowUps } from "@/lib/crm/quotes";
 import { runVisitReminders } from "@/lib/crm/reminders";
+import { cronAuthorized } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -26,6 +28,10 @@ export const dynamic = "force-dynamic";
  *      owner has switched that on.
  *   2. Top up the visits of repeating jobs so the schedule always reaches
  *      about ten weeks ahead. Never makes the same visit twice.
+ *   2b. PVS Dispatch To-do (only when the owner switched it on, and only in
+ *      production): record what the crews ticked done there (never completes
+ *      a visit or messages a client), send visits coming into the two-week
+ *      window, close the ones that left it, and retry the ones that failed.
  *   3. Refresh the copy of Jobber's data, once the first import has been run
  *      by hand.
  *
@@ -33,9 +39,7 @@ export const dynamic = "force-dynamic";
  * Vercel calls this with `Authorization: Bearer ${CRON_SECRET}`.
  */
 export async function GET(req: NextRequest) {
-  const secret = (process.env.CRON_SECRET ?? "").trim();
-  const auth = req.headers.get("authorization") ?? "";
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!cronAuthorized(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const db = getDb();
@@ -55,11 +59,12 @@ export async function GET(req: NextRequest) {
   const installments = await step(() => runInstallments(db));
   const quickbooks = await step(() => syncQbo(db, { limit: 40 }));
   const visits = await step(() => extendRecurringJobs(db, SYSTEM_ACTOR));
+  const dispatch = await step(() => runDispatchSync(db));
   const jobber = await step(async () => {
     const status = await cronJobberImport(db, 200_000);
     return { label: status.label, percent: status.percent, counts: status.state?.counts ?? null };
   });
   // A step failed only when it threw (a string). The outbox also reports a COUNT called "failed", which is not that.
-  const failed = [followUps, reminders, overdue, outbox, installments, quickbooks, visits, jobber].some((r) => !!r && typeof r === "object" && typeof (r as { failed?: unknown }).failed === "string");
-  return NextResponse.json({ ok: !failed, followUps, reminders, overdue, outbox, installments, quickbooks, visits, jobber }, { status: failed ? 500 : 200 });
+  const failed = [followUps, reminders, overdue, outbox, installments, quickbooks, visits, dispatch, jobber].some((r) => !!r && typeof r === "object" && typeof (r as { failed?: unknown }).failed === "string");
+  return NextResponse.json({ ok: !failed, followUps, reminders, overdue, outbox, installments, quickbooks, visits, dispatch, jobber }, { status: failed ? 500 : 200 });
 }

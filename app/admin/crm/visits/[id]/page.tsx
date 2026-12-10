@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, Clock, Smartphone, Trash2 } from "lucide-react";
+import { Check, Clock, ListChecks, Smartphone, Trash2 } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
@@ -13,6 +13,8 @@ import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
+import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
+import { appPeopleLabel, doneByLabel } from "@/lib/crm/dispatch-tasks-shared";
 import { peopleChoices } from "@/lib/crm/people";
 import { assigneeNames, toAssignees } from "@/lib/crm/people-shared";
 import { torontoDay } from "@/lib/crm/quote-shared";
@@ -21,6 +23,7 @@ import { VISIT_BADGE, VISIT_CLOSED, VISIT_STATUS_LABEL, checklistToText, dayLong
 import { invoiceVisitsAction } from "../../invoice-actions";
 import { addTimeAction, deleteTimeAction, moveVisitAction, visitStatusAction } from "../../job-actions";
 import { clearReplyAction, openThreadAction } from "../../message-actions";
+import { sendToDispatchAction } from "../../dispatch-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Visit" };
@@ -29,6 +32,8 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;
+  // Did the crew tick it done in PVS Dispatch? Quick, and silent when Dispatch is off or slow.
+  await refreshDispatchStatusFor(db, [id]);
   const v = await db.crmVisit.findUnique({
     where: { id },
     include: {
@@ -43,7 +48,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
     },
   });
   if (!v) notFound();
-  const [people, confirm] = await Promise.all([peopleChoices(db), confirmationPreview(db, v.id)]);
+  const [people, confirm, gate] = await Promise.all([peopleChoices(db), confirmationPreview(db, v.id), dispatchGate(db)]);
   const [actor, activity, crews, catalog] = await Promise.all([
     getCrmActor(),
     activityFor(db, [{ entityType: "CrmVisit", entityId: id }], 40),
@@ -57,6 +62,8 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   const mins = personMinutes(v.timeEntries);
   const running = v.timeEntries.some((t) => !t.endedAt);
   const needsDay = !v.date || v.status === "skipped";
+  const inApp = appPeopleLabel(v);
+  const canSendToDispatch = gate.configured && gate.switchOn && !gate.jobsOnCrm && !closed && !v.dispatchSentAt;
 
   return (
     <div className="space-y-5">
@@ -91,6 +98,19 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
               </div>
               <SubmitButton className={`${adminBtn.primary} h-10`}>Book it</SubmitButton>
             </div>
+          </ActionForm>
+        </div>
+      )}
+
+      {v.dispatchDoneAt && !closed && (
+        <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3">
+          <p className="flex items-center gap-1.5 text-[13.5px] font-semibold text-emerald-100">
+            <ListChecks className="h-4 w-4" /> {doneByLabel(v.dispatchDoneBy)} ({dayTime(v.dispatchDoneAt)})
+          </p>
+          <p className="mt-0.5 text-[12.5px] text-emerald-100/80">The visit is not marked complete yet, and the client has not been told. Check it, then mark it complete.</p>
+          <ActionForm action={visitStatusAction} quiet className="mt-2">
+            <input type="hidden" name="id" value={v.id} /><input type="hidden" name="op" value="complete" />
+            <SubmitButton className={adminBtn.primary}><Check className="h-4 w-4" /> Mark complete</SubmitButton>
           </ActionForm>
         </div>
       )}
@@ -157,6 +177,25 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
                   ? "Not on the crew app yet. Send the day from the schedule or the route page."
                   : "Needs a day and a crew before it can be sent to the crew app."}
             </p>
+            {gate.configured && (v.dispatchState || canSendToDispatch) && (
+              <div className={`${hint} flex flex-wrap items-center gap-x-2 gap-y-1.5`}>
+                <ListChecks className="h-3.5 w-3.5" />
+                {v.dispatchState === "sent" && <span>On the PVS Dispatch schedule{v.dispatchSyncedAt ? ` (checked ${dayTime(v.dispatchSyncedAt)})` : ""}.</span>}
+                {inApp && <span className={inApp.needs ? "font-medium text-amber-200" : "text-slate-300"}>{inApp.text}</span>}
+                {v.dispatchState === "closed" && <span>Taken off the PVS Dispatch To-do list.</span>}
+                {v.dispatchState === "error" && <span className="text-amber-200">{v.dispatchError ?? "PVS Dispatch could not be reached. It will try again."}</span>}
+                {!v.dispatchState && canSendToDispatch && (
+                  <>
+                    <span>Not on PVS Dispatch yet.</span>
+                    <ActionForm action={sendToDispatchAction} confirm="Send this visit to PVS Dispatch? People are then given to it in the app's Schedule.">
+                      <input type="hidden" name="visitId" value={v.id} />
+                      <SubmitButton className={btnGhost}>Send to Dispatch</SubmitButton>
+                    </ActionForm>
+                  </>
+                )}
+                {v.stop && v.dispatchState === "sent" && <span className="w-full text-amber-200">It is on the website crew app too, so the crew sees it twice.</span>}
+              </div>
+            )}
           </Panel>
 
           {v.job.status === "active" && !closed && confirm && (
