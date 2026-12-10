@@ -48,7 +48,6 @@ import {
   Send,
   Hammer,
   ListTodo,
-  CalendarRange,
   Route,
   Receipt,
   Banknote,
@@ -123,7 +122,7 @@ const groups: NavGroup[] = [
     title: "Operations",
     icon: Truck,
     items: [
-      { href: "/admin/crm/schedule", label: "Schedule", icon: CalendarRange },
+      // The job schedule now lives in the PVS Dispatch app (Schedule and To-do). /admin/crm/schedule still opens, for old links.
       { href: "/admin/crm/jobs", label: "Jobs", icon: Hammer },
       { href: "/admin/crm/routes", label: "Routes", icon: Route },
       { href: "/admin/game-plan", label: "Crew Game Plan", icon: ClipboardList },

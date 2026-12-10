@@ -11,6 +11,7 @@ import {
   removedTaskPayload,
   syncDecision,
   toDispatchPeople,
+  upsertBody,
   visitToTaskPayload,
   type DispatchGate,
   type DispatchPerson,
@@ -70,9 +71,10 @@ const VISIT_FOR_TASK = {
   dispatchState: true,
   dispatchSentAt: true,
   dispatchTaskId: true,
+  assignees: true,
   job: { select: { number: true } },
-  customer: { select: { firstName: true, lastName: true, companyName: true, kind: true } },
-  property: { select: { streetAddress: true, street2: true, city: true, accessNotes: true, petNotes: true } },
+  customer: { select: { firstName: true, lastName: true, companyName: true, kind: true, updatedAt: true } },
+  property: { select: { streetAddress: true, street2: true, city: true, accessNotes: true, petNotes: true, updatedAt: true } },
   lines: { orderBy: { sort: "asc" }, select: { name: true, description: true } },
   crew: { select: { name: true } },
 } satisfies Prisma.CrmVisitSelect;
@@ -119,7 +121,12 @@ export async function syncVisitsToDispatch(db: Db, ids: (string | null | undefin
 
 async function sendBatch(db: Db, cfg: BridgeConfig, batch: TaskVisit[], before: Map<string, { dispatchState: string | null; dispatchTaskId: string | null }>, sum: SyncSummary, opts: BridgeOpts) {
   const at = opts.now ?? new Date();
-  const res = await callBridge<{ results?: unknown }>(cfg, { action: "upsert", visits: batch }, { fetchImpl: opts.fetchImpl });
+  const body = upsertBody(batch);
+  // The last check found money or contact details: nothing in this batch leaves. It cannot happen with the payload
+  // as built (the tests prove it); this is here so a future change fails safe instead of sending a price.
+  const res = body
+    ? await callBridge<{ results?: unknown }>(cfg, body, { fetchImpl: opts.fetchImpl })
+    : ({ ok: false, status: 400, error: "Held back: it would have sent a price or contact details to PVS Dispatch." } as const);
   const results = new Map<string, UpsertResult>();
   if (res.ok && Array.isArray(res.data.results)) for (const r of res.data.results as UpsertResult[]) if (r && typeof r.visit_id === "string") results.set(r.visit_id, r);
   for (const t of batch) {
@@ -200,14 +207,40 @@ export async function pullDispatchStatus(db: Db, visitIds?: string[], opts: Brid
     }
     if (missing.length) {
       const today = opts.today ?? torontoDay(now);
-      for (const batch of chunks(missing.slice(0, 500), MAX_UPSERT)) {
-        const r = await callBridge(cfg, { action: "upsert", visits: batch.map((id) => removedTaskPayload(id, today, now.getTime())) }, { fetchImpl: opts.fetchImpl });
-        if (r.ok) sum.removed += batch.length;
-      }
+      sum.removed += await closeRemoved(cfg, missing.slice(0, 500), today, now, opts);
     }
     return sum;
   } catch {
     return { ...sum, error: "PVS Dispatch could not be checked. It will try again." };
+  }
+}
+
+async function closeRemoved(cfg: BridgeConfig, ids: string[], today: string, now: Date, opts: BridgeOpts): Promise<number> {
+  let n = 0;
+  for (const batch of chunks(ids, MAX_UPSERT)) {
+    const body = upsertBody(batch.map((id) => removedTaskPayload(id, today, now.getTime())));
+    if (!body) continue;
+    const r = await callBridge(cfg, body, { fetchImpl: opts.fetchImpl });
+    if (r.ok) n += batch.length;
+  }
+  return n;
+}
+
+/**
+ * Visits just deleted here (a repeating job's schedule changed) that were on
+ * Dispatch: close their tasks as removed. Never throws; if Dispatch is down,
+ * the daily status check closes them instead.
+ */
+export async function removeFromDispatch(db: Db, visitIds: string[], opts: BridgeOpts = {}): Promise<number> {
+  try {
+    const ids = [...new Set(visitIds)].filter(Boolean);
+    const cfg = resolveCfg(opts);
+    if (!cfg || !ids.length) return 0;
+    if (!(await dispatchGate(db, cfg)).switchOn) return 0;
+    const now = opts.now ?? new Date();
+    return await closeRemoved(cfg, ids.slice(0, 500), opts.today ?? torontoDay(now), now, opts);
+  } catch {
+    return 0;
   }
 }
 

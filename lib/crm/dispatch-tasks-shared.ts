@@ -1,3 +1,5 @@
+import { assigneeNames } from "./people-shared";
+
 /**
  * Visits on the PVS Dispatch To-do list: the PURE parts (no database, no
  * network), so they can be tested on their own and shared by the screens.
@@ -76,13 +78,25 @@ const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b(?:\s?(?:ext\.?|x)\s?\d{1,5})?/gi;
 const CODE = /\b(gate|door|garage|lock\s?box|keypad|alarm|entry)\s*(?:code|combo|combination|pin|password)\b\s*(?:is\b|:|=|-|#)?\s*[A-Za-z0-9#*-]*/gi;
 
+export const hasMoney = (text: string) => text.includes("$") || new RegExp(MONEY.source, "i").test(text);
+
+/**
+ * `stripMoney` until nothing is left. One pass is the exact shared rule; a
+ * second is only ever needed when taking one amount out leaves another behind
+ * ("5 $5 dollars" becomes "5 dollars"). Each pass makes the text shorter, so
+ * this ends; if it somehow did not, the text is dropped rather than sent.
+ */
+export function noMoney(text: string | null | undefined): string {
+  let s = stripMoney(text);
+  for (let i = 0; i < 8 && hasMoney(s); i++) s = stripMoney(s);
+  return hasMoney(s) ? "" : s;
+}
+
 /** Free text as it may reach a task: no money, no email address, no phone number, no gate or door code. Same rule as Dispatch. */
 export function scrubText(text: string | null | undefined): string {
   if (!text) return "";
-  return stripMoney(text.replace(EMAIL, " ").replace(PHONE, " ").replace(CODE, (_m, what: string) => `${what} code: ask the office`));
+  return noMoney(text.replace(EMAIL, " ").replace(PHONE, " ").replace(CODE, (_m, what: string) => `${what} code: ask the office`));
 }
-
-export const hasMoney = (text: string) => text.includes("$") || new RegExp(MONEY.source, "i").test(text);
 
 /** Every key, at any depth, that Dispatch would refuse. Paths like `visits[0].unit_price`. */
 export function forbiddenKeys(value: unknown, path = ""): string[] {
@@ -112,6 +126,8 @@ export function moneyInValues(value: unknown, path = ""): string[] {
 export type VisitForTask = {
   id: string;
   updatedAt: Date;
+  /** People picked on the website (Crew Team). Never sent as people: only named in the note as a hint. */
+  assignees?: unknown;
   status: string;
   date: string | null;
   windowStart: string | null;
@@ -121,8 +137,8 @@ export type VisitForTask = {
   instructions: string | null;
   checklist: unknown;
   job: { number: number };
-  customer: { firstName: string; lastName: string | null; companyName: string | null; kind: string };
-  property: { streetAddress: string; street2: string | null; city: string; accessNotes: string | null; petNotes: string | null } | null;
+  customer: { firstName: string; lastName: string | null; companyName: string | null; kind: string; updatedAt?: Date };
+  property: { streetAddress: string; street2: string | null; city: string; accessNotes: string | null; petNotes: string | null; updatedAt?: Date } | null;
   lines: { name: string; description: string | null }[];
   crew: { name: string } | null;
 };
@@ -136,9 +152,37 @@ function checklistLabels(v: unknown): string[] {
 }
 
 /**
- * One visit as Dispatch receives it. `version` is the visit's last change in
- * milliseconds, so sending the same visit twice is a no-op over there and an
- * older copy never overwrites a newer one.
+ * The version Dispatch keeps: the latest change, in milliseconds, to the visit
+ * or to the client or property it shows. Sending the same visit twice is a
+ * no-op over there, an older copy never overwrites a newer one, and renaming a
+ * client or fixing an address still reaches the task.
+ */
+export function taskVersion(v: Pick<VisitForTask, "updatedAt" | "customer" | "property">): number {
+  return Math.max(...[v.updatedAt, v.customer.updatedAt, v.property?.updatedAt].filter((d): d is Date => d instanceof Date && !Number.isNaN(d.getTime())).map((d) => d.getTime()));
+}
+
+/** Each visit cut down to the keys Dispatch knows, in their order. Anything else on the object is dropped here. */
+export function pickTaskKeys(t: TaskVisit | Record<string, unknown>): Record<string, unknown> {
+  const o = t as Record<string, unknown>;
+  return Object.fromEntries(TASK_VISIT_KEYS.filter((k) => Object.hasOwn(o, k)).map((k) => [k, o[k]]));
+}
+
+/**
+ * The body of an upsert, and the last check before anything leaves: only the
+ * known keys of each visit, then not one key that looks like money or contact
+ * details and not one text holding an amount. Null when anything would; the
+ * caller then sends nothing at all.
+ */
+export function upsertBody(visits: (TaskVisit | Record<string, unknown>)[]): { action: "upsert"; visits: Record<string, unknown>[] } | null {
+  const body = { action: "upsert" as const, visits: visits.map(pickTaskKeys) };
+  if (forbiddenKeys(body).length || moneyInValues(body).length) return null;
+  return body;
+}
+
+/**
+ * One visit as Dispatch receives it: day, time window, client name, job
+ * title and service, address and the crew's note, and open or closed (with
+ * why). Never a price, an amount, a line's money, a phone number or an email.
  */
 export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: CloseReason, today?: string): TaskVisit {
   const name = v.customer.kind === "commercial" && v.customer.companyName ? v.customer.companyName : `${v.customer.firstName} ${v.customer.lastName ?? ""}`.trim();
@@ -147,26 +191,29 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
     ? v.lines.map((l) => [scrubText(l.name), scrubText(l.description)].filter(Boolean).join(": ")).filter(Boolean).join("; ")
     : scrubText(v.title);
   const labels = checklistLabels(v.checklist).map((l) => scrubText(l)).filter(Boolean);
+  // People picked on the website (Crew Team) are a hint only: the app's Schedule is where people are put on the task.
+  const picked = scrubText(assigneeNames(v.assignees));
   const note = [
     scrubText(v.instructions),
     p?.accessNotes ? `Access: ${scrubText(p.accessNotes)}` : "",
     p?.petNotes ? `Pets: ${scrubText(p.petNotes)}` : "",
     labels.length ? `Checklist: ${labels.join("; ")}` : "",
-  ].filter((s) => s && s.replace(/^(Access|Pets): ?$/, "")).join("\n");
+    picked ? `Office picked: ${picked}` : "",
+  ].filter((s) => s && s.replace(/^(Access|Pets|Office picked): ?$/, "")).join("\n");
   const address = p ? [p.street2 ? `${p.street2}-${p.streetAddress}` : p.streetAddress, p.city].filter(Boolean).join(", ") : "";
   const out: TaskVisit = {
     visit_id: v.id,
-    version: v.updatedAt.getTime(),
+    version: taskVersion(v),
     state,
     job_number: String(v.job.number),
     title: clean(v.title, 140) || `Job #${v.job.number}`,
-    service: clip(service, 600),
-    note: clip(note, 1500),
+    service: noMoney(clip(service, 600)),
+    note: noMoney(clip(note, 1500)),
     date: v.date ?? today ?? "",
     window_start: v.windowStart || null,
     window_end: v.windowEnd || null,
     duration_min: v.durationMin && v.durationMin > 0 ? Math.min(v.durationMin, 24 * 60) : null,
-    address: clip(stripMoney(address), 200),
+    address: clip(scrubText(address), 200),
     customer_name: clean(name, 120),
     people: [],
     crew_label: v.crew ? clean(v.crew.name, 60) || null : null,

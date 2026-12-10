@@ -20,7 +20,7 @@ import {
   type WorkLineInput,
 } from "./schedule-shared";
 import { syncPlan } from "./crew-sync";
-import { syncJobToDispatch, syncVisitsToDispatch } from "./dispatch-tasks";
+import { removeFromDispatch, syncJobToDispatch, syncVisitsToDispatch } from "./dispatch-tasks";
 import { resolvePeople } from "./people";
 import { assigneeNames, sameAssignees, toAssignees } from "./people-shared";
 import { presetFill } from "./presets";
@@ -177,7 +177,13 @@ function visitTemplate(job: JobForVisits) {
  * Safe to run any number of times: each occurrence has a key that can only
  * exist once.
  */
-export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: string = torontoDay()): Promise<{ created: number; removed: number }> {
+/**
+ * `dispatch: false` leaves PVS Dispatch to the caller: the daily cron tops up
+ * every repeating job first and then sends all of them in one go, instead of
+ * calling Dispatch once per job.
+ */
+export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: string = torontoDay(), opts: { dispatch?: boolean } = {}): Promise<{ created: number; removed: number }> {
+  const toDispatchToo = opts.dispatch !== false;
   const job = await db.crmJob.findUnique({ where: { id: jobId }, include: { lines: { orderBy: { sort: "asc" } } } });
   if (!job || job.status !== "active") return { created: 0, removed: 0 };
   const tpl = visitTemplate(job);
@@ -194,10 +200,13 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
     const wanted = occurrences(job, today, through);
     const wantedKeys = new Set(wanted.map((d) => `${jobId}:${d}`));
     // Off-pattern visits go, unless someone edited one by hand.
-    const stale = (await db.crmVisit.findMany({ where: { ...placeable, edited: false }, select: { id: true, occurrenceKey: true } })).filter((v) => !v.occurrenceKey || !wantedKeys.has(v.occurrenceKey));
+    const stale = (await db.crmVisit.findMany({ where: { ...placeable, edited: false }, select: { id: true, occurrenceKey: true, dispatchState: true } })).filter((v) => !v.occurrenceKey || !wantedKeys.has(v.occurrenceKey));
     if (stale.length) {
       await db.crmVisit.deleteMany({ where: { id: { in: stale.map((v) => v.id) } } });
       removed = stale.length;
+      // Their tasks leave the Dispatch Schedule too (the daily status check would catch any this misses).
+      const onDispatch = stale.filter((v) => v.dispatchState === "sent" || v.dispatchState === "error").map((v) => v.id);
+      if (toDispatchToo && onDispatch.length) await removeFromDispatch(db, onDispatch, { today }).catch(() => 0);
     }
     const have = new Set((await db.crmVisit.findMany({ where: { jobId, occurrenceKey: { not: null } }, select: { occurrenceKey: true } })).map((v) => v.occurrenceKey));
     for (const date of wanted) {
@@ -252,7 +261,7 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
     const [crewId, date] = key.split("|");
     await syncPlan(db, crewId, date).catch(() => {});
   }
-  await syncJobToDispatch(db, jobId, { today }).catch(() => null);
+  if (toDispatchToo) await syncJobToDispatch(db, jobId, { today }).catch(() => null);
   return { created, removed };
 }
 
@@ -260,7 +269,8 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
 export async function extendRecurringJobs(db: Db, actor: Actor, today: string = torontoDay()): Promise<{ jobs: number; created: number }> {
   const jobs = await db.crmJob.findMany({ where: { status: "active", kind: "recurring" }, select: { id: true }, take: 2000 });
   let created = 0;
-  for (const j of jobs) created += (await syncJobVisits(db, actor, j.id, today)).created;
+  // Dispatch is brought in line once, right after, by the cron's Dispatch step.
+  for (const j of jobs) created += (await syncJobVisits(db, actor, j.id, today, { dispatch: false })).created;
   return { jobs: jobs.length, created };
 }
 

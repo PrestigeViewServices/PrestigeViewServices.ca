@@ -21,6 +21,7 @@ import { pushDayAction } from "../job-actions";
 import { sendToDispatchAction } from "../dispatch-actions";
 import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
 import { appPeopleLabel } from "@/lib/crm/dispatch-tasks-shared";
+import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Schedule" };
@@ -136,6 +137,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-4">
       <AutoRefresh seconds={30} />
+      <p role="note" className="rounded-lg border border-sky-400/30 bg-sky-400/10 p-3 text-[13px] text-sky-100">
+        The schedule now lives in the PVS Dispatch app, under Schedule and To-do: jobs booked here go there, people are put on them there, and everyone tracks them there.{" "}
+        <a href={DISPATCH_APP_ORIGIN} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">Open PVS Dispatch</a>. This page stays for old links.
+      </p>
       <PageHeader
         title="Schedule"
         description={`${title} · ${rows.length} visit${rows.length === 1 ? "" : "s"}${rows.length ? `, ${doneCount} done · ${money(booked)} booked before tax` : ""}`}
@@ -189,7 +194,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             {noCrew > 0 && <span className="text-amber-200"> {noCrew} {noCrew === 1 ? "has" : "have"} no crew.</span>}
           </div>
           {gate.configured && gate.switchOn && !gate.jobsOnCrm && (
-            <ActionForm action={sendToDispatchAction} confirm={`Send ${dayLong(anchor)} to PVS Dispatch? Each visit goes on the To-do list of the Dispatch people picked on it.`}>
+            <ActionForm action={sendToDispatchAction} confirm={`Send ${dayLong(anchor)} to PVS Dispatch? Each visit goes on the app's Schedule and To-do with nobody on it yet: people are put on it in the app.`}>
               <input type="hidden" name="date" value={anchor} />
               <SubmitButton className={adminBtn.secondary}>Send to Dispatch</SubmitButton>
             </ActionForm>

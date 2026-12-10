@@ -4,19 +4,23 @@ import { readFileSync } from "node:fs";
 import type { PrismaClient } from "@prisma/client";
 import { verifyBridgeSignature, type BridgeConfig } from "../lib/dispatch-bridge";
 import {
+  FORBIDDEN_KEY,
   TASK_VISIT_KEYS,
   appPeopleLabel,
   forbiddenKeys,
+  hasMoney,
   moneyInValues,
   namesValue,
+  noMoney,
   stripMoney,
   syncDecision,
+  upsertBody,
   visitToTaskPayload,
   type DecisionInput,
   type DispatchGate,
   type VisitForTask,
 } from "../lib/crm/dispatch-tasks-shared";
-import { pullDispatchStatus, syncVisitsToDispatch } from "../lib/crm/dispatch-tasks";
+import { pullDispatchStatus, removeFromDispatch, syncVisitsToDispatch } from "../lib/crm/dispatch-tasks";
 
 /**
  * Visits on the PVS Dispatch schedule: what is sent, when, and what comes
@@ -94,6 +98,10 @@ test("payload: only known keys, no money key or value, no phone, email, gate cod
   assert.match(t.note, /Gate code: ask the office/);
   assert.equal(t.address, "1 Example Rd, Testville");
   assert.equal(t.crew_label, "North");
+  assert.equal(t.customer_name, "Jordan Sample");
+  assert.equal(t.date, "2027-05-04");
+  assert.deepEqual([t.window_start, t.window_end], ["08:00", "10:00"]);
+  assert.match(t.note, /Office picked: Sam Lead/, "the Crew Team people picked here travel as a hint only");
 });
 
 test("payload: people are never sent; Dispatch gives the task its people in the app", () => {
@@ -108,6 +116,89 @@ test("payload: the version is updatedAt in ms, so a repeat is identical and an e
   const later = visitToTaskPayload(visit({ updatedAt: new Date("2027-05-01T14:05:00Z"), date: "2027-05-06" }), "open", undefined, TODAY);
   assert.ok(later.version > a.version);
   assert.equal(later.visit_id, a.visit_id, "a reschedule is the same visit, so the same task");
+});
+
+test("payload: renaming the client or fixing the address makes a newer version, so the task follows", () => {
+  const base = visit();
+  const renamed = visitToTaskPayload(visit({ customer: { ...base.customer, lastName: "Example", updatedAt: new Date("2027-05-02T09:00:00Z") } }), "open", undefined, TODAY);
+  assert.equal(renamed.version, Date.parse("2027-05-02T09:00:00Z"));
+  const moved = visitToTaskPayload(visit({ property: { ...base.property!, updatedAt: new Date("2027-05-02T10:00:00Z") } }), "open", undefined, TODAY);
+  assert.equal(moved.version, Date.parse("2027-05-02T10:00:00Z"));
+  const older = visitToTaskPayload(visit({ customer: { ...base.customer, updatedAt: new Date("2020-01-01T00:00:00Z") } }), "open", undefined, TODAY);
+  assert.equal(older.version, Date.parse("2027-05-01T14:00:00.123Z"), "an older client change never takes the version back");
+});
+
+/* ---------- the exact money rule: no money can ever be sent ---------- */
+
+test("money rule: the keys a visit can carry are exactly the ones Dispatch accepts, and none looks like money or contact details", () => {
+  const allowed = (vector.allowed as { visits: Record<string, unknown>[] }).visits[0];
+  assert.deepEqual([...TASK_VISIT_KEYS], Object.keys(allowed), "same keys, same order as the shared vector");
+  for (const k of TASK_VISIT_KEYS) assert.ok(!FORBIDDEN_KEY.test(k), k);
+  const t = visitToTaskPayload(visit(), "open", undefined, TODAY);
+  assert.deepEqual(Object.keys(t), [...TASK_VISIT_KEYS].filter((k) => k !== "reason"));
+});
+
+test("money rule: one pass is the shared rule; a second catches what one pass leaves behind", () => {
+  assert.equal(stripMoney("Mow 5 $5 dollars"), "Mow 5 dollars", "one pass leaves an amount here");
+  assert.equal(noMoney("Mow 5 $5 dollars"), "Mow");
+  for (const c of vector.money) assert.equal(noMoney(c.in), c.out, "a second pass changes nothing the vector checks");
+});
+
+/** Small, seeded and repeatable: the same "random" visits on every run. */
+function rng(seed: number) {
+  let x = seed >>> 0;
+  return () => ((x = (Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) + 0x297a2d39) >>> 0), x / 2 ** 32);
+}
+const PLANTS = [
+  ...vector.money.map((c) => c.in),
+  "5 $5 dollars", "$$5", "CA$ 5/visit", "-$ 25", "12,000.50 USD", "40 bucks", "$", "US$1", "pay 1,234 CAD/season", "1$ 2$ 3$",
+  "Call 613-555-0100", "x@example.com", "(613) 555-0100 ext 4", "gate code: 9#9", "Total $0.99 + tax",
+];
+
+test("money rule: whatever money is planted in every text a visit has, none of it is sent (500 seeded visits)", () => {
+  const next = rng(20261210);
+  const pick = () => PLANTS[Math.floor(next() * PLANTS.length)];
+  const mix = (words: string) => `${pick()} ${words} ${pick()}`;
+  for (let i = 0; i < 500; i++) {
+    const v = visit({
+      title: mix("Spring cleanup"),
+      instructions: mix("Bag the clippings"),
+      checklist: [{ label: mix("Edge") }, { label: pick() }],
+      customer: { firstName: mix("Jordan"), lastName: pick(), companyName: mix("Example Co"), kind: next() < 0.5 ? "commercial" : "residential" },
+      property: { streetAddress: mix("1 Example Rd"), street2: next() < 0.5 ? pick() : null, city: mix("Testville"), accessNotes: mix("Side gate"), petNotes: pick() },
+      lines: [{ name: mix("Mulch"), description: mix("front beds") }, { name: pick(), description: null }],
+      crew: { name: mix("North") },
+      assignees: [{ id: "member_test_1", name: mix("Sam") }],
+    });
+    for (const [state, reason] of [["open", undefined], ["closed", "cancelled"]] as const) {
+      const t = visitToTaskPayload(v, state, reason, TODAY);
+      const body = upsertBody([t]);
+      assert.ok(body, `visit ${i} was held back`);
+      assert.deepEqual(forbiddenKeys(body), [], `visit ${i}`);
+      assert.deepEqual(moneyInValues(body), [], `visit ${i}: ${JSON.stringify(t)}`);
+      const json = JSON.stringify(body);
+      assert.ok(!json.includes("$"), `visit ${i}`);
+      assert.ok(!/613-555-0100|example\.com|9#9/.test(json), `visit ${i}`);
+      for (const k of Object.keys(body.visits[0])) assert.ok((TASK_VISIT_KEYS as readonly string[]).includes(k), k);
+    }
+  }
+});
+
+test("money rule: the last check keeps only known keys, and refuses the whole body if a text still holds money", () => {
+  const t = visitToTaskPayload(visit(), "open", undefined, TODAY);
+  const extra = upsertBody([{ ...t, price: 45, totalCents: 50_850, unit_cents: 4500, customer_phone: "613-555-0100", Email: "x@example.com", lines: [{ amount: 1 }] }]);
+  assert.ok(extra);
+  assert.deepEqual(Object.keys(extra.visits[0]), Object.keys(t), "unknown keys never leave");
+  assert.deepEqual(forbiddenKeys(extra), []);
+  for (const leak of [{ note: "Owes $20" }, { title: "Mow 45 dollars" }, { service: "CA$ 5" }, { customer_name: "Pay 40 bucks" }]) {
+    assert.equal(upsertBody([t, { ...t, ...leak }]), null, JSON.stringify(leak));
+  }
+  for (const body of vector.forbidden) {
+    const visits = (body.visits as Record<string, unknown>[]) ?? [];
+    const out = upsertBody(visits);
+    assert.ok(!out || (forbiddenKeys(out).length === 0 && moneyInValues(out).length === 0), JSON.stringify(body));
+  }
+  assert.ok(hasMoney("$") && !hasMoney("3 bags, 25 min"));
 });
 
 /* ---------- when to send ---------- */
@@ -191,6 +282,9 @@ function standInDb(opts: { settings?: Record<string, unknown>; visits?: Record<s
 const row = (over: Record<string, unknown> = {}) => ({ ...visit(), dispatchState: null, dispatchSentAt: null, dispatchTaskId: null, ...over });
 const TASK = "0b9e7a10-1111-4222-8333-444455556666";
 
+/** Every body any test sent through the stand-in Dispatch. */
+const LEFT: unknown[] = [];
+
 function bridge(reply: (body: { action: string; visits?: { visit_id: string; state: string; version: number }[]; visit_ids?: string[] }) => unknown) {
   const sent: { action: string; visits?: { visit_id: string; state: string; version: number; reason?: string; people?: unknown }[] }[] = [];
   const fetchImpl = async (_url: string, init?: RequestInit) => {
@@ -198,6 +292,8 @@ function bridge(reply: (body: { action: string; visits?: { visit_id: string; sta
     const now = Number(h.get("x-pvs-ts"));
     if (!verifyBridgeSignature(CFG.secret, h.get("x-pvs-ts")!, String(init?.body), h.get("x-pvs-sig")!, now)) return new Response(JSON.stringify({ ok: false, error: "forbidden" }), { status: 403 });
     const body = JSON.parse(String(init?.body));
+    // Tripwire: every body that leaves in these tests is checked again by the last test below.
+    LEFT.push(body);
     sent.push(body);
     return new Response(JSON.stringify(reply(body)), { status: 200 });
   };
@@ -215,6 +311,18 @@ test("sync: an unassigned visit is sent with people [] and marked sent, without 
   assert.match(s.raw[0].sql, /UPDATE "CrmVisit" SET "dispatchState" = \?/);
   assert.ok(!/updatedAt/.test(s.raw[0].sql), "bookkeeping never bumps the version");
   assert.deepEqual(s.raw[0].values.slice(0, 3), ["sent", TASK, null]);
+  // The row carries totals, an office note, a phone and an email: none of it went.
+  for (const k of Object.keys(b.sent[0].visits![0])) assert.ok((TASK_VISIT_KEYS as readonly string[]).includes(k), k);
+});
+
+test("remove: visits deleted here that were on Dispatch are closed there as removed; off means nothing is sent", async () => {
+  const b = bridge((body) => ({ ok: true, results: body.visits!.map((v) => ({ visit_id: v.visit_id, result: "closed", task_id: TASK })) }));
+  assert.equal(await removeFromDispatch(standInDb({}).db, ["gone_1", "gone_2", "gone_1"], { cfg: CFG, fetchImpl: b.fetchImpl, today: TODAY }), 2);
+  assert.deepEqual(b.sent[0].visits!.map((v) => [v.visit_id, v.state, v.reason]), [["gone_1", "closed", "removed"], ["gone_2", "closed", "removed"]]);
+  assert.equal(await removeFromDispatch(standInDb({ settings: { "dispatch.tasks": "off" } }).db, ["gone_3"], { cfg: CFG, fetchImpl: b.fetchImpl, today: TODAY }), 0);
+  assert.equal(await removeFromDispatch(standInDb({}).db, ["gone_4"], { cfg: null, fetchImpl: b.fetchImpl, today: TODAY }), 0);
+  assert.equal(await removeFromDispatch(standInDb({}).db, ["gone_5"], { cfg: CFG, fetchImpl: async () => { throw new Error("offline"); }, today: TODAY }), 0, "never throws");
+  assert.equal(b.sent.length, 1);
 });
 
 test("sync: Dispatch unreachable never throws; the problem is written on the visit", async () => {
@@ -285,4 +393,11 @@ test("status: a visit deleted here is closed in Dispatch as removed", async () =
   assert.equal(close.state, "closed");
   assert.equal(close.reason, "removed");
   assert.deepEqual(forbiddenKeys(b.sent), []);
+});
+
+test("tripwire: of every body sent to Dispatch in this file, none carried a money or contact key or an amount", () => {
+  assert.ok(LEFT.length >= 5, "the tests above did send");
+  assert.deepEqual(forbiddenKeys(LEFT), []);
+  assert.deepEqual(moneyInValues(LEFT), []);
+  assert.ok(!JSON.stringify(LEFT).includes("$"));
 });

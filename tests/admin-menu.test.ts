@@ -15,7 +15,13 @@ test("admin menu: every page is listed once and points at a page that exists", (
     assert.ok(existsSync(join(process.cwd(), "app", ...href.split("/").filter(Boolean), "page.tsx")), `${href} has no page`);
   }
   // Regrouping must not lose a page: the menu had 50 before it was grouped. Tasks made it 51.
-  assert.equal(hrefs.length, 51);
+  // The job schedule moved to the PVS Dispatch app (Schedule and To-do), so it left the menu: 50.
+  assert.equal(hrefs.length, 50);
+});
+
+test("admin menu: the job schedule left the menu for PVS Dispatch, and its old address still opens", () => {
+  assert.ok(!all.some((i) => i.href === "/admin/crm/schedule"), "the job schedule is in the PVS Dispatch app now");
+  assert.ok(existsSync(join(process.cwd(), "app", "admin", "crm", "schedule", "page.tsx")), "old links to the schedule keep working");
 });
 
 test("admin menu: categories are few, named once, and none is empty", () => {

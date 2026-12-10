@@ -9,6 +9,7 @@ import { deliverDue } from "@/lib/crm/messaging";
 import { syncQbo } from "@/lib/crm/qbo";
 import { runQuoteFollowUps } from "@/lib/crm/quotes";
 import { runVisitReminders } from "@/lib/crm/reminders";
+import { cronAuthorized } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -38,9 +39,7 @@ export const dynamic = "force-dynamic";
  * Vercel calls this with `Authorization: Bearer ${CRON_SECRET}`.
  */
 export async function GET(req: NextRequest) {
-  const secret = (process.env.CRON_SECRET ?? "").trim();
-  const auth = req.headers.get("authorization") ?? "";
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!cronAuthorized(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const db = getDb();

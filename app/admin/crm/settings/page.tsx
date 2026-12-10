@@ -228,7 +228,7 @@ export default async function CrmSettingsPage() {
           {sources.jobs === "crm" ? " Jobs are run from the CRM, so every such visit goes." : " While Jobs is run from Jobber, only visits or days that staff send with Send to Dispatch go."}
         </p>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-400">
-          Dispatch gets the job number, the service, the address, the window, the instructions, access and pet notes and the checklist. Never prices,
+          Dispatch gets the job number, the client's name, the service, the address, the day and window, the instructions, access and pet notes, the checklist and, as a hint, the Crew Team people picked here. Never prices,
           the client&apos;s phone or email, the gate code or the office note. When the crew ticks a task done in Dispatch, the visit shows
           &quot;Done in Dispatch&quot; here. It is not marked complete and the client gets nothing until staff press Mark complete.
         </p>
