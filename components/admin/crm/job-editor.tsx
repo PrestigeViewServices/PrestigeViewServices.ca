@@ -8,7 +8,7 @@ import type { PresetChoice } from "@/lib/crm/presets";
 import { DIVISIONS, DIVISION_LABEL, REPEATS, REPEAT_LABEL, checklistFromText, recurrenceLabel } from "@/lib/crm/schedule-shared";
 import { ActionForm, SubmitButton } from "./action-form";
 import { LinesEditor, rowsToLines, toLineRows, type LineChoice } from "./lines-editor";
-import { PeoplePicker, type PersonChoice } from "./people-picker";
+import { PeoplePicker, type PeopleSource, type PersonChoice } from "./people-picker";
 import { hint, input, label, textarea } from "./styles";
 
 export type EditorJob = {
@@ -29,7 +29,7 @@ export type EditorJob = {
   billing: string;
   notes: string | null;
   /** People picked for this job, by name. Empty means it goes to the crew. */
-  assignees: { id: string; name: string }[];
+  assignees: { id: string; name: string; src?: "dispatch" }[];
   lines: { name: string; description: string | null; qtyHundredths: number; unitPriceCents: number; unitCostCents: number; taxable: boolean }[];
 };
 
@@ -44,6 +44,8 @@ export function JobEditor({
   properties,
   crews,
   people,
+  peopleSource = "team",
+  peopleProblem = null,
   presets,
   catalog,
   showCost,
@@ -54,6 +56,8 @@ export function JobEditor({
   properties: { id: string; streetAddress: string; street2: string | null; city: string }[];
   crews: { id: string; name: string }[];
   people: PersonChoice[];
+  peopleSource?: PeopleSource;
+  peopleProblem?: string | null;
   presets: PresetChoice[];
   catalog: LineChoice[];
   showCost: boolean;
@@ -187,7 +191,7 @@ export function JobEditor({
             </div>
           </div>
           <div className="mt-3">
-            <PeoplePicker idPrefix="job" people={people} value={who} onChange={setWho} already={initial.assignees} />
+            <PeoplePicker idPrefix="job" people={people} value={who} onChange={setWho} already={initial.assignees} source={peopleSource} problem={peopleProblem} />
           </div>
         </div>
 
