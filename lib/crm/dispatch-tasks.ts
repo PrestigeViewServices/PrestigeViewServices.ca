@@ -1,0 +1,268 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { callBridge, dispatchBridgeConfig, type BridgeConfig } from "../dispatch-bridge";
+import { logCrm, type Actor } from "./activity";
+import { torontoDay } from "./quote-shared";
+import { getSetting, moduleSource, setSetting } from "./settings";
+import {
+  MAX_STATUS_IDS,
+  MAX_UPSERT,
+  dispatchWindow,
+  removedTaskPayload,
+  syncDecision,
+  toDispatchPeople,
+  visitToTaskPayload,
+  type DispatchGate,
+  type DispatchPerson,
+  type StatusRow,
+  type TaskVisit,
+  type UpsertResult,
+} from "./dispatch-tasks-shared";
+
+/**
+ * Visits on the PVS Dispatch To-do list. Server-only.
+ *
+ * One task per visit, with every Dispatch person on the visit. Saving a job
+ * or a visit here calls `syncVisitsToDispatch` AFTER the save: it never
+ * throws and never undoes the save. A problem is written on the visit
+ * (`dispatchError`) and the daily cron tries again.
+ *
+ * What comes back from Dispatch is only ever "the crew ticked it done": that
+ * sets `dispatchDoneAt` / `dispatchDoneBy` and nothing else. It never
+ * completes the visit, never sends the client a message and never queues
+ * anything in the outbox. Staff press Mark complete on the visit for that.
+ *
+ * The dispatch columns are written with plain SQL on purpose: Prisma would
+ * bump `updatedAt`, and `updatedAt` is the version Dispatch uses to ignore
+ * repeats. Writing our own bookkeeping must not look like a new edit.
+ */
+
+type Db = PrismaClient;
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type BridgeOpts = { cfg?: BridgeConfig | null; fetchImpl?: FetchLike; today?: string; now?: Date };
+
+export const SETTING_SWITCH = "dispatch.tasks";
+export const SETTING_PEOPLE = "dispatch.people";
+const PEOPLE_TTL_MS = 5 * 60_000;
+
+const resolveCfg = (opts: BridgeOpts) => (opts.cfg === undefined ? dispatchBridgeConfig() : opts.cfg);
+
+export async function dispatchGate(db: Db, cfg: BridgeConfig | null = dispatchBridgeConfig()): Promise<DispatchGate> {
+  if (!cfg) return { configured: false, switchOn: false, jobsOnCrm: false };
+  const [sw, jobs] = await Promise.all([getSetting<string>(db, SETTING_SWITCH, "off"), moduleSource(db, "jobs")]);
+  return { configured: true, switchOn: sw === "on", jobsOnCrm: jobs === "crm" };
+}
+
+const VISIT_FOR_TASK = {
+  id: true,
+  updatedAt: true,
+  status: true,
+  date: true,
+  windowStart: true,
+  windowEnd: true,
+  durationMin: true,
+  title: true,
+  instructions: true,
+  checklist: true,
+  assignees: true,
+  dispatchState: true,
+  dispatchSentAt: true,
+  dispatchTaskId: true,
+  job: { select: { number: true } },
+  customer: { select: { firstName: true, lastName: true, companyName: true, kind: true } },
+  property: { select: { streetAddress: true, street2: true, city: true, accessNotes: true, petNotes: true } },
+  lines: { orderBy: { sort: "asc" }, select: { name: true, description: true } },
+  crew: { select: { name: true } },
+} satisfies Prisma.CrmVisitSelect;
+
+async function mark(db: Db, id: string, f: { state: string | null; taskId: string | null; error: string | null; at: Date }) {
+  await db.$executeRaw`UPDATE "CrmVisit" SET "dispatchState" = ${f.state}, "dispatchTaskId" = ${f.taskId}, "dispatchError" = ${f.error}, "dispatchSyncedAt" = ${f.at} WHERE "id" = ${id}`;
+}
+
+const chunks = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+const TASK_ID = /^[0-9a-f-]{36}$/i;
+
+export type SyncSummary = { sent: number; closed: number; failed: number; skipped: number };
+const NONE: SyncSummary = { sent: 0, closed: 0, failed: 0, skipped: 0 };
+
+/**
+ * Bring these visits in line with Dispatch. Never throws: whatever goes
+ * wrong is written on the visits and counted in `failed`.
+ */
+export async function syncVisitsToDispatch(db: Db, ids: (string | null | undefined)[], opts: BridgeOpts = {}): Promise<SyncSummary> {
+  const unique = [...new Set(ids.filter((x): x is string => !!x))].slice(0, 1000);
+  try {
+    const cfg = resolveCfg(opts);
+    if (!cfg || !unique.length) return { ...NONE, skipped: unique.length };
+    const gate = await dispatchGate(db, cfg);
+    if (!gate.switchOn) return { ...NONE, skipped: unique.length };
+    const today = opts.today ?? torontoDay(opts.now);
+    const visits = await db.crmVisit.findMany({ where: { id: { in: unique } }, select: VISIT_FOR_TASK });
+    const before = new Map(visits.map((v) => [v.id, v]));
+    const outgoing: TaskVisit[] = [];
+    let skipped = unique.length - visits.length;
+    for (const v of visits) {
+      const d = syncDecision(v, gate, today);
+      if (d.send === "open") outgoing.push(visitToTaskPayload(v, "open", undefined, today));
+      else if (d.send === "closed") outgoing.push(visitToTaskPayload(v, "closed", d.reason, today));
+      else skipped++;
+    }
+    const sum: SyncSummary = { ...NONE, skipped };
+    for (const batch of chunks(outgoing, MAX_UPSERT)) await sendBatch(db, cfg, batch, before, sum, opts);
+    return sum;
+  } catch {
+    return { ...NONE, failed: unique.length };
+  }
+}
+
+async function sendBatch(db: Db, cfg: BridgeConfig, batch: TaskVisit[], before: Map<string, { dispatchState: string | null; dispatchTaskId: string | null }>, sum: SyncSummary, opts: BridgeOpts) {
+  const at = opts.now ?? new Date();
+  const res = await callBridge<{ results?: unknown }>(cfg, { action: "upsert", visits: batch }, { fetchImpl: opts.fetchImpl });
+  const results = new Map<string, UpsertResult>();
+  if (res.ok && Array.isArray(res.data.results)) for (const r of res.data.results as UpsertResult[]) if (r && typeof r.visit_id === "string") results.set(r.visit_id, r);
+  for (const t of batch) {
+    const prior = before.get(t.visit_id);
+    const r = results.get(t.visit_id);
+    const taskId = r?.task_id && TASK_ID.test(r.task_id) ? r.task_id : (prior?.dispatchTaskId ?? null);
+    try {
+      if (!res.ok || !r || r.result === "error") {
+        const why = !res.ok ? res.error : !r ? "PVS Dispatch did not answer for this visit. It will try again." : "PVS Dispatch could not save this visit. It will try again.";
+        // A visit never sent stays "never sent" unless this was an attempt to send it.
+        await mark(db, t.visit_id, { state: t.state === "open" || prior?.dispatchState ? "error" : null, taskId, error: why, at });
+        sum.failed++;
+      } else if (t.state === "closed") {
+        await mark(db, t.visit_id, { state: "closed", taskId, error: null, at });
+        sum.closed++;
+      } else {
+        await mark(db, t.visit_id, { state: "sent", taskId, error: null, at });
+        sum.sent++;
+      }
+    } catch {
+      sum.failed++;
+    }
+  }
+}
+
+export type StatusSummary = { checked: number; done: number; undone: number; removed: number; error: string | null };
+
+/**
+ * Ask Dispatch whether the crew ticked these visits done (no ids: every
+ * visit Dispatch holds open, and visits deleted here are closed there).
+ *
+ * "Done" is only recorded: `dispatchDoneAt` / `dispatchDoneBy`. The visit's
+ * status, the outbox and every client message are left alone.
+ */
+export async function pullDispatchStatus(db: Db, visitIds?: string[], opts: BridgeOpts = {}): Promise<StatusSummary> {
+  const sum: StatusSummary = { checked: 0, done: 0, undone: 0, removed: 0, error: null };
+  try {
+    const cfg = resolveCfg(opts);
+    if (!cfg) return sum;
+    const gate = await dispatchGate(db, cfg);
+    if (!gate.switchOn) return sum;
+    let ids: string[] | undefined;
+    if (visitIds) {
+      ids = (await db.crmVisit.findMany({ where: { id: { in: visitIds.slice(0, 1000) }, dispatchState: { in: ["sent", "error"] } }, select: { id: true } })).map((v) => v.id).slice(0, MAX_STATUS_IDS);
+      if (!ids.length) return sum;
+    }
+    const res = await callBridge<{ visits?: unknown }>(cfg, ids ? { action: "status", visit_ids: ids } : { action: "status" }, { fetchImpl: opts.fetchImpl });
+    if (!res.ok) return { ...sum, error: res.error };
+    const rows = (Array.isArray(res.data.visits) ? res.data.visits : []) as StatusRow[];
+    const known = new Map((await db.crmVisit.findMany({ where: { id: { in: rows.map((r) => String(r?.visit_id ?? "")) } }, select: { id: true, status: true, dispatchDoneAt: true } })).map((v) => [v.id, v]));
+    const now = opts.now ?? new Date();
+    const missing: string[] = [];
+    for (const r of rows) {
+      if (!r || typeof r.visit_id !== "string") continue;
+      const v = known.get(r.visit_id);
+      if (!v) {
+        if (!ids) missing.push(r.visit_id);
+        continue;
+      }
+      sum.checked++;
+      if (r.task === "done") {
+        if (v.dispatchDoneAt || v.status === "completed" || v.status === "cancelled") continue;
+        const at = r.done_at && !Number.isNaN(Date.parse(r.done_at)) ? new Date(r.done_at) : now;
+        const by = (Array.isArray(r.done_by) ? r.done_by : []).filter((n): n is string => typeof n === "string").map((n) => n.replace(/,/g, " ").trim().slice(0, 60)).filter(Boolean).slice(0, 12).join(", ") || null;
+        await db.$executeRaw`UPDATE "CrmVisit" SET "dispatchDoneAt" = ${at}, "dispatchDoneBy" = ${by}, "dispatchSyncedAt" = ${now} WHERE "id" = ${v.id}`;
+        sum.done++;
+      } else if ((r.task === "open" || r.task === "started") && v.dispatchDoneAt) {
+        // The crew un-ticked it in Dispatch.
+        await db.$executeRaw`UPDATE "CrmVisit" SET "dispatchDoneAt" = NULL, "dispatchDoneBy" = NULL, "dispatchSyncedAt" = ${now} WHERE "id" = ${v.id}`;
+        sum.undone++;
+      }
+    }
+    if (missing.length) {
+      const today = opts.today ?? torontoDay(now);
+      for (const batch of chunks(missing.slice(0, 500), MAX_UPSERT)) {
+        const r = await callBridge(cfg, { action: "upsert", visits: batch.map((id) => removedTaskPayload(id, today, now.getTime())) }, { fetchImpl: opts.fetchImpl });
+        if (r.ok) sum.removed += batch.length;
+      }
+    }
+    return sum;
+  } catch {
+    return { ...sum, error: "PVS Dispatch could not be checked. It will try again." };
+  }
+}
+
+/** Status for visits shown on a page. Quick, and silent when Dispatch is off or slow. */
+export async function refreshDispatchStatusFor(db: Db, visitIds: string[], opts: BridgeOpts = {}): Promise<void> {
+  if (!visitIds.length) return;
+  await pullDispatchStatus(db, visitIds, opts).catch(() => null);
+}
+
+export type PeopleList = { people: DispatchPerson[]; at: string | null; error: string | null; configured: boolean };
+
+/** Dispatch's active people, kept for five minutes. Falls back to the last good list when Dispatch cannot be reached. */
+export async function listDispatchPeople(db: Db, opts: BridgeOpts & { force?: boolean } = {}): Promise<PeopleList> {
+  const cfg = resolveCfg(opts);
+  const cached = await getSetting<{ at?: unknown; people?: unknown } | null>(db, SETTING_PEOPLE, null);
+  const at = cached && typeof cached.at === "string" ? cached.at : null;
+  const cachedPeople = toDispatchPeople(cached?.people);
+  if (!cfg) return { people: [], at: null, error: null, configured: false };
+  const now = opts.now ?? new Date();
+  if (!opts.force && at && now.getTime() - Date.parse(at) < PEOPLE_TTL_MS) return { people: cachedPeople, at, error: null, configured: true };
+  const res = await callBridge<{ people?: unknown }>(cfg, { action: "people" }, { fetchImpl: opts.fetchImpl, timeoutMs: 6000 });
+  if (!res.ok) return { people: cachedPeople, at, error: res.error, configured: true };
+  const people = toDispatchPeople(res.data.people);
+  await setSetting(db, SETTING_PEOPLE, { at: now.toISOString(), people }, "PVS Dispatch").catch(() => {});
+  return { people, at: now.toISOString(), error: null, configured: true };
+}
+
+/** The last list kept, without asking Dispatch. Used to check ids picked on a form. */
+export async function cachedDispatchPeople(db: Db): Promise<DispatchPerson[]> {
+  const cached = await getSetting<{ people?: unknown } | null>(db, SETTING_PEOPLE, null);
+  return toDispatchPeople(cached?.people);
+}
+
+/**
+ * "Send to Dispatch" while Jobs is still run from Jobber: mark these visits
+ * (one, or a whole day) as wanted on Dispatch, then send them.
+ */
+export async function sendToDispatch(db: Db, actor: Actor, where: { visitId: string } | { date: string }, opts: BridgeOpts = {}): Promise<SyncSummary & { marked: number }> {
+  const now = opts.now ?? new Date();
+  const filter: Prisma.CrmVisitWhereInput = "visitId" in where ? { id: where.visitId } : { date: where.date, status: { in: ["scheduled", "on_my_way", "in_progress"] } };
+  const rows = await db.crmVisit.findMany({ where: filter, select: { id: true, dispatchSentAt: true }, take: 500 });
+  const fresh = rows.filter((r) => !r.dispatchSentAt).map((r) => r.id);
+  if (fresh.length) await db.crmVisit.updateMany({ where: { id: { in: fresh } }, data: { dispatchSentAt: now } });
+  const out = await syncVisitsToDispatch(db, rows.map((r) => r.id), opts);
+  const ref = "visitId" in where ? { entityType: "CrmVisit", entityId: where.visitId } : { entityType: "CrmRoute", entityId: `dispatch:${where.date}` };
+  await logCrm(db, actor, ref, "sent_to_dispatch", `${rows.length} visit${rows.length === 1 ? "" : "s"} sent to the PVS Dispatch To-do list${out.failed ? ` (${out.failed} could not be sent yet)` : ""}`);
+  return { ...out, marked: fresh.length };
+}
+
+/**
+ * Daily: send visits coming into the two-week window, close the ones that
+ * left it, retry the ones that failed, then check what the crews finished.
+ */
+export async function runDispatchSync(db: Db, opts: BridgeOpts = {}): Promise<{ on: boolean; sync?: SyncSummary; status?: StatusSummary }> {
+  const cfg = resolveCfg(opts);
+  if (!cfg) return { on: false };
+  const gate = await dispatchGate(db, cfg);
+  if (!gate.switchOn) return { on: false };
+  const today = opts.today ?? torontoDay(opts.now);
+  const w = dispatchWindow(today);
+  const wanted: Prisma.CrmVisitWhereInput = { date: { gte: w.from, lte: w.to }, status: { in: ["scheduled", "on_my_way", "in_progress"] }, assignees: { not: Prisma.DbNull }, ...(gate.jobsOnCrm ? {} : { dispatchSentAt: { not: null } }) };
+  const rows = await db.crmVisit.findMany({ where: { OR: [wanted, { dispatchState: { in: ["sent", "error"] } }] }, select: { id: true }, orderBy: { date: "asc" }, take: 1000 });
+  // What the crews finished first, so a done task that is about to leave the window is still recorded here.
+  const status = await pullDispatchStatus(db, undefined, { ...opts, cfg, today });
+  const sync = await syncVisitsToDispatch(db, rows.map((r) => r.id), { ...opts, cfg, today });
+  return { on: true, sync, status };
+}
