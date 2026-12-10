@@ -7,6 +7,7 @@ import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-head
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { ActivityList } from "@/components/admin/crm/activity-list";
 import { InstallmentsEditor } from "@/components/admin/crm/installments-editor";
+import { ConfirmBox } from "@/components/admin/crm/confirm-box";
 import { JobEditor } from "@/components/admin/crm/job-editor";
 import { btnDanger, btnGhost, hint, input } from "@/components/admin/crm/styles";
 import { getCrmActor } from "@/lib/crm/access";
@@ -16,6 +17,10 @@ import { day, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
 import { INVOICE_BADGE, INVOICE_LABEL, invoiceView } from "@/lib/crm/invoice-shared";
 import { centsToInput } from "@/lib/crm/quote-math";
 import { jobCosting, labourRateCents } from "@/lib/crm/jobs";
+import { peopleChoices } from "@/lib/crm/people";
+import { assigneeNames, toAssignees, whoLabel } from "@/lib/crm/people-shared";
+import { presetChoices } from "@/lib/crm/presets";
+import { confirmationPreview } from "@/lib/crm/reminders";
 import { CATEGORY_BADGE, torontoDay } from "@/lib/crm/quote-shared";
 import { DIVISION_LABEL, JOB_BADGE, JOB_STATUS_LABEL, VISIT_BADGE, VISIT_STATUS_LABEL, checklistToText, dayShort, hoursLabel, recurrenceLabel, windowLabel } from "@/lib/crm/schedule-shared";
 import { depositInvoiceAction, invoiceInstallmentAction, invoiceJobAction } from "../../invoice-actions";
@@ -40,12 +45,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   });
   if (!job) notFound();
   const today = torontoDay();
+  const [people, presets] = await Promise.all([peopleChoices(db), presetChoices(db)]);
   const [actor, activity, crews, catalog, upcoming, waiting, past, counts, costing, rate, invoices, installments, toInvoice] = await Promise.all([
     getCrmActor(),
     activityFor(db, [{ entityType: "CrmJob", entityId: id }], 40),
     db.crew.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.crmCatalogItem.findMany({ where: { active: true }, orderBy: [{ category: "asc" }, { sort: "asc" }, { name: "asc" }], select: { id: true, name: true, description: true, category: true, unitPriceCents: true, unitCostCents: true, taxable: true } }),
-    db.crmVisit.findMany({ where: { jobId: id, date: { gte: today }, status: { notIn: ["cancelled", "skipped"] } }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }], take: 8, select: { id: true, date: true, status: true, windowStart: true, windowEnd: true, crew: { select: { name: true } }, edited: true, pinned: true } }),
+    db.crmVisit.findMany({ where: { jobId: id, date: { gte: today }, status: { notIn: ["cancelled", "skipped"] } }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }], take: 8, select: { id: true, date: true, status: true, windowStart: true, windowEnd: true, confirmSentAt: true, confirmSentVia: true, assignees: true, crew: { select: { name: true } }, edited: true, pinned: true } }),
     db.crmVisit.findMany({ where: { jobId: id, OR: [{ date: null, status: "scheduled" }, { status: "skipped" }] }, orderBy: { createdAt: "asc" }, select: { id: true, date: true, status: true, crewNote: true } }),
     db.crmVisit.findMany({ where: { jobId: id, date: { lt: today }, status: { notIn: ["skipped"] } }, orderBy: { date: "desc" }, take: 6, select: { id: true, date: true, status: true, completedByName: true } }),
     db.crmVisit.groupBy({ by: ["status"], where: { jobId: id }, _count: true }),
@@ -56,6 +62,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     db.crmVisit.aggregate({ where: { jobId: id, status: "completed", invoiceId: null, subtotalCents: { gt: 0 } }, _count: true, _sum: { subtotalCents: true } }),
   ]);
   const fixed = job.billing === "fixed";
+  // The next visit with a day on it that has not started: the one a booking confirmation is about.
+  const nextVisit = upcoming.find((u) => u.date && u.status === "scheduled") ?? null;
+  const confirm = nextVisit && job.status === "active" ? await confirmationPreview(db, nextVisit.id) : null;
+  const unpricedLines = job.lines.filter((l) => l.unitPriceCents === 0).length;
   const contractCents = job.lines.reduce((a, l) => a + Math.round((l.qtyHundredths * l.unitPriceCents) / 100), 0);
   const billedStandard = invoices.some((i) => i.kind === "standard" && i.status !== "void");
   const openInstallments = installments.filter((i) => i.status === "scheduled");
@@ -78,7 +88,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         description={
           <>
             <Link href={`/admin/crm/clients/${job.customer.id}`} className="text-slate-200 hover:text-white">{clientName(job.customer)}</Link>
-            {` · ${recurrenceLabel(job)}${job.crew ? ` · ${job.crew.name}` : ""}`}
+            {` · ${recurrenceLabel(job)}${job.crew ? ` · ${job.crew.name}` : ""}${assigneeNames(job.assignees) ? ` · ${assigneeNames(job.assignees)}` : ""}`}
           </>
         }
         actions={
@@ -105,6 +115,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         </div>
       )}
 
+      {unpricedLines > 0 && job.status === "active" && (
+        <div className="rounded-lg border border-amber-400/25 bg-amber-400/[0.07] p-3">
+          <p className="text-[13.5px] font-semibold text-amber-100">{unpricedLines === 1 ? "1 line on this job has no price" : `${unpricedLines} lines on this job have no price`}</p>
+          <p className="mt-0.5 text-[12.5px] text-amber-100/80">It is at $0.00, so the job total is too low. Type the price on the line under Job details and save. Presets leave a price empty when no price is on file for that service.</p>
+        </div>
+      )}
+
       <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
         <Panel title={locked ? "Job details (read only until reopened)" : "Job details"}>
           <JobEditor
@@ -112,18 +129,30 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             locked={locked}
             showCost={owner}
             crews={crews}
+            people={people}
+            presets={presets}
             catalog={catalog}
             properties={job.customer.properties}
             initial={{
               title: job.title, division: job.division, propertyId: job.propertyId, kind: job.kind, repeat: job.repeat, intervalDays: job.intervalDays,
               startDate: job.startDate, endDate: job.endDate, crewId: job.crewId, windowStart: job.windowStart, windowEnd: job.windowEnd, durationMin: job.durationMin,
               checklist: checklistToText(job.checklist), instructions: job.instructions, billing: job.billing, notes: job.notes,
+              assignees: toAssignees(job.assignees),
               lines: job.lines.map((l) => ({ name: l.name, description: l.description, qtyHundredths: l.qtyHundredths, unitPriceCents: l.unitPriceCents, unitCostCents: l.unitCostCents, taxable: l.taxable })),
             }}
           />
         </Panel>
 
         <div className="space-y-5">
+          {job.status === "active" && (
+            <Panel title="Booking confirmation" subtitle={nextVisit ? "For the next visit" : undefined}>
+              {nextVisit && confirm ? (
+                <ConfirmBox visitId={nextVisit.id} preview={confirm} sentAt={nextVisit.confirmSentAt} sentVia={nextVisit.confirmSentVia} showWhen />
+              ) : (
+                <p className="text-[13px] text-slate-400">No visit with a day is coming up, so there is nothing to confirm yet. Once a visit has a day, the text and email can be sent from here or from the visit. Nothing is ever sent on its own.</p>
+              )}
+            </Panel>
+          )}
           <Panel title="Visits" subtitle={`${n("completed")} done · ${openCount} to go${n("skipped") ? ` · ${n("skipped")} skipped` : ""}`}>
             {upcoming.length === 0 ? (
               <p className="text-[13px] text-slate-400">{job.status === "active" ? "No visits booked ahead." : "No upcoming visits."}</p>
@@ -134,7 +163,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     <Link href={`/admin/crm/visits/${v.id}`} className="flex items-center justify-between gap-2 py-2 text-[13.5px] text-slate-100 hover:text-white">
                       <span className="min-w-0">
                         <span className="block">{v.date ? dayShort(v.date) : "No day"}{v.edited || v.pinned ? <span className="ml-1.5 text-[11px] text-sky-300" title="Moved or edited by hand">changed</span> : null}</span>
-                        <span className="block truncate text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), v.crew?.name ?? "No crew"].filter(Boolean).join(" · ")}</span>
+                        <span className="block truncate text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), whoLabel(v.crew?.name, v.assignees)].filter(Boolean).join(" · ")}</span>
                       </span>
                       <Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge>
                     </Link>

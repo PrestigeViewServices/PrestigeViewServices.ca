@@ -219,7 +219,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
             {DIVISIONS.map((d) => <Link key={d} href={href(kind, d)} className={division === d ? chipOn : chip}>{ruleLabel(d)}</Link>)}
           </nav>
           <p className="mb-3 text-[12.5px] text-slate-400">
-            {TEMPLATE_LABEL[kind]}{division ? ` for ${ruleLabel(division).toLowerCase()} visits` : ""}. Part of &ldquo;{AUTOMATION_LABEL[TEMPLATE_AUTOMATION[kind]]}&rdquo;.
+            {TEMPLATE_LABEL[kind]}{division ? ` for ${ruleLabel(division).toLowerCase()} visits` : ""}. {TEMPLATE_AUTOMATION[kind] ? <>Part of &ldquo;{AUTOMATION_LABEL[TEMPLATE_AUTOMATION[kind]]}&rdquo;.</> : "No switch: it only goes when someone presses Send confirmation on a visit."}
             {division ? " A service type without its own wording uses the general wording." : ""}
           </p>
           <div className="space-y-6">

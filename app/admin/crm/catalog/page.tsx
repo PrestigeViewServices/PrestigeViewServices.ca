@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Package } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
@@ -82,11 +83,14 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         title="Products and services"
         description="The price list quotes are built from. Changing a price here never changes a quote already written."
         actions={
-          offCount > 0 ? (
-            <a href={showOff ? "/admin/crm/catalog" : "/admin/crm/catalog?show=all"} className={adminBtn.secondary}>
-              {showOff ? "Hide retired" : `Show retired (${offCount})`}
-            </a>
-          ) : undefined
+          <>
+            {offCount > 0 && (
+              <a href={showOff ? "/admin/crm/catalog" : "/admin/crm/catalog?show=all"} className={adminBtn.secondary}>
+                {showOff ? "Hide retired" : `Show retired (${offCount})`}
+              </a>
+            )}
+            <Link href="/admin/crm/presets" className={adminBtn.secondary}>Job presets</Link>
+          </>
         }
       />
 

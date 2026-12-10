@@ -7,6 +7,7 @@ import { chip, chipOn } from "@/components/admin/crm/styles";
 import { clientName } from "@/lib/crm/client-shared";
 import { money } from "@/lib/crm/format";
 import { CATEGORY_BADGE, torontoDay } from "@/lib/crm/quote-shared";
+import { whoLabel } from "@/lib/crm/people-shared";
 import { DIVISIONS, DIVISION_LABEL, JOB_BADGE, JOB_STATUS_LABEL, VISIT_OPEN, dayShort, recurrenceLabel } from "@/lib/crm/schedule-shared";
 import { moduleSource } from "@/lib/crm/settings";
 
@@ -44,6 +45,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         id: true, number: true, title: true, status: true, division: true, kind: true, repeat: true, intervalDays: true, startDate: true, endDate: true, subtotalCents: true, billing: true,
         customer: { select: { firstName: true, lastName: true, companyName: true, kind: true } },
         crew: { select: { name: true } },
+        assignees: true,
       },
     }),
     db.crmJob.groupBy({ by: ["status", "kind"], _count: true }),
@@ -132,7 +134,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               <table className="w-full text-left">
                 <thead>
                   <tr>
-                    <th className={th}>Job</th><th className={th}>Client</th><th className={th}>Division</th><th className={th}>Schedule</th><th className={th}>Crew</th><th className={th}>Next visit</th><th className={`${th} text-right`}>Before tax</th>
+                    <th className={th}>Job</th><th className={th}>Client</th><th className={th}>Division</th><th className={th}>Schedule</th><th className={th}>Crew or people</th><th className={th}>Next visit</th><th className={`${th} text-right`}>Before tax</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -145,7 +147,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                       <td className={td}>{clientName(j.customer)}</td>
                       <td className={td}><Badge cls={CATEGORY_BADGE[j.division] ?? CATEGORY_BADGE.other}>{DIVISION_LABEL[j.division as keyof typeof DIVISION_LABEL] ?? j.division}</Badge></td>
                       <td className={`${td} text-slate-400`}>{recurrenceLabel(j)}</td>
-                      <td className={td}>{j.crew?.name ?? <span className="text-slate-500">None</span>}</td>
+                      <td className={td}>{whoLabel(j.crew?.name, j.assignees, "") || <span className="text-slate-500">None</span>}</td>
                       <td className={td}>{nextBy.get(j.id) ? dayShort(nextBy.get(j.id)!) : j.status === "active" ? <span className="text-amber-200">Not booked</span> : <span className="text-slate-500">n/a</span>}</td>
                       <td className={`${td} text-right tabular-nums`}>{money(j.subtotalCents)}{j.kind === "recurring" && j.billing === "per_visit" ? <span className="text-slate-500"> / visit</span> : null}</td>
                     </tr>

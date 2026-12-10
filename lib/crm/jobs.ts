@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { logCrm, type Actor } from "./activity";
 import { clientName } from "./client-shared";
 import { money } from "./format";
@@ -20,6 +20,9 @@ import {
   type WorkLineInput,
 } from "./schedule-shared";
 import { syncPlan } from "./crew-sync";
+import { resolvePeople } from "./people";
+import { assigneeNames, sameAssignees, toAssignees } from "./people-shared";
+import { presetFill } from "./presets";
 
 /**
  * Jobs and visits: create, repeat, move, finish, and time on site.
@@ -34,6 +37,11 @@ import { syncPlan } from "./crew-sync";
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
 const nn = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+/** People as a database value: an empty list is stored as nothing. */
+const peopleValue = (v: unknown) => {
+  const list = toAssignees(v);
+  return list.length ? (list as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
+};
 const jobRef = (id: string) => ({ entityType: "CrmJob", entityId: id });
 const visitRef = (id: string) => ({ entityType: "CrmVisit", entityId: id });
 
@@ -60,7 +68,7 @@ async function realCrew(db: Db | Tx, crewId: string | null | undefined): Promise
 
 /* ---------- jobs ---------- */
 
-export async function createJob(db: Db, actor: Actor, input: { customerId: string; title?: string; propertyId?: string | null }): Promise<string> {
+export async function createJob(db: Db, actor: Actor, input: { customerId: string; title?: string; propertyId?: string | null; presetId?: string | null }): Promise<string> {
   const client = await db.customer.findUnique({
     where: { id: input.customerId },
     select: { id: true, firstName: true, lastName: true, companyName: true, kind: true, properties: { where: { archivedAt: null }, orderBy: { createdAt: "asc" }, take: 2, select: { id: true } } },
@@ -68,20 +76,29 @@ export async function createJob(db: Db, actor: Actor, input: { customerId: strin
   if (!client) throw new Error("Client not found");
   // One property on file: use it. More than one: staff picks.
   const propertyId = (await ownProperty(db, client.id, input.propertyId)) ?? (client.properties.length === 1 ? client.properties[0].id : null);
+  const preset = input.presetId ? await presetFill(db, input.presetId) : null;
+  if (input.presetId && !preset) throw new Error("That preset is no longer available. Pick another one.");
   const job = await db.crmJob.create({
-    data: { customerId: client.id, propertyId, title: nn(input.title) ?? "New job", createdByName: actor.name },
+    data: {
+      customerId: client.id,
+      propertyId,
+      createdByName: actor.name,
+      ...(preset ? { ...preset.job, lines: { create: preset.lines } } : {}),
+      title: nn(input.title) ?? preset?.job.title ?? "New job",
+    },
   });
-  await logCrm(db, actor, jobRef(job.id), "created", `Job #${job.number} started for ${clientName(client)}`);
+  await logCrm(db, actor, jobRef(job.id), "created", `Job #${job.number} started for ${clientName(client)}${preset ? ` from the preset "${preset.name}"` : ""}`);
   return job.id;
 }
 
 /** Save the job's details and lines, then bring its visits in line with them. */
 export async function saveJob(db: Db, actor: Actor, id: string, input: JobInput, lines: WorkLineInput[]): Promise<{ created: number; removed: number }> {
-  const before = await db.crmJob.findUnique({ where: { id }, select: { id: true, number: true, customerId: true, status: true, totalCents: true, kind: true, repeat: true, startDate: true, endDate: true } });
+  const before = await db.crmJob.findUnique({ where: { id }, select: { id: true, number: true, customerId: true, status: true, totalCents: true, kind: true, repeat: true, startDate: true, endDate: true, assignees: true } });
   if (!before) throw new Error("Job not found");
   if (before.status === "archived") throw new Error("Restore the job before changing it");
   const propertyId = await ownProperty(db, before.customerId, input.propertyId);
   const crewId = await realCrew(db, input.crewId);
+  const people = await resolvePeople(db, input.assignees, before.assignees);
   const t = simpleTotals(lines);
   const recurring = input.kind === "recurring";
   await db.$transaction(async (tx) => {
@@ -105,6 +122,7 @@ export async function saveJob(db: Db, actor: Actor, id: string, input: JobInput,
         instructions: nn(input.instructions),
         billing: input.billing,
         notes: nn(input.notes),
+        assignees: peopleValue(people),
         subtotalCents: t.subtotalCents,
         taxCents: t.taxCents,
         totalCents: t.totalCents,
@@ -117,6 +135,7 @@ export async function saveJob(db: Db, actor: Actor, id: string, input: JobInput,
   if (before.kind !== input.kind || before.repeat !== (recurring ? input.repeat : null)) changed.push(recurring ? `now repeats (${input.repeat})` : "now a one-off");
   if ((before.startDate ?? "") !== input.startDate) changed.push(`start ${input.startDate || "not set"}`);
   if (recurring && (before.endDate ?? "") !== input.endDate) changed.push(`end ${input.endDate || "open"}`);
+  if (!sameAssignees(before.assignees, people)) changed.push(people.length ? `people: ${people.map((p) => p.name).join(", ")}` : "nobody named on it");
   await logCrm(db, actor, jobRef(id), "updated", `Job #${before.number} saved${changed.length ? `: ${changed.join(", ")}` : ""}`);
   return syncJobVisits(db, actor, id);
 }
@@ -157,7 +176,7 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
   const job = await db.crmJob.findUnique({ where: { id: jobId }, include: { lines: { orderBy: { sort: "asc" } } } });
   if (!job || job.status !== "active") return { created: 0, removed: 0 };
   const tpl = visitTemplate(job);
-  const base = { jobId, customerId: job.customerId, propertyId: job.propertyId, crewId: job.crewId, sortOrder: END_OF_ROUTE, ...tpl.fields, checklist: mergeChecks(tpl.labels, null) };
+  const base = { jobId, customerId: job.customerId, propertyId: job.propertyId, crewId: job.crewId, assignees: peopleValue(job.assignees), sortOrder: END_OF_ROUTE, ...tpl.fields, checklist: mergeChecks(tpl.labels, null) };
   let created = 0;
   let removed = 0;
   const affected = new Set<string>();
@@ -199,10 +218,10 @@ export async function syncJobVisits(db: Db, actor: Actor, jobId: string, today: 
   }
 
   // Place: visits nobody placed by hand follow the job's crew (and, for a one-off, its date).
-  for (const v of await db.crmVisit.findMany({ where: placeable, select: { id: true, date: true, crewId: true } })) {
+  for (const v of await db.crmVisit.findMany({ where: placeable, select: { id: true, date: true, crewId: true, assignees: true } })) {
     const date = job.kind === "one_off" ? job.startDate : v.date;
-    if (v.crewId === job.crewId && v.date === date) continue;
-    await db.crmVisit.update({ where: { id: v.id }, data: { crewId: job.crewId, date, propertyId: job.propertyId } });
+    if (v.crewId === job.crewId && v.date === date && sameAssignees(v.assignees, job.assignees)) continue;
+    await db.crmVisit.update({ where: { id: v.id }, data: { crewId: job.crewId, assignees: peopleValue(job.assignees), date, propertyId: job.propertyId } });
   }
 
   // Content: upcoming visits nobody edited by hand carry the job's current lines, notes and checklist,
@@ -312,7 +331,7 @@ export async function addVisit(db: Db, actor: Actor, jobId: string, date: string
   if (job.status !== "active") throw new Error("Reopen the job before adding a visit");
   const tpl = visitTemplate(job);
   const v = await db.crmVisit.create({
-    data: { jobId, customerId: job.customerId, propertyId: job.propertyId, crewId: job.crewId, sortOrder: END_OF_ROUTE, date, pinned: true, ...tpl.fields, checklist: mergeChecks(tpl.labels, null), lines: { create: tpl.lines } },
+    data: { jobId, customerId: job.customerId, propertyId: job.propertyId, crewId: job.crewId, assignees: peopleValue(job.assignees), sortOrder: END_OF_ROUTE, date, pinned: true, ...tpl.fields, checklist: mergeChecks(tpl.labels, null), lines: { create: tpl.lines } },
   });
   await logCrm(db, actor, visitRef(v.id), "created", `Visit added to job #${job.number}${date ? ` for ${dayShort(date)}` : ", not scheduled yet"}`);
   if (date) await syncPlansFor(db, [{ crewId: job.crewId, date }]);
@@ -361,9 +380,11 @@ export async function reorderDay(db: Db, actor: Actor, date: string, crewId: str
 
 /** Edit one visit. From here on, edits to the job no longer overwrite what this visit is. */
 export async function updateVisit(db: Db, actor: Actor, id: string, input: VisitInput, lines: WorkLineInput[] | null): Promise<void> {
-  const v = await db.crmVisit.findUnique({ where: { id }, select: { id: true, date: true, crewId: true, status: true, checklist: true, totalCents: true, job: { select: { number: true } } } });
+  const v = await db.crmVisit.findUnique({ where: { id }, select: { id: true, date: true, crewId: true, status: true, checklist: true, totalCents: true, assignees: true, job: { select: { number: true } } } });
   if (!v) throw new Error("Visit not found");
   if (v.status === "cancelled") throw new Error("This visit was cancelled. Reopen it first.");
+  const people = await resolvePeople(db, input.assignees, v.assignees);
+  const peopleChanged = !sameAssignees(v.assignees, people);
   const date = nn(input.date);
   const crewId = await realCrew(db, input.crewId);
   const placeChanged = v.date !== date || v.crewId !== crewId;
@@ -382,11 +403,13 @@ export async function updateVisit(db: Db, actor: Actor, id: string, input: Visit
         officeNote: nn(input.officeNote),
         checklist: mergeChecks(input.checklist, v.checklist),
         edited: true,
+        // Naming people on one visit by hand keeps them: the job no longer moves this visit.
+        ...(peopleChanged ? { assignees: peopleValue(people), pinned: true } : {}),
         ...(lines && t ? { subtotalCents: t.subtotalCents, taxCents: t.taxCents, totalCents: t.totalCents, lines: { create: lineData(lines) } } : {}),
       },
     });
   });
-  await logCrm(db, actor, visitRef(id), "updated", `Visit for job #${v.job.number} edited${t && t.totalCents !== v.totalCents ? `: total ${money(v.totalCents)} to ${money(t.totalCents)}` : ""}`);
+  await logCrm(db, actor, visitRef(id), "updated", `Visit for job #${v.job.number} edited${t && t.totalCents !== v.totalCents ? `: total ${money(v.totalCents)} to ${money(t.totalCents)}` : ""}${peopleChanged ? `: ${people.length ? `given to ${assigneeNames(people)}` : "nobody named on it"}` : ""}`);
   if (placeChanged) await moveVisit(db, actor, id, { date, crewId });
   else await syncPlansFor(db, [{ crewId, date }]);
 }

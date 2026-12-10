@@ -11,6 +11,7 @@ import { TileMap, type MapPin } from "@/components/admin/crm/tile-map";
 import { clientName } from "@/lib/crm/client-shared";
 import { money, oneLineAddress } from "@/lib/crm/format";
 import { torontoDay } from "@/lib/crm/quote-shared";
+import { assigneeNames, whoLabel } from "@/lib/crm/people-shared";
 import {
   DIVISIONS, DIVISION_HEX, DIVISION_LABEL, VISIT_BADGE, VISIT_CLOSED, VISIT_STATUS_LABEL,
   addDays, addMonths, cleanYard, dayLong, dayShort, divisionHex, isYmd, monthGrid, monthLabel, weekStart, windowLabel,
@@ -57,6 +58,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     property: { select: { streetAddress: true, street2: true, city: true, lat: true, lng: true } },
     stop: { select: { id: true } },
     clientReply: true,
+    assignees: true,
   } as const;
 
   const [crews, rows, loose, yardRaw] = await Promise.all([
@@ -80,10 +82,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     client: clientName(v.customer), address: v.property ? oneLineAddress(v.property) : "", window: windowLabel(v.windowStart, v.windowEnd),
     jobNumber: v.job.number, onApp: !!v.stop, movable: !VISIT_CLOSED.includes(v.status) && v.status !== "in_progress", note: v.status === "skipped" ? v.crewNote : null,
     reply: v.status === "scheduled" ? v.clientReply : null,
+    people: assigneeNames(v.assignees),
   });
   const visits = rows.map(toBoard);
   const unscheduled = loose.map(toBoard);
   const crewName = (id: string | null) => (id ? (crews.find((c) => c.id === id)?.name ?? "Crew") : "No crew");
+  /** The crew, the people picked one by one, or both. "No crew" only when the visit has neither. */
+  const who = (v: (typeof rows)[number]) => whoLabel(v.crewId ? crewName(v.crewId) : null, v.assignees);
   const booked = rows.reduce((a, v) => a + v.subtotalCents, 0);
   const doneCount = rows.filter((v) => v.status === "completed").length;
   const query = `${crewFilter ? `&crew=${crewFilter}` : ""}${div ? `&div=${div}` : ""}`;
@@ -109,7 +114,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       const n = (seq.get(v.crewId ?? "") ?? 0) + 1;
       seq.set(v.crewId ?? "", n);
       if (v.property?.lat != null && v.property?.lng != null) {
-        pins.push({ lat: v.property.lat, lng: v.property.lng, label: String(n), color: divisionHex(v.job.division), title: `${n}. ${clientName(v.customer)} · ${v.title} · ${crewName(v.crewId)}`, href: `/admin/crm/visits/${v.id}`, dim: v.status === "completed" });
+        pins.push({ lat: v.property.lat, lng: v.property.lng, label: String(n), color: divisionHex(v.job.division), title: `${n}. ${clientName(v.customer)} · ${v.title} · ${who(v)}`, href: `/admin/crm/visits/${v.id}`, dim: v.status === "completed" });
       }
     }
   }
@@ -198,14 +203,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                       <Link href={`/admin/crm/visits/${v.id}`} className="block border-l-[3px] px-3 py-2.5" style={{ borderLeftColor: divisionHex(v.job.division) }}>
                         <span className="flex items-center justify-between gap-2"><span className="text-[14px] font-semibold text-white">{clientName(v.customer)}</span><Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge></span>
                         <span className="block text-[12.5px] text-slate-300">{v.title}</span>
-                        <span className="block text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), crewName(v.crewId), v.property ? oneLineAddress(v.property) : ""].filter(Boolean).join(" · ")}</span>
+                        <span className="block text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), who(v), v.property ? oneLineAddress(v.property) : ""].filter(Boolean).join(" · ")}</span>
                       </Link>
                     </li>
                   ))}
                 </ul>
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-left">
-                    <thead><tr><th className={th}>Window</th><th className={th}>Client</th><th className={th}>Visit</th><th className={th}>Address</th><th className={th}>Crew</th><th className={th}>Status</th><th className={`${th} text-right`}>Before tax</th></tr></thead>
+                    <thead><tr><th className={th}>Window</th><th className={th}>Client</th><th className={th}>Visit</th><th className={th}>Address</th><th className={th}>Crew or people</th><th className={th}>Status</th><th className={`${th} text-right`}>Before tax</th></tr></thead>
                     <tbody>
                       {list.map((v) => (
                         <tr key={v.id} className="border-t border-white/[0.05] hover:bg-white/[0.02]">
@@ -213,7 +218,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                           <td className={td}><Link href={`/admin/crm/visits/${v.id}`} className="font-medium text-white hover:underline">{clientName(v.customer)}</Link></td>
                           <td className={td}>{v.title}</td>
                           <td className={`${td} text-slate-400`}>{v.property ? oneLineAddress(v.property) : "No address"}</td>
-                          <td className={td}>{v.crewId ? crewName(v.crewId) : <span className="text-amber-200">No crew</span>}</td>
+                          <td className={td}>{v.crewId || assigneeNames(v.assignees) ? who(v) : <span className="text-amber-200">No crew</span>}</td>
                           <td className={td}><Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge></td>
                           <td className={`${td} text-right tabular-nums`}>{money(v.subtotalCents)}</td>
                         </tr>
@@ -244,7 +249,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                   <li key={v.id}>
                     <Link href={`/admin/crm/visits/${v.id}`} className="block border-l-[3px] px-3 py-2 hover:bg-white/[0.02]" style={{ borderLeftColor: divisionHex(v.job.division) }}>
                       <span className="block text-[13.5px] font-medium text-white">{clientName(v.customer)}</span>
-                      <span className="block truncate text-[12px] text-slate-500">{[crewName(v.crewId), v.property ? oneLineAddress(v.property) : "No address"].join(" · ")}</span>
+                      <span className="block truncate text-[12px] text-slate-500">{[who(v), v.property ? oneLineAddress(v.property) : "No address"].join(" · ")}</span>
                     </Link>
                   </li>
                 ))}

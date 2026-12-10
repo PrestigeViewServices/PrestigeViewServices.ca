@@ -22,6 +22,7 @@ import {
   updateVisit,
 } from "@/lib/crm/jobs";
 import { parseMoney } from "@/lib/crm/quote-math";
+import { sendVisitConfirmation } from "@/lib/crm/reminders";
 import { cleanYard, isYmd, jobInputSchema, optimizeOrder, visitInputSchema, workLinesSchema, type Pt } from "@/lib/crm/schedule-shared";
 import { getSetting, setSetting } from "@/lib/crm/settings";
 import type { FormState } from "./actions";
@@ -67,7 +68,7 @@ export async function createJobAction(_prev: FormState, fd: FormData): Promise<F
     const actor = await requireCrm();
     const customerId = s(fd, "customerId");
     if (!customerId) return { ok: false, message: "Choose a client first" };
-    id = await createJob(db(), actor, { customerId, title: s(fd, "title") || undefined, propertyId: s(fd, "propertyId") || null });
+    id = await createJob(db(), actor, { customerId, title: s(fd, "title") || undefined, propertyId: s(fd, "propertyId") || null, presetId: s(fd, "presetId") || null });
     touch();
   } catch (err) {
     return fail(err);
@@ -170,6 +171,28 @@ export async function visitStatusAction(_prev: FormState, fd: FormData): Promise
     await setVisitStatus(db(), actor, id, op, s(fd, "note"));
     touch([`/admin/crm/visits/${id}`]);
     return { ok: true, message: { complete: "Marked complete", skip: "Marked skipped. It is back in Unscheduled to rebook.", cancel: "Visit cancelled", reopen: "Reopened" }[op] };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Tell the client their visit is booked, by text, email or both. Only ever runs when someone presses the button. */
+export async function sendConfirmationAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const actor = await requireCrm();
+    const id = s(fd, "visitId");
+    if (!id) return { ok: false, message: "Visit not found" };
+    // `stamp` is the fingerprint of the message the page showed. Nothing goes out unless it still matches.
+    const r = await sendVisitConfirmation(db(), id, { sms: fd.get("sms") === "on", email: fd.get("email") === "on", stamp: s(fd, "stamp") }, { name: actor.name, kind: actor.kind }, { again: fd.get("again") === "on" });
+    touch([`/admin/crm/visits/${id}`]);
+    const way = (c: string) => (c === "sms" ? "text" : "email");
+    const parts: string[] = [];
+    if (r.sent.length) parts.push(`Sent to the client by ${r.sent.map(way).join(" and ")}.`);
+    if (r.test.length) parts.push(`Test mode: the ${r.test.map(way).join(" and ")} ${r.test.length > 1 ? "were" : "was"} saved under Messages. The client got nothing.`);
+    if (r.held.length) parts.push("The text is held until 8 a.m. (no texts between 8 p.m. and 8 a.m.).");
+    parts.push(...r.problems);
+    const went = r.sent.length + r.test.length + r.held.length > 0;
+    return { ok: went, message: parts.join(" ") || "Nothing was sent." };
   } catch (err) {
     return fail(err);
   }

@@ -40,6 +40,7 @@ export const automationKey = (a: Automation) => `auto.${a}`;
 /* ---------- templates ---------- */
 
 export const TEMPLATE_KINDS = [
+  "visit_booked",
   "visit_reminder_first",
   "visit_reminder_second",
   "visit_confirmed",
@@ -55,6 +56,7 @@ export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
 export type MsgChannel = "sms" | "email";
 
 export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
+  visit_booked: "Booking confirmation",
   visit_reminder_first: "First visit reminder",
   visit_reminder_second: "Second visit reminder",
   visit_confirmed: "Reply after the client confirms (C)",
@@ -67,8 +69,9 @@ export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
   payment_receipt: "Payment receipt",
 };
 
-/** Which automation switch a template belongs to. */
-export const TEMPLATE_AUTOMATION: Record<TemplateKind, Automation> = {
+/** Which automation switch a template belongs to. Null: no switch, it only ever goes when staff press send. */
+export const TEMPLATE_AUTOMATION: Record<TemplateKind, Automation | null> = {
+  visit_booked: null,
   visit_reminder_first: "visit_reminder",
   visit_reminder_second: "visit_reminder",
   visit_confirmed: "visit_reminder",
@@ -108,6 +111,13 @@ export const SAMPLE_FIELDS: Record<string, string> = Object.fromEntries(MERGE_FI
 export type TemplateText = { subject: string | null; body: string };
 
 export const DEFAULT_TEMPLATES: Record<TemplateKind, Partial<Record<MsgChannel, TemplateText>>> = {
+  visit_booked: {
+    sms: { subject: null, body: "Hi {{name}}, your {{service}} with {{business}} is booked for {{date}}, arriving {{time_window}}. Reply C to confirm or R to ask for a new time." },
+    email: {
+      subject: "Booked: {{service}} on {{date}}",
+      body: "Hi {{name}},\n\nYour {{service}} at {{address}} is booked for {{date}}, arriving {{time_window}}.\n\nIf that day does not work, reply to this email or call {{phone}} and we will find a new time.\n\nThank you,\n{{business}}",
+    },
+  },
   visit_reminder_first: {
     sms: { subject: null, body: "Hi {{name}}, a reminder that your {{service}} is booked for {{date}}, arriving {{time_window}}. Reply C to confirm or R to ask for a new time." },
     email: {

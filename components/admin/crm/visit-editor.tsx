@@ -6,6 +6,7 @@ import { adminBtn } from "@/components/admin/page-header";
 import { checklistFromText } from "@/lib/crm/schedule-shared";
 import { ActionForm, SubmitButton } from "./action-form";
 import { LinesEditor, rowsToLines, toLineRows, type LineChoice } from "./lines-editor";
+import { PeoplePicker, type PersonChoice } from "./people-picker";
 import { hint, input, label, textarea } from "./styles";
 
 export type EditorVisit = {
@@ -18,16 +19,19 @@ export type EditorVisit = {
   instructions: string | null;
   officeNote: string | null;
   checklist: string;
+  /** People picked for this visit. Empty means it goes to the crew. */
+  assignees: { id: string; name: string }[];
   lines: { name: string; description: string | null; qtyHundredths: number; unitPriceCents: number; unitCostCents: number; taxable: boolean }[];
 };
 
 /** One visit, edited on its own. After a save here, changes to the job no longer overwrite this visit. */
-export function VisitEditor({ visitId, initial, crews, catalog, showCost, locked }: { visitId: string; initial: EditorVisit; crews: { id: string; name: string }[]; catalog: LineChoice[]; showCost: boolean; locked: boolean }) {
+export function VisitEditor({ visitId, initial, crews, people, catalog, showCost, locked }: { visitId: string; initial: EditorVisit; crews: { id: string; name: string }[]; people: PersonChoice[]; catalog: LineChoice[]; showCost: boolean; locked: boolean }) {
+  const [who, setWho] = useState(() => initial.assignees.map((a) => a.id));
   const [v, setV] = useState<Omit<EditorVisit, "lines">>(initial);
   const [rows, setRows] = useState(() => toLineRows(initial.lines));
   const up = (patch: Partial<Omit<EditorVisit, "lines">>) => setV((p) => ({ ...p, ...patch }));
   const payload = JSON.stringify({
-    visit: { title: v.title, date: v.date ?? "", crewId: v.crewId ?? "", windowStart: v.windowStart ?? "", windowEnd: v.windowEnd ?? "", durationMin: v.durationMin, instructions: v.instructions ?? "", officeNote: v.officeNote ?? "", checklist: checklistFromText(v.checklist) },
+    visit: { title: v.title, date: v.date ?? "", crewId: v.crewId ?? "", windowStart: v.windowStart ?? "", windowEnd: v.windowEnd ?? "", durationMin: v.durationMin, instructions: v.instructions ?? "", officeNote: v.officeNote ?? "", checklist: checklistFromText(v.checklist), assignees: who },
     lines: rowsToLines(rows),
   });
   return (
@@ -64,9 +68,10 @@ export function VisitEditor({ visitId, initial, crews, catalog, showCost, locked
             <input id="visit-dur" className={input} inputMode="numeric" value={v.durationMin ?? ""} onChange={(e) => up({ durationMin: e.target.value ? Number(e.target.value.replace(/\D/g, "")) || 0 : null })} />
           </div>
         </div>
+        <PeoplePicker idPrefix="visit" people={people} value={who} onChange={setWho} already={initial.assignees} />
         <div>
           <p className="mb-2 text-[13px] font-semibold text-white">Work and price for this visit</p>
-          <LinesEditor rows={rows} onChange={setRows} catalog={catalog} showCost={showCost} />
+          <LinesEditor rows={rows} onChange={setRows} catalog={catalog} showCost={showCost} flagUnpriced />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
