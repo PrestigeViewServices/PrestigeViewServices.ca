@@ -70,6 +70,40 @@ test("every text names the business and says how to opt out", async () => {
   assert.equal(moduleOfKind("something_else"), null, "unknown kinds can never go live");
 });
 
+test("service texts need no opt-in but stop at STOP; promotional texts need a recorded yes", async () => {
+  const { canText, textPurpose, SERVICE_TEXT_KINDS } = await import("../lib/crm/text-consent");
+  for (const k of ["visit_booked", "visit_reminder_first", "visit_reminder_second", "visit_on_my_way", "visit_complete", "visit_confirmed", "visit_reschedule_ack", "quote_sent", "invoice_sent", "invoice_overdue", "payment_receipt", "inbox_reply"]) {
+    assert.equal(textPurpose(k), "service", k);
+  }
+  assert.equal(SERVICE_TEXT_KINDS.length, 12);
+  assert.equal(textPurpose("visit_review"), "marketing", "a review request is treated as promotional");
+  assert.equal(textPurpose("quote_followup"), "marketing", "a quote follow-up is treated as promotional");
+  assert.equal(textPurpose("spring_promo"), "marketing", "an unknown kind is never a service text");
+
+  const phone = "613-555-0101";
+  assert.deepEqual(canText({ phone, smsConsent: "unknown" }, "service"), { ok: true, basis: "service", note: "Service text, no opt-in on file." });
+  assert.deepEqual(canText({ phone, smsConsent: "granted" }, "service"), { ok: true, basis: "consent", note: "Client agreed to texts." });
+  assert.equal(canText({ phone, smsConsent: "granted" }, "marketing").ok, true);
+  const stop = canText({ phone, smsConsent: "revoked" }, "service");
+  assert.equal(stop.ok, false);
+  assert.equal(!stop.ok && stop.why, "This client replied STOP, so texts cannot be sent. Email or call instead.");
+  assert.equal(canText({ phone, smsConsent: "revoked" }, "marketing").ok, false);
+  const promo = canText({ phone, smsConsent: "unknown" }, "marketing");
+  assert.equal(!promo.ok && promo.reason, "no_consent");
+  const none = canText({ phone: null, smsConsent: "granted" }, "service");
+  assert.equal(!none.ok && none.reason, "no_number");
+  assert.equal(canText({ phone: "  ", smsConsent: "unknown" }, "service").ok, false);
+  assert.equal(canText(null, "service").ok, false);
+});
+
+test("the opt-out line is added once, also to a body that already ends with it", async () => {
+  const { smsText } = await import("../lib/crm/messaging");
+  const once = smsText("Hi Avery, your lawn mowing is booked for Thursday.");
+  assert.equal(once, "Prestige View Services: Hi Avery, your lawn mowing is booked for Thursday. Reply STOP to opt out.");
+  assert.equal(smsText(smsText(once)), once);
+  assert.equal(smsText("Prestige View Services: reply STOP to stop texts."), "Prestige View Services: reply STOP to stop texts.");
+});
+
 test("Toronto wall-clock conversion round-trips, including across the clock change", async () => {
   const { torontoLocalToDate, dateToTorontoLocal } = await import("../lib/crm/format");
   assert.equal(torontoLocalToDate("2026-12-08T09:30")!.toISOString(), "2026-12-08T14:30:00.000Z");

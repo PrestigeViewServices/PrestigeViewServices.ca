@@ -9,6 +9,7 @@ import { torontoDay } from "./quote-shared";
 import { templateFor, visitFields } from "./reminders";
 import { fillTemplate } from "./messaging";
 import { dayShort } from "./schedule-shared";
+import { canText } from "./text-consent";
 
 /**
  * The inbox: one conversation per client, holding incoming texts, staff
@@ -193,8 +194,12 @@ export async function sendReply(db: Db, actor: Actor, raw: unknown, opts: { send
   if (input.channel === "sms") {
     const to = c?.phone ?? thread.phone;
     if (!to) throw new Error("There is no phone number on file for this client");
-    if (c && c.smsConsent !== "granted") throw new Error(c.smsConsent === "revoked" ? "This client replied STOP, so texts cannot be sent. Email or call instead." : "This client has not agreed to texts yet. Record their consent on the client page first.");
-    if (!c) throw new Error("This number is not linked to a client yet. Add them as a client (with text consent) before replying.");
+    // A reply to a client is a service text: no recorded opt-in needed, but never after STOP.
+    if (c) {
+      const check = canText(c, "service");
+      if (!check.ok) throw new Error(check.why);
+    }
+    if (!c) throw new Error("This number is not linked to a client yet. Add them as a client before replying.");
   } else if (!c?.email) throw new Error("There is no email on file for this client");
 
   const to = input.channel === "sms" ? (c!.phone as string) : (c!.email as string);

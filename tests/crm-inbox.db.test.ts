@@ -114,16 +114,56 @@ test("first reminder two mornings before, second the morning before, each exactl
   assert.deepEqual(kinds, ["visit_reminder_first:email", "visit_reminder_first:sms", "visit_reminder_second:email", "visit_reminder_second:sms"]);
 });
 
-test("no consent means no text; a client who prefers texts gets only the text", { skip }, async () => {
+test("a reminder is a service text: no opt-in needed, never after STOP; a client who prefers texts gets only the text", { skip }, async () => {
   const { runVisitReminders } = await import("../lib/crm/reminders");
+  const { deliverDue } = await import("../lib/crm/messaging");
+  await goLive();
   await turnOn("visit_reminder");
-  const noConsent = await client({ smsConsent: "unknown" });
+  const unknown = await client({ smsConsent: "unknown" });
+  const stopped = await client({ smsConsent: "revoked" });
   const prefersText = await client({ contactPref: "sms" });
-  const a = await visit(noConsent);
+  const a = await visit(unknown);
+  const s = await visit(stopped);
   const b = await visit(prefersText);
   await runVisitReminders(db, at("2027-06-08"));
-  assert.deepEqual((await outbox({ entityId: a.id })).map((o) => o.channel), ["email"]);
+  assert.deepEqual((await outbox({ entityId: a.id })).map((o) => o.channel).sort(), ["email", "sms"]);
+  assert.deepEqual((await outbox({ entityId: s.id })).map((o) => o.channel), ["email"]);
   assert.deepEqual((await outbox({ entityId: b.id })).map((o) => o.channel), ["sms"]);
+
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  const text = sent.find((m) => m.channel === "sms" && m.to === unknown.e164);
+  assert.ok(text, "the client with no opt-in on file gets the reminder text");
+  assert.match(text!.text, /^Prestige View Services: .* Reply STOP to opt out\.$/);
+  assert.equal(text!.text.match(/Reply STOP/g)!.length, 1, "the opt-out line is there once");
+  const row = (await outbox({ entityId: a.id, channel: "sms" }))[0];
+  assert.equal(row.status, "sent");
+  assert.match(row.detail ?? "", /Service text, no opt-in on file/);
+  const granted = (await outbox({ entityId: b.id, channel: "sms" }))[0];
+  assert.match(granted.detail ?? "", /Client agreed to texts/);
+});
+
+test("a review request is promotional: no text without a recorded yes, email instead", { skip }, async () => {
+  const { onVisitCompleted } = await import("../lib/crm/reminders");
+  const { setSetting } = await import("../lib/crm/settings");
+  await turnOn("review_request");
+  await setSetting(db, "reviews.settings", { url: "https://example.com/review", delayHours: 2 });
+  const c = await client({ smsConsent: "unknown", contactPref: "sms" });
+  const v = await visit(c);
+  const now = at("2027-06-10", "15:00");
+  await db.crmVisit.update({ where: { id: v.id }, data: { status: "completed", completedAt: now } });
+  await onVisitCompleted(db, v.id, now, senders);
+  assert.deepEqual((await outbox({ kind: "visit_review" })).map((o) => o.channel), ["email"]);
+});
+
+test("a promotional text already queued is skipped when the client never agreed", { skip }, async () => {
+  const { queueMessage, deliverDue } = await import("../lib/crm/messaging");
+  await goLive();
+  const c = await client({ smsConsent: "unknown" });
+  const q = await queueMessage(db, { channel: "sms", to: c.phone!, body: "How did we do?", kind: "visit_review", dedupeKey: `t:review:${c.id}`, customerId: c.id });
+  const r = await deliverDue(db, { now: at("2027-06-08"), senders, onlyIds: [q.id] });
+  assert.equal(r.skipped, 1);
+  assert.equal(sent.length, 0);
+  assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: q.id } })).detail ?? "", /promotional text/);
 });
 
 test("a service type's own schedule and wording are used", { skip }, async () => {
@@ -303,10 +343,25 @@ test("a reply from the inbox goes through the outbox; a note never does", { skip
   assert.equal(msg.authorName, "Test Owner");
 });
 
+test("a staff reply by text goes to a client with no opt-in on file; STOP still blocks it", { skip }, async () => {
+  const { sendReply, threadForCustomer } = await import("../lib/crm/inbox");
+  await goLive();
+  const c = await client({ smsConsent: "unknown" });
+  const threadId = await threadForCustomer(db, c.id);
+  const r = await sendReply(db, OWNER, { threadId, channel: "sms", body: "We can do Tuesday at 9." }, { senders, now: at("2027-06-08") });
+  assert.equal(r.note, "Sent.");
+  assert.deepEqual(sent.map((s) => [s.channel, s.to]), [["sms", c.e164]]);
+  assert.match(sent[0].text, /^Prestige View Services: We can do Tuesday at 9\. Reply STOP to opt out\.$/);
+
+  await db.customer.update({ where: { id: c.id }, data: { smsConsent: "revoked" } });
+  await assert.rejects(() => sendReply(db, OWNER, { threadId, channel: "sms", body: "Hello?" }, { senders, now: at("2027-06-08") }), /replied STOP, so texts cannot be sent\. Email or call instead\./);
+  assert.equal(sent.length, 1);
+});
+
 test("a text reply at night waits for 8 a.m.", { skip }, async () => {
   const { sendReply, threadForCustomer } = await import("../lib/crm/inbox");
   await goLive();
-  const c = await client();
+  const c = await client({ smsConsent: "unknown" }); // a service text with no opt-in on file still keeps quiet hours
   const threadId = await threadForCustomer(db, c.id);
   const r = await sendReply(db, OWNER, { threadId, channel: "sms", body: "See you tomorrow." }, { senders, now: at("2027-06-09", "02:30") }); // 10:30 p.m. Toronto
   assert.match(r.note, /Held until 8 a\.m\./);

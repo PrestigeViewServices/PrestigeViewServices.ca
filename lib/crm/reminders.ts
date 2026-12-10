@@ -21,14 +21,17 @@ import {
 import { torontoDay } from "./quote-shared";
 import { addDays, dayLong, windowLabel } from "./schedule-shared";
 import { getSetting, moduleSource, setSetting } from "./settings";
+import { canText, TEXT_BLOCKED, type TextPurpose } from "./text-consent";
 
 /**
  * Automatic messages about visits: reminders, on my way, job complete and
  * review requests.
  *
  * Every automation is OFF until an owner switches it on. Everything goes
- * through the outbox, so test mode, consent, quiet hours and the
- * never-send-twice key all apply here without being repeated.
+ * through the outbox, so test mode, the STOP and consent rules, quiet hours
+ * and the never-send-twice key all apply here without being repeated.
+ * Reminders, on my way and job complete are service texts (no opt-in needed,
+ * never after STOP); the review request is promotional and needs consent.
  *
  * The hooks (`onVisit...`) are called from the crew app and the schedule.
  * They never throw: a message problem must not stop a crew closing a stop.
@@ -125,8 +128,8 @@ export function visitFields(v: VisitForMessage, extra: Record<string, string> = 
 }
 
 /** The ways this client can be reached, honouring how they prefer to hear from us. */
-function channelsFor(c: VisitForMessage["customer"], allow: { sms: boolean; email: boolean }): MsgChannel[] {
-  const sms = allow.sms && !!c.phone && c.smsConsent === "granted";
+function channelsFor(c: VisitForMessage["customer"], allow: { sms: boolean; email: boolean }, purpose: TextPurpose = "service"): MsgChannel[] {
+  const sms = allow.sms && canText(c, purpose).ok;
   const email = allow.email && !!c.email;
   if (c.contactPref === "sms" && sms) return ["sms"];
   if (c.contactPref === "email" && email) return ["email"];
@@ -250,7 +253,8 @@ export async function onVisitCompleted(db: Db, visitId: string, now: Date = new 
       const recent = review.url ? await db.crmOutbox.count({ where: { customerId: v.customerId, kind: "visit_review", sendAfter: { gte: since }, status: { not: "skipped" } } }) : 1;
       if (review.url && recent === 0) {
         // One request, by the way they prefer. A review request is a courtesy ask, so the email-marketing opt-out applies.
-        const ways = channelsFor(v.customer, { sms: true, email: v.customer.emailMarketingOk });
+        // A text one is promotional, so it needs the client's recorded yes to texts.
+        const ways = channelsFor(v.customer, { sms: true, email: v.customer.emailMarketingOk }, "marketing");
         const channel = ways[0];
         if (channel) await queueVisitMessage(db, v, "visit_review", channel, `visit:${v.id}:review`, { sendAfter: new Date(now.getTime() + review.delayHours * 3_600_000), extra: { review_link: review.url } });
       }
@@ -287,7 +291,8 @@ export async function clearClientReply(db: Db, visitId: string, by: { name: stri
 
 /* ---------- booking confirmation (only ever sent when staff press it) ---------- */
 
-export type ConfirmChannelState = "ok" | "no_number" | "no_consent" | "no_address" | "not_set_up" | "no_wording";
+/** `opted_out`: the client replied STOP. A booking confirmation is a service text, so no recorded opt-in is needed. */
+export type ConfirmChannelState = "ok" | "no_number" | "opted_out" | "no_address" | "not_set_up" | "no_wording";
 
 export type ConfirmChannel = {
   state: ConfirmChannelState;
@@ -334,7 +339,7 @@ type ConfirmOpts = { now?: Date; ready?: Ready };
 
 const WHY_NOT: Record<Exclude<ConfirmChannelState, "ok" | "not_set_up">, string> = {
   no_number: "There is no mobile number on the client's file.",
-  no_consent: "This client has not agreed to texts. Record their consent on the client page first.",
+  opted_out: TEXT_BLOCKED.opted_out,
   no_address: "There is no email address on the client's file.",
   no_wording: "There is no wording for this message. Add it under Messages.",
 };
@@ -366,8 +371,10 @@ async function inspectConfirmation(db: Db, visitId: string, opts: ConfirmOpts = 
   const earlier: Record<MsgChannel, number> = { sms: 0, email: 0 };
   const channel = async (c: MsgChannel): Promise<ConfirmChannel> => {
     const off = (state: ConfirmChannelState, why: string): ConfirmChannel => ({ state, why, to: null, subject: null, body: null, already: false, notes: [] });
-    if (c === "sms" && !v.customer.phone) return off("no_number", WHY_NOT.no_number);
-    if (c === "sms" && v.customer.smsConsent !== "granted") return off("no_consent", WHY_NOT.no_consent);
+    if (c === "sms") {
+      const check = canText(v.customer, "service");
+      if (!check.ok) return check.reason === "no_number" ? off("no_number", WHY_NOT.no_number) : off("opted_out", WHY_NOT.opted_out);
+    }
     if (c === "email" && !v.customer.email) return off("no_address", WHY_NOT.no_address);
     // With no provider a live message could only fail, so it is refused up front and said plainly.
     if (live && !ready[c]) return off("not_set_up", SENDER_MISSING[c]);
@@ -410,7 +417,7 @@ export async function confirmationPreview(db: Db, visitId: string, opts: Confirm
  * details, the wording or test mode changed since, nothing is sent and they
  * are asked to read it again.
  *
- * It still goes through the outbox, so test mode, consent and quiet hours
+ * It still goes through the outbox, so test mode, the STOP rule and quiet hours
  * apply exactly as they do everywhere else. A channel with no provider is
  * refused with the reason instead of being queued to fail.
  *

@@ -324,11 +324,17 @@ test("sending: staff press sends in live mode; test mode goes to the owner only;
   assert.ok(mail, "the client gets the email in live mode");
   assert.match(mail!.text, /https:\/\/example\.test\/pay\/[a-z0-9]+-[A-Za-z0-9_-]{22}/);
   assert.match(mail!.text, /\$67\.80/);
-  // No consent, no text.
+  // An invoice is a service text: no opt-in on file is fine...
+  await db.customer.update({ where: { id: c.id }, data: { smsConsent: "unknown" } });
+  sent.length = 0;
+  const u = await inv.sendInvoice(db, OWNER, id, { email: false, sms: true }, { senders, now: new Date("2027-06-04T15:08:00Z") });
+  assert.equal(u.queued, 1);
+  assert.equal(sent.filter((m) => m.channel === "sms").length, 1, "the text reaches a client with no opt-in on file");
+  // ...but a client who replied STOP gets no text.
   await db.customer.update({ where: { id: c.id }, data: { smsConsent: "revoked" } });
   const r = await inv.sendInvoice(db, OWNER, id, { email: false, sms: true }, { senders, now: new Date("2027-06-04T15:10:00Z") });
   assert.equal(r.queued, 0);
-  assert.match(r.note, /not agreed to texts/);
+  assert.match(r.note, /replied STOP/);
 });
 
 test("receipts go out only when the owner has switched them on", { skip }, async () => {

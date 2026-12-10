@@ -14,7 +14,7 @@ type Channel = "sms" | "email" | "note";
 /**
  * The reply box at the bottom of a conversation: text, email or internal
  * note, with saved replies. `blocked` explains why a channel cannot be used
- * (no number, no consent, replied STOP) instead of hiding it.
+ * (no number, replied STOP, not linked to a client) instead of hiding it.
  */
 export function ReplyBox({
   threadId,

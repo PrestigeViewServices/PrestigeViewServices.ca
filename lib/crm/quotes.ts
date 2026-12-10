@@ -8,6 +8,7 @@ import { fillTemplate, queueMessage } from "./messaging";
 import { guessCategory } from "./catalog";
 import { syncJobVisits } from "./jobs";
 import { getSetting } from "./settings";
+import { canText } from "./text-consent";
 import { isIncluded, packagesIn, quoteTotals, type MathLine, type PackageKey } from "./quote-math";
 import {
   DEFAULT_FOLLOW_UPS,
@@ -203,9 +204,11 @@ export async function sendQuote(db: Db, actor: Actor, id: string, via: { email: 
       if (r.created) queuedIds.push(r.id);
     }
   }
+  // Sending a quote the client asked for is a service text: no recorded opt-in needed, never after STOP.
+  const smsCheck = canText(q.customer, "service");
   if (via.sms) {
     if (!q.customer.phone) notes.push("No phone on file, so no text was queued.");
-    else if (q.customer.smsConsent !== "granted") notes.push("This client has not agreed to texts, so no text was queued.");
+    else if (!smsCheck.ok) notes.push("This client replied STOP to texts, so no text was queued.");
     else {
       const r = await queueMessage(db, {
         channel: "sms", to: q.customer.phone, kind: "quote_sent", entityType: "CrmQuote", entityId: q.id, customerId: q.customerId, createdByName: actor.name,
@@ -228,7 +231,7 @@ export async function sendQuote(db: Db, actor: Actor, id: string, via: { email: 
     },
   });
   if (q.requestId) await db.crmRequest.updateMany({ where: { id: q.requestId, status: { in: ["new", "assessment_scheduled"] } }, data: { status: "quoted" } });
-  const how = [via.email && q.customer.email ? "email" : null, via.sms && q.customer.phone && q.customer.smsConsent === "granted" ? "text" : null].filter(Boolean).join(" and ");
+  const how = [via.email && q.customer.email ? "email" : null, via.sms && smsCheck.ok ? "text" : null].filter(Boolean).join(" and ");
   await logCrm(db, actor, ref(id), "sent", `Quote #${q.number} ${first ? "sent" : "sent again"}${how ? ` by ${how}` : " (link only, no message queued)"} for ${money(q.totalCents)}`);
   return { queuedIds, notes, link: fields.link };
 }
@@ -451,7 +454,8 @@ export async function runQuoteFollowUps(db: Db, now: Date = new Date()): Promise
       });
       if (r.created) queued++;
     }
-    if (settings.sms && q.customer.phone && q.customer.smsConsent === "granted") {
+    // A follow-up nudges the client to buy, so it is treated as promotional: it needs their recorded yes to texts.
+    if (settings.sms && q.customer.phone && canText(q.customer, "marketing").ok) {
       const r = await queueMessage(db, {
         channel: "sms", to: q.customer.phone, kind: "quote_followup", entityType: "CrmQuote", entityId: q.id, customerId: q.customerId, createdByName: "Automatic follow-up",
         body: fillTemplate(QUOTE_TEMPLATES.followSms, fields), dedupeKey: `${key}:sms`,

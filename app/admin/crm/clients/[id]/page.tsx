@@ -875,7 +875,7 @@ export default async function ClientPage({
 
       {tab === "messages" && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <Panel title="Text consent" subtitle="Client texts only ever go to people marked as agreed">
+          <Panel title="Text consent" subtitle="Visit, quote and invoice texts go unless they replied STOP. Promotional texts only go to clients marked as agreed.">
             <p className="mb-3 flex flex-wrap items-center gap-2 text-[13.5px] text-slate-300">
               <Badge cls={CONSENT_BADGE[client.smsConsent]}>{SMS_CONSENT_LABEL[client.smsConsent as SmsConsent] ?? client.smsConsent}</Badge>
               {client.smsConsentAt && <span className="text-slate-500">{day(client.smsConsentAt)}</span>}

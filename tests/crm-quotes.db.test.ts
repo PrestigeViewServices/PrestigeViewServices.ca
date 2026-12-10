@@ -190,17 +190,20 @@ test("live needs BOTH switches: messaging live and the quotes module on CRM", { 
   }
 });
 
-test("texts: held overnight, and never sent without consent, even when live", { skip }, async () => {
+test("texts: held overnight; a quote goes with no opt-in on file, never after STOP; a follow-up needs a recorded yes", { skip }, async () => {
   const { queueMessage, deliverDue, setMessagingMode } = await import("../lib/crm/messaging");
   const { setModuleSource } = await import("../lib/crm/settings");
   await setMessagingMode(db, "live", "Test Owner");
   await setModuleSource(db, "quotes", "crm", "Test Owner");
   try {
     const yes = await db.customer.create({ data: { firstName: "Yes", phone: "613-555-0111", smsConsent: "granted" } });
-    const no = await db.customer.create({ data: { firstName: "No", phone: "613-555-0112", smsConsent: "unknown" } });
+    const no = await db.customer.create({ data: { firstName: "No", phone: "613-555-0112", smsConsent: "revoked" } });
+    const unknown = await db.customer.create({ data: { firstName: "Unknown", phone: "613-555-0113", smsConsent: "unknown" } });
     const key = Math.random().toString(36).slice(2);
     const a = await queueMessage(db, { channel: "sms", to: yes.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:a`, customerId: yes.id, sendAfter: NIGHT });
     const b = await queueMessage(db, { channel: "sms", to: no.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:b`, customerId: no.id, sendAfter: NIGHT });
+    const c = await queueMessage(db, { channel: "sms", to: unknown.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:c`, customerId: unknown.id, sendAfter: NIGHT });
+    const d = await queueMessage(db, { channel: "sms", to: unknown.phone!, body: "Still thinking it over?", kind: "quote_followup", dedupeKey: `t:${key}:d`, customerId: unknown.id, sendAfter: NIGHT });
     assert.equal((await queueMessage(db, { channel: "sms", to: yes.phone!, body: "again", kind: "quote_sent", dedupeKey: `t:${key}:a` })).created, false, "same key, not queued twice");
 
     const night = recorder();
@@ -212,11 +215,17 @@ test("texts: held overnight, and never sent without consent, even when live", { 
     assert.equal(held.sendAfter.toISOString(), "2026-12-05T13:00:00.000Z", "8 a.m. Toronto the next morning");
 
     const morning = recorder();
-    const s2 = await deliverDue(db, { now: new Date("2026-12-05T13:00:00Z"), senders: morning.senders, onlyIds: [a.id, b.id] });
-    assert.equal(s2.sent, 1);
-    assert.equal(s2.skipped, 1);
-    assert.deepEqual(morning.sent.map((m) => m.to), ["+16135550111"]);
-    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: b.id } })).detail ?? "", /not agreed to texts/);
+    const s1b = await deliverDue(db, { now: NIGHT, senders: night.senders, onlyIds: [c.id] });
+    assert.equal(s1b.waiting, 1, "a service text with no opt-in on file still waits for 8 a.m.");
+    assert.equal(night.sent.length, 0);
+
+    const s2 = await deliverDue(db, { now: new Date("2026-12-05T13:00:00Z"), senders: morning.senders, onlyIds: [a.id, b.id, c.id, d.id] });
+    assert.equal(s2.sent, 2);
+    assert.equal(s2.skipped, 2);
+    assert.deepEqual(morning.sent.map((m) => m.to).sort(), ["+16135550111", "+16135550113"]);
+    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: b.id } })).detail ?? "", /replied STOP/);
+    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: c.id } })).detail ?? "", /Service text, no opt-in on file/);
+    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: d.id } })).detail ?? "", /promotional text/);
   } finally {
     await setMessagingMode(db, "test", "Test Owner");
     await setModuleSource(db, "quotes", "jobber", "Test Owner");

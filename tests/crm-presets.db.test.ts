@@ -417,19 +417,53 @@ test("a page opened in test mode cannot send for real after messaging goes live"
   assert.equal(sent.length, 0);
 });
 
-test("a client with no number, no text consent or no email is told apart, in words, and nothing is queued for that way", { skip }, async () => {
+test("a booking confirmation is a service text: it goes with no opt-in on file", { skip }, async () => {
   const { confirmationPreview, sendVisitConfirmation } = await import("../lib/crm/reminders");
   await goLive();
-  const noConsent = await client({ smsConsent: "unknown" });
-  const v1 = await visit(noConsent);
+  const unknown = await client({ smsConsent: "unknown" });
+  const v = await visit(unknown);
+  const p = (await confirmationPreview(db, v.id, { now: NOW, ready: READY }))!;
+  assert.equal(p.sms.state, "ok");
+  assert.equal(p.sms.why, null);
+  assert.match(p.sms.body ?? "", /^Prestige View Services: .* Reply STOP to opt out\.$/);
+  const r = await sendVisitConfirmation(db, v.id, { sms: true, email: true, stamp: p.stamp }, OWNER, { now: NOW, senders, ready: READY });
+  assert.deepEqual(r.sent.sort(), ["email", "sms"]);
+  assert.deepEqual(r.problems, []);
+  const text = sent.find((m) => m.channel === "sms")!;
+  assert.equal(text.text, p.sms.body, "exactly what the preview showed");
+  assert.equal(text.text.match(/Reply STOP/g)!.length, 1, "the opt-out line is there once");
+  const row = (await outbox()).find((x) => x.channel === "sms")!;
+  assert.match(row.detail ?? "", /Service text, no opt-in on file/);
+});
+
+test("a booking confirmation by text is held overnight, even with no opt-in needed", { skip }, async () => {
+  const { confirmationPreview, sendVisitConfirmation } = await import("../lib/crm/reminders");
+  await goLive();
+  const night = new Date("2027-06-02T03:00:00Z"); // 11 p.m. Toronto
+  const v = await visit(await client({ smsConsent: "unknown" }));
+  const p = (await confirmationPreview(db, v.id, { now: night, ready: READY }))!;
+  assert.equal(p.sms.state, "ok");
+  const r = await sendVisitConfirmation(db, v.id, { sms: true, email: false, stamp: p.stamp }, OWNER, { now: night, senders, ready: READY });
+  assert.deepEqual(r.held, ["sms"]);
+  assert.equal(sent.length, 0);
+  const [row] = await outbox();
+  assert.equal(row.status, "queued");
+  assert.equal(row.sendAfter.toISOString(), "2027-06-02T12:00:00.000Z");
+});
+
+test("a client with no number, who replied STOP, or with no email is told apart, in words, and nothing is queued for that way", { skip }, async () => {
+  const { confirmationPreview, sendVisitConfirmation } = await import("../lib/crm/reminders");
+  await goLive();
+  const stopped = await client({ smsConsent: "revoked" });
+  const v1 = await visit(stopped);
   const p1 = (await confirmationPreview(db, v1.id, { now: NOW, ready: READY }))!;
-  assert.equal(p1.sms.state, "no_consent");
-  assert.match(p1.sms.why ?? "", /has not agreed to texts/);
+  assert.equal(p1.sms.state, "opted_out");
+  assert.equal(p1.sms.why, "This client replied STOP, so texts cannot be sent. Email or call instead.");
   assert.equal(p1.sms.body, null);
   assert.equal(p1.email.state, "ok");
   const r1 = await sendVisitConfirmation(db, v1.id, { sms: true, email: true, stamp: p1.stamp }, OWNER, { now: NOW, senders, ready: READY });
   assert.deepEqual(r1.sent, ["email"]);
-  assert.deepEqual(r1.problems, ["No text sent. This client has not agreed to texts. Record their consent on the client page first."]);
+  assert.deepEqual(r1.problems, ["No text sent. This client replied STOP, so texts cannot be sent. Email or call instead."]);
   assert.deepEqual((await outbox()).map((x) => x.channel), ["email"]);
 
   const bare = await client({ phone: null, email: null });

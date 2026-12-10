@@ -31,6 +31,7 @@ import { isIncluded, lineTotalCents, packagesIn, quoteTotals, type MathLine } fr
 import { PACKAGE_LABEL, QUOTE_BADGE, QUOTE_EDITABLE, QUOTE_OPEN, QUOTE_STATUS_LABEL, isExpired, type QuoteStatus } from "@/lib/crm/quote-shared";
 import { followUpSettings, quoteLink } from "@/lib/crm/quotes";
 import { moduleSource } from "@/lib/crm/settings";
+import { canText as textAllowed } from "@/lib/crm/text-consent";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Quote" };
@@ -81,7 +82,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const link = quoteLink(q);
   const expired = isExpired(q.validUntil);
   const reallyLive = mode === "live" && quotesSource === "crm";
-  const canText = !!q.customer.phone && q.customer.smsConsent === "granted";
+  // A quote the client asked for is a service text: it goes unless they replied STOP.
+  const canText = textAllowed(q.customer, "service").ok;
   const packages = packagesIn(q.lines as MathLine[]);
   const totals = quoteTotals(q.lines as MathLine[], q);
 
@@ -130,7 +132,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
                   <span className="min-w-0">
                     Text
                     <span className="block text-[12px] text-slate-500">
-                      {!q.customer.phone ? "No phone on file" : q.customer.smsConsent === "granted" ? q.customer.phone : q.customer.smsConsent === "revoked" ? "They said no to texts" : "They have not agreed to texts yet"}
+                      {!q.customer.phone ? "No phone on file" : q.customer.smsConsent === "revoked" ? "They replied STOP to texts" : q.customer.phone}
                     </span>
                   </span>
                 </label>
