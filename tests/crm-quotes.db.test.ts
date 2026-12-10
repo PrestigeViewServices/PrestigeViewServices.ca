@@ -41,7 +41,7 @@ before(async () => {
   if (!usable) return;
   process.env.DATABASE_URL = url;
   db = new PrismaClient({ datasources: { db: { url } } });
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmCatalogItem", "CrmOutbox", "CrmSetting", "JobberRecord", "ActivityLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "CrmCatalogItem", "CrmOutbox", "CrmSetting", "JobberRecord", "ActivityLog" RESTART IDENTITY CASCADE');
 });
 
 after(async () => {
@@ -99,6 +99,41 @@ test("a website request never overrides a client who said no to texts", { skip }
   const r = await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Emery", phone: "6135550166", smsOk: true }));
   assert.equal(r.customerId, c.id);
   assert.equal((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).smsConsent, "revoked");
+});
+
+test("a website request can never clear a STOP or record a yes over one", { skip }, async () => {
+  const { intakePublicRequest } = await import("../lib/crm/requests");
+  const { publicRequestSchema } = await import("../lib/crm/quote-shared");
+  const { syncPrimaryMethods } = await import("../lib/crm/clients");
+  const { numberOptedOut, recordNumberChoice } = await import("../lib/crm/opt-out");
+  // A client whose number replied STOP (kept by number; the client record was never updated, as after the migration).
+  const c = await db.customer.create({ data: { firstName: "Harper", lastName: "Stopwell", email: "harper.stopwell@example.com", phone: "613-555-0171", smsConsent: "unknown" } });
+  await syncPrimaryMethods(db, c.id);
+  await recordNumberChoice(db, "613-555-0171", true, "Replied STOP by text");
+  const outboxBefore = await db.crmOutbox.count();
+
+  // Someone uses their email with a different phone and ticks "texts OK".
+  const r = await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Harper", email: "harper.stopwell@example.com", phone: "613-555-0172", smsOk: true }));
+  assert.equal(r.customerId, c.id);
+  assert.equal(await numberOptedOut(db, "613-555-0171"), true, "the STOP stays");
+  const after = await db.customer.findUniqueOrThrow({ where: { id: c.id } });
+  assert.notEqual(after.smsConsent, "granted");
+  assert.equal(after.smsConsent, "revoked", "the STOP on file now shows on the client");
+  assert.equal(await db.crmOutbox.count(), outboxBefore, "nothing is queued to be texted");
+
+  // A number typed on the form that replied STOP itself is not turned into a yes either.
+  const d = await db.customer.create({ data: { firstName: "Quinn", lastName: "Sample", email: "quinn.sample@example.com", smsConsent: "unknown" } });
+  await syncPrimaryMethods(db, d.id);
+  await recordNumberChoice(db, "613-555-0173", true, "Replied STOP by text");
+  await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Quinn", email: "quinn.sample@example.com", phone: "613-555-0173", smsOk: true }));
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: d.id } })).smsConsent, "unknown");
+  assert.equal(await numberOptedOut(db, "613-555-0173"), true);
+
+  // Even a client already marked "granted" by the form is not allowed to clear anything: only staff can.
+  const e = await db.customer.create({ data: { firstName: "Rowan", lastName: "Sample", email: "rowan.sample@example.com", phone: "613-555-0174", smsConsent: "unknown" } });
+  await syncPrimaryMethods(db, e.id);
+  await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Rowan", email: "rowan.sample@example.com", phone: "613-555-0174", smsOk: true }));
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: e.id } })).smsConsent, "granted", "no STOP anywhere: the box still records a yes");
 });
 
 test("the website form refuses a submission with no way to reach the person", { skip: false }, async () => {
@@ -190,17 +225,20 @@ test("live needs BOTH switches: messaging live and the quotes module on CRM", { 
   }
 });
 
-test("texts: held overnight, and never sent without consent, even when live", { skip }, async () => {
+test("texts: held overnight; a quote goes with no opt-in on file, never after STOP; a follow-up needs a recorded yes", { skip }, async () => {
   const { queueMessage, deliverDue, setMessagingMode } = await import("../lib/crm/messaging");
   const { setModuleSource } = await import("../lib/crm/settings");
   await setMessagingMode(db, "live", "Test Owner");
   await setModuleSource(db, "quotes", "crm", "Test Owner");
   try {
     const yes = await db.customer.create({ data: { firstName: "Yes", phone: "613-555-0111", smsConsent: "granted" } });
-    const no = await db.customer.create({ data: { firstName: "No", phone: "613-555-0112", smsConsent: "unknown" } });
+    const no = await db.customer.create({ data: { firstName: "No", phone: "613-555-0112", smsConsent: "revoked" } });
+    const unknown = await db.customer.create({ data: { firstName: "Unknown", phone: "613-555-0113", smsConsent: "unknown" } });
     const key = Math.random().toString(36).slice(2);
     const a = await queueMessage(db, { channel: "sms", to: yes.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:a`, customerId: yes.id, sendAfter: NIGHT });
     const b = await queueMessage(db, { channel: "sms", to: no.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:b`, customerId: no.id, sendAfter: NIGHT });
+    const c = await queueMessage(db, { channel: "sms", to: unknown.phone!, body: "Your quote is ready", kind: "quote_sent", dedupeKey: `t:${key}:c`, customerId: unknown.id, sendAfter: NIGHT });
+    const d = await queueMessage(db, { channel: "sms", to: unknown.phone!, body: "Still thinking it over?", kind: "quote_followup", dedupeKey: `t:${key}:d`, customerId: unknown.id, sendAfter: NIGHT });
     assert.equal((await queueMessage(db, { channel: "sms", to: yes.phone!, body: "again", kind: "quote_sent", dedupeKey: `t:${key}:a` })).created, false, "same key, not queued twice");
 
     const night = recorder();
@@ -212,11 +250,17 @@ test("texts: held overnight, and never sent without consent, even when live", { 
     assert.equal(held.sendAfter.toISOString(), "2026-12-05T13:00:00.000Z", "8 a.m. Toronto the next morning");
 
     const morning = recorder();
-    const s2 = await deliverDue(db, { now: new Date("2026-12-05T13:00:00Z"), senders: morning.senders, onlyIds: [a.id, b.id] });
-    assert.equal(s2.sent, 1);
-    assert.equal(s2.skipped, 1);
-    assert.deepEqual(morning.sent.map((m) => m.to), ["+16135550111"]);
-    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: b.id } })).detail ?? "", /not agreed to texts/);
+    const s1b = await deliverDue(db, { now: NIGHT, senders: night.senders, onlyIds: [c.id] });
+    assert.equal(s1b.waiting, 1, "a service text with no opt-in on file still waits for 8 a.m.");
+    assert.equal(night.sent.length, 0);
+
+    const s2 = await deliverDue(db, { now: new Date("2026-12-05T13:00:00Z"), senders: morning.senders, onlyIds: [a.id, b.id, c.id, d.id] });
+    assert.equal(s2.sent, 2);
+    assert.equal(s2.skipped, 2);
+    assert.deepEqual(morning.sent.map((m) => m.to).sort(), ["+16135550111", "+16135550113"]);
+    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: b.id } })).detail ?? "", /replied STOP/);
+    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: c.id } })).detail ?? "", /Service text, no opt-in on file/);
+    assert.match((await db.crmOutbox.findUniqueOrThrow({ where: { id: d.id } })).detail ?? "", /promotional text/);
   } finally {
     await setMessagingMode(db, "test", "Test Owner");
     await setModuleSource(db, "quotes", "jobber", "Test Owner");
@@ -314,6 +358,34 @@ test("follow-ups: off by default, then one per step, never twice", { skip }, asy
   } finally {
     await setSetting(db, "auto.quoteFollowUps", { on: false, days: [3, 7, 14], email: true, sms: true });
   }
+});
+
+test("a quote follow-up is promotional: no text to a client who was never asked, email still goes", { skip }, async () => {
+  const { sendQuote, runQuoteFollowUps } = await import("../lib/crm/quotes");
+  const { setSetting } = await import("../lib/crm/settings");
+  await db.crmQuote.updateMany({ where: { status: { in: ["sent", "viewed"] } }, data: { followUpsOn: false } });
+  const { id } = await newQuote({ consent: "unknown" });
+  await sendQuote(db, OWNER, id, { email: false, sms: false }, MIDDAY);
+  const day = (n: number) => new Date(MIDDAY.getTime() + n * 86_400_000 + 60_000);
+  await setSetting(db, "auto.quoteFollowUps", { on: true, days: [3], email: true, sms: true });
+  try {
+    assert.equal((await runQuoteFollowUps(db, day(3))).queued, 1, "the email only");
+    const rows = await db.crmOutbox.findMany({ where: { entityId: id, kind: "quote_followup" } });
+    assert.deepEqual(rows.map((r) => r.channel), ["email"]);
+  } finally {
+    await setSetting(db, "auto.quoteFollowUps", { on: false, days: [3, 7, 14], email: true, sms: true });
+  }
+});
+
+test("sending a quote by text to a blank phone says there is no phone, not that they replied STOP", { skip }, async () => {
+  const { sendQuote } = await import("../lib/crm/quotes");
+  const { id } = await newQuote({ phone: "   ", consent: "unknown" });
+  const r = await sendQuote(db, OWNER, id, { email: false, sms: true }, MIDDAY);
+  assert.deepEqual(r.notes, ["No phone on file, so no text was queued."]);
+  const stopped = await newQuote({ phone: "613-555-0121", consent: "revoked" });
+  const r2 = await sendQuote(db, OWNER, stopped.id, { email: false, sms: true }, MIDDAY);
+  assert.deepEqual(r2.notes, ["This client replied STOP to texts, so no text was queued."]);
+  assert.equal(await db.crmOutbox.count({ where: { entityId: { in: [id, stopped.id] }, channel: "sms" } }), 0);
 });
 
 test("Jobber products copy into the catalog once and edits here are kept", { skip }, async () => {

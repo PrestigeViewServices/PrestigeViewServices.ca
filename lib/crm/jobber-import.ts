@@ -5,6 +5,7 @@ import { copyJobberProducts } from "./catalog";
 import { clientName } from "./client-shared";
 import { syncPrimaryMethods } from "./clients";
 import { geocodeLocal } from "./geocode";
+import { applyNumberOptOut } from "./opt-out";
 import {
   INTROSPECT_FIELDS,
   JOBBER_KINDS,
@@ -476,6 +477,8 @@ export async function buildClient(db: Db, state: ImportState, raw: unknown, clie
       data: add.map((e) => ({ customerId, kind: e.kind, value: e.value, normalized: e.normalized, label: e.label, smsOk: e.smsOk, source: "jobber" })),
     });
   }
+  // A number that replied STOP here wins over "texting allowed" in Jobber.
+  await applyNumberOptOut(db, customerId, [], JOBBER_ACTOR);
 }
 
 // ---- Stage: build CRM properties --------------------------------------------

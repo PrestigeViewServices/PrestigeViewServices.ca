@@ -11,14 +11,15 @@ import { siteConfig } from "@/lib/site";
  *  - SMS, first configured provider wins:
  *      1. Twilio  (TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_FROM_NUMBER)
  *      2. Carrier email-to-text gateway via Resend (OWNER_SMS_GATEWAY, e.g.
- *         "6137626009@msg.telus.com" for Telus / "@txt.bell.ca" for Bell /
+ *         "6135550100@msg.telus.com" for Telus / "@txt.bell.ca" for Bell /
  *         "@pcs.rogers.com" for Rogers)
  *    Silently reports "not configured" otherwise, never blocks intake.
  *
- * Env (all optional, sensible owner defaults baked in):
- *  - OWNER_NOTIFY_EMAIL  (default guerlenskyagnant@outlook.com; accepts a
+ * Env (all optional):
+ *  - OWNER_NOTIFY_EMAIL  (no default: when unset, the owner email is skipped; accepts a
  *                         comma-separated list to copy several inboxes)
- *  - OWNER_NOTIFY_PHONE  (default +16137626009, E.164 for Twilio)
+ *  - OWNER_NOTIFY_PHONE  (E.164 for Twilio, e.g. +16135550100; no default:
+ *                         when unset, the owner text by Twilio is skipped)
  *  - OWNER_SMS_GATEWAY   (carrier gateway address, enables SMS without Twilio)
  *
  * ⚠️ Email is OFF until RESEND_API_KEY is set. Without it every call here is
@@ -29,14 +30,17 @@ import { siteConfig } from "@/lib/site";
 /** Owner inboxes. Comma-separated env value lets several addresses subscribe. */
 function ownerEmails(): string[] {
   const raw =
-    process.env.OWNER_NOTIFY_EMAIL || "guerlenskyagnant@outlook.com";
+    process.env.OWNER_NOTIFY_EMAIL || "";
   return raw
     .split(",")
     .map((e) => e.trim())
     .filter(Boolean);
 }
 
-const OWNER_PHONE = process.env.OWNER_NOTIFY_PHONE || "+16137626009";
+/** The owner's mobile for alerts by Twilio. Read only from the environment; there is no built-in default. */
+function ownerPhone(): string | null {
+  return process.env.OWNER_NOTIFY_PHONE?.trim() || null;
+}
 
 /**
  * Which notification channels are actually live. The admin dashboard renders
@@ -54,12 +58,13 @@ export function notificationsConfigured(): {
   usingDefaultSender: boolean;
 } {
   return {
-    email: Boolean(process.env.RESEND_API_KEY),
+    email: Boolean(process.env.RESEND_API_KEY) && ownerEmails().length > 0,
     usingDefaultSender: !process.env.LEAD_FROM_EMAIL,
     sms: Boolean(
       (process.env.TWILIO_ACCOUNT_SID &&
         process.env.TWILIO_AUTH_TOKEN &&
-        process.env.TWILIO_FROM_NUMBER) ||
+        process.env.TWILIO_FROM_NUMBER &&
+        ownerPhone()) ||
         (process.env.OWNER_SMS_GATEWAY && process.env.RESEND_API_KEY)
     ),
     recipients: ownerEmails(),
@@ -88,6 +93,10 @@ type ChannelResult = { sent: boolean; reason?: string };
 async function sendOwnerEmail(n: OwnerNotification): Promise<ChannelResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return { sent: false, reason: "RESEND_API_KEY not set" };
+  if (ownerEmails().length === 0) {
+    console.warn("[notify] OWNER_NOTIFY_EMAIL is not set; owner email skipped");
+    return { sent: false, reason: "OWNER_NOTIFY_EMAIL not set" };
+  }
 
   const from =
     process.env.LEAD_FROM_EMAIL || "PVS Website <onboarding@resend.dev>";
@@ -122,7 +131,13 @@ async function sendOwnerSms(n: OwnerNotification): Promise<ChannelResult> {
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
   const fromNumber = process.env.TWILIO_FROM_NUMBER;
-  if (sid && token && fromNumber) {
+  const ownerTo = ownerPhone();
+  if (sid && token && fromNumber && !ownerTo) {
+    // No number to text: skip it, say so in the logs (never a number), and try the gateway below.
+    // eslint-disable-next-line no-console
+    console.warn("[notify] Owner text by Twilio skipped: OWNER_NOTIFY_PHONE is not set.");
+  }
+  if (sid && token && fromNumber && ownerTo) {
     try {
       const res = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
@@ -133,7 +148,7 @@ async function sendOwnerSms(n: OwnerNotification): Promise<ChannelResult> {
             "Content-Type": "application/x-www-form-urlencoded",
           },
           body: new URLSearchParams({
-            To: OWNER_PHONE,
+            To: ownerTo,
             From: fromNumber,
             Body: body,
           }).toString(),
@@ -180,7 +195,9 @@ async function sendOwnerSms(n: OwnerNotification): Promise<ChannelResult> {
   return {
     sent: false,
     reason:
-      "No SMS provider configured (set TWILIO_* or OWNER_SMS_GATEWAY)",
+      sid && token && fromNumber && !ownerTo
+        ? "OWNER_NOTIFY_PHONE not set, so no owner text was sent"
+        : "No SMS provider configured (set TWILIO_* or OWNER_SMS_GATEWAY)",
   };
 }
 

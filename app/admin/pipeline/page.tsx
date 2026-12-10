@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { getDb, isDbReady, missingDbEnvVars } from "@/lib/db";
+import { applyNumberOptOut } from "@/lib/crm/opt-out";
 import { requireRole } from "@/lib/auth";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { StatusSelect } from "@/components/admin/status-select";
@@ -557,6 +558,8 @@ async function convertLeadToJob(formData: FormData) {
         phone: lead.phone,
       },
     });
+    // Their number replied STOP to a CRM text earlier: no texts.
+    await applyNumberOptOut(db, customer.id);
   }
 
   // Reuse the customer's property when the lead didn't give an address.

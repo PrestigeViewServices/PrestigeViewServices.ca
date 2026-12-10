@@ -4,6 +4,7 @@ import { logCrm, type Actor } from "./activity";
 import { clientName, parseTags, type ClientFilters, clientWhere, clientOrderBy } from "./client-shared";
 import { syncPrimaryMethods } from "./clients";
 import { geocodeLocal } from "./geocode";
+import { applyNumberOptOut } from "./opt-out";
 import { formatPhone, formatPostalCode, normalizeEmail, normalizePhone } from "./phone";
 
 /**
@@ -434,6 +435,7 @@ export async function importClientsCsv(db: Db, actor: Actor, text: string, dryRu
         }
       }
       await syncPrimaryMethods(db, customerId);
+      await applyNumberOptOut(db, customerId, [], actor);
     }
 
     for (const p of c.properties) {
