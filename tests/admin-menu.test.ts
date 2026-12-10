@@ -14,8 +14,8 @@ test("admin menu: every page is listed once and points at a page that exists", (
   for (const href of hrefs) {
     assert.ok(existsSync(join(process.cwd(), "app", ...href.split("/").filter(Boolean), "page.tsx")), `${href} has no page`);
   }
-  // Regrouping must not lose a page: the menu had 50 before it was grouped.
-  assert.equal(hrefs.length, 50);
+  // Regrouping must not lose a page: the menu had 50 before it was grouped. Tasks made it 51.
+  assert.equal(hrefs.length, 51);
 });
 
 test("admin menu: categories are few, named once, and none is empty", () => {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LineChart, ArrowRight, BadgeCheck, CircleDollarSign, AlarmClock, ReceiptText, FilePen, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
+import { LineChart, ListTodo, ArrowRight, BadgeCheck, CircleDollarSign, AlarmClock, ReceiptText, FilePen, MessagesSquare, CalendarClock, CalendarDays, FileText, Inbox, MapPinOff, MessageSquareOff, MessageSquareWarning, Settings, Smartphone, TrendingUp, UserPlus, Users } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
@@ -12,6 +12,7 @@ import { jobberImportStatus } from "@/lib/crm/jobber-import";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { addDays, weekStart } from "@/lib/crm/schedule-shared";
 import { CRM_MODULES, LIVE_MODULES, MODULE_LABEL, moduleSources } from "@/lib/crm/settings";
+import { taskCounts } from "@/lib/crm/tasks";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
@@ -40,7 +41,7 @@ export default async function CrmHomePage() {
     db.crmRequest.count({ where: { status: { in: ["new", "assessment_scheduled"] }, assignedEmail: null } }),
     db.crmQuote.groupBy({ by: ["status"], _count: true, _sum: { totalCents: true } }),
   ]);
-  const [inbox, owed, billable] = await Promise.all([inboxCounts(db), receivables(db), billableByClient(db)]);
+  const [inbox, owed, billable, tasks] = await Promise.all([inboxCounts(db), receivables(db), billableByClient(db), taskCounts(db, torontoDay())]);
   const readyCents = billable.reduce((a, b) => a + b.subtotalCents, 0);
   const moneyTiles = [
     { label: "Owed to you", value: money(owed.openCents) || "$0.00", sub: `${owed.openCount} invoice${owed.openCount === 1 ? "" : "s"} out`, href: "/admin/crm/invoices?show=open", icon: CircleDollarSign, warn: false },
@@ -120,8 +121,14 @@ export default async function CrmHomePage() {
         }
       />
 
-      {(inbox.unread > 0 || inbox.reschedule > 0) && (
+      {(inbox.unread > 0 || inbox.reschedule > 0 || tasks.overdue + tasks.today > 0) && (
         <div className="flex flex-wrap gap-2">
+          {tasks.overdue + tasks.today > 0 && (
+            <Link href="/admin/crm/tasks" className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium ${tasks.overdue > 0 ? "border-rose-400/30 bg-rose-400/10 text-rose-100 hover:bg-rose-400/15" : "border-amber-400/30 bg-amber-400/10 text-amber-100 hover:bg-amber-400/15"}`}>
+              <ListTodo className="h-4 w-4" /> {tasks.overdue > 0 ? `${tasks.overdue} task${tasks.overdue === 1 ? "" : "s"} late` : `${tasks.today} task${tasks.today === 1 ? "" : "s"} due today`}
+              {tasks.overdue > 0 && tasks.today > 0 ? `, ${tasks.today} due today` : ""}
+            </Link>
+          )}
           {inbox.reschedule > 0 && (
             <Link href="/admin/crm/inbox?tab=reschedule" className="inline-flex items-center gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-[13px] font-medium text-rose-100 hover:bg-rose-400/15">
               <CalendarClock className="h-4 w-4" /> {inbox.reschedule} client{inbox.reschedule === 1 ? " wants" : "s want"} a new time
