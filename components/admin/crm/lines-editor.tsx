@@ -35,7 +35,7 @@ export function rowsToLines(rows: LineRow[]): WorkLineInput[] {
  * from the price list or type a line in. Totals use the same arithmetic as
  * the server. Controlled: the parent holds the rows and saves them.
  */
-export function LinesEditor({ rows, onChange, catalog, showCost }: { rows: LineRow[]; onChange: (rows: LineRow[]) => void; catalog: LineChoice[]; showCost: boolean }) {
+export function LinesEditor({ rows, onChange, catalog, showCost, flagUnpriced = false }: { rows: LineRow[]; onChange: (rows: LineRow[]) => void; catalog: LineChoice[]; showCost: boolean; /** point out named lines still at $0 (jobs and visits, where a preset can leave a price empty) */ flagUnpriced?: boolean }) {
   const set = (key: number, patch: Partial<LineRow>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const move = (i: number, by: number) => {
     const j = i + by;
@@ -51,6 +51,9 @@ export function LinesEditor({ rows, onChange, catalog, showCost }: { rows: LineR
     onChange([...rows, { key: nextKey++, name: c.name, description: c.description ?? "", qty: "1", price: centsToInput(c.unitPriceCents), costCents: c.unitCostCents, taxable: c.taxable }]);
   };
   const totals = simpleTotals(rowsToLines(rows));
+  /** A named line with no price: easy to miss, and it would go on the job at $0. */
+  const noPrice = (r: LineRow) => flagUnpriced && !!r.name.trim() && (signedMoney(r.price) ?? 0) === 0;
+  const unpricedCount = rows.filter(noPrice).length;
   const byCategory = new Map<string, LineChoice[]>();
   for (const c of catalog) byCategory.set(c.category, [...(byCategory.get(c.category) ?? []), c]);
 
@@ -63,7 +66,7 @@ export function LinesEditor({ rows, onChange, catalog, showCost }: { rows: LineR
             <div className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_84px_110px_auto]">
               <input aria-label={`Line ${i + 1} name`} className={`${input} col-span-2 sm:col-span-1`} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} placeholder="What is being done" />
               <input aria-label={`Line ${i + 1} quantity`} className={input} inputMode="decimal" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} placeholder="Qty" />
-              <input aria-label={`Line ${i + 1} price`} className={input} inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} placeholder="Price each" />
+              <input aria-label={`Line ${i + 1} price`} className={`${input} ${noPrice(r) ? "border-amber-400/60" : ""}`} inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} placeholder="Price each" />
               <div className="col-span-2 flex items-center justify-between gap-1 sm:col-span-1 sm:justify-end">
                 <label className="flex h-10 items-center gap-1.5 px-1 text-[12px] text-slate-400">
                   <input type="checkbox" className="h-4 w-4 accent-blue-500" checked={r.taxable} onChange={(e) => set(r.key, { taxable: e.target.checked })} /> HST
@@ -76,6 +79,7 @@ export function LinesEditor({ rows, onChange, catalog, showCost }: { rows: LineR
               </div>
             </div>
             <input aria-label={`Line ${i + 1} details`} className={`${input} mt-2 h-9 text-[13px]`} value={r.description} onChange={(e) => set(r.key, { description: e.target.value })} placeholder="Details (optional)" />
+            {noPrice(r) && <p className="mt-1.5 text-[12px] text-amber-200">No price yet: this line is at $0.00. Type the price each.</p>}
           </li>
         ))}
       </ul>
@@ -99,6 +103,11 @@ export function LinesEditor({ rows, onChange, catalog, showCost }: { rows: LineR
         </button>
       </div>
 
+      {unpricedCount > 0 && (
+        <p role="status" className="mt-3 rounded-md border border-amber-400/25 bg-amber-400/[0.07] px-2.5 py-1.5 text-[12.5px] text-amber-100">
+          {unpricedCount === 1 ? "1 line has no price yet" : `${unpricedCount} lines have no price yet`}, so the total below is too low. Fill in each price before this is billed.
+        </p>
+      )}
       <dl className="mt-3 space-y-1 border-t border-white/[0.08] pt-3 text-[14px]">
         <div className="flex justify-between"><dt className="text-slate-400">Before tax</dt><dd className="tabular-nums text-slate-100">{money(totals.subtotalCents)}</dd></div>
         <div className="flex justify-between"><dt className="text-slate-400">HST 13%</dt><dd className="tabular-nums text-slate-100">{money(totals.taxCents)}</dd></div>
