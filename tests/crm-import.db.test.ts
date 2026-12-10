@@ -216,3 +216,52 @@ test("client edits are logged with who made them, and Jobber-owned fields stay l
   const plog = await db.activityLog.findFirst({ where: { entityId: prop.id }, orderBy: { createdAt: "desc" } });
   assert.equal(plog?.summary, "Gate code changed", "the code itself never goes in the log");
 });
+
+test("Jobber import: a number that replied STOP here wins over 'texting allowed' in Jobber", { skip }, async () => {
+  const { recordNumberChoice, numberOptedOut } = await import("../lib/crm/opt-out");
+  await recordNumberChoice(db, "613-555-0161", true, "Replied STOP by text");
+  await recordNumberChoice(db, "613-555-0162", true, "Replied STOP by text");
+  const data = fakeJobberData();
+  // A new client whose main number replied STOP, and one whose second number did.
+  data.clients.push({ id: "c7", firstName: "Sky", lastName: "Sample", isCompany: false, isArchived: false, emails: [], phones: [{ number: "6135550161", primary: true, smsAllowed: true }], tags: { nodes: [] }, clientProperties: { nodes: [] } });
+  data.clients.push({ id: "c8", firstName: "Lane", lastName: "Sample", isCompany: false, isArchived: false, emails: [], phones: [{ number: "6135550163", primary: true, smsAllowed: true }, { number: "6135550162", primary: false, smsAllowed: true }], tags: { nodes: [] }, clientProperties: { nodes: [] } });
+  await runImport(data);
+  for (const id of ["c7", "c8"]) {
+    const c = await db.customer.findUniqueOrThrow({ where: { jobberClientId: id } });
+    assert.equal(c.smsConsent, "revoked", `${id}: the STOP is kept, not overwritten by Jobber`);
+    assert.equal(c.smsConsentSource, "This number replied STOP by text");
+  }
+  assert.equal(await numberOptedOut(db, "613-555-0161"), true, "the import never clears a STOP");
+  assert.equal(await numberOptedOut(db, "613-555-0162"), true);
+  const log = await db.activityLog.findFirst({ where: { action: "sms_opt_out", actorName: "Jobber import" } });
+  assert.ok(log, "the change is logged under the Jobber import");
+});
+
+test("CSV import: a new or matched client whose number replied STOP is marked do-not-text", { skip }, async () => {
+  const { importClientsCsv } = await import("../lib/crm/client-csv");
+  const { recordNumberChoice, numberOptedOut } = await import("../lib/crm/opt-out");
+  await recordNumberChoice(db, "613-555-0164", true, "Replied STOP by text");
+  await recordNumberChoice(db, "613-555-0165", true, "Replied STOP by text");
+  // An existing client with no phone yet; the CSV fills it in with a number that replied STOP.
+  const existing = await db.customer.create({ data: { firstName: "Morgan", lastName: "Sample", email: "morgan.sample@example.com", smsConsent: "granted", smsConsentSource: "Verbal" } });
+  const csv = [
+    "First name,Last name,Email,Phone,Street,City",
+    "Casey,Sample,casey.sample@example.com,613-555-0164,5 Poplar St,Pembroke",
+    "Morgan,Sample,morgan.sample@example.com,613-555-0165,6 Poplar St,Pembroke",
+    "Avery,Sample,avery.sample@example.com,613-555-0166,7 Poplar St,Pembroke",
+  ].join("\n");
+
+  const preview = await importClientsCsv(db, OWNER, csv, true);
+  assert.equal(preview.clientsNew, 2);
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: existing.id } })).smsConsent, "granted", "a preview changes nothing");
+
+  await importClientsCsv(db, OWNER, csv, false);
+  const casey = await db.customer.findFirstOrThrow({ where: { email: "casey.sample@example.com" } });
+  assert.equal(casey.smsConsent, "revoked");
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: existing.id } })).smsConsent, "revoked", "a STOP wins over an earlier yes");
+  assert.equal((await db.customer.findFirstOrThrow({ where: { email: "avery.sample@example.com" } })).smsConsent, "unknown");
+  assert.equal(await numberOptedOut(db, "613-555-0164"), true);
+  assert.equal(await numberOptedOut(db, "613-555-0165"), true);
+  const log = await db.activityLog.findFirst({ where: { entityId: casey.id, action: "sms_opt_out" } });
+  assert.equal(log?.actorName, "Test Owner");
+});
