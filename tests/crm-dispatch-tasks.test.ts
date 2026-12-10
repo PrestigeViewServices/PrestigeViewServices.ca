@@ -101,7 +101,7 @@ test("payload: only known keys, no money key or value, no phone, email, gate cod
   assert.equal(t.customer_name, "Jordan Sample");
   assert.equal(t.date, "2027-05-04");
   assert.deepEqual([t.window_start, t.window_end], ["08:00", "10:00"]);
-  assert.match(t.note, /Office picked: Sam Lead/, "the Crew Team people picked here travel as a hint only");
+  assert.ok(!/Sam Lead/.test(json), "people picked here never travel: people are put on the task only in the Dispatch app");
 });
 
 test("payload: people are never sent; Dispatch gives the task its people in the app", () => {
@@ -144,6 +144,24 @@ test("money rule: one pass is the shared rule; a second catches what one pass le
   for (const c of vector.money) assert.equal(noMoney(c.in), c.out, "a second pass changes nothing the vector checks");
 });
 
+test("contact rule: phones written +16135550100 or 16135550100 never reach a task, in the access or pet notes or the address", () => {
+  for (const phone of ["+16135550100", "16135550100"]) {
+    const t = visitToTaskPayload(visit({
+      instructions: `Text ${phone} when done`,
+      property: { streetAddress: `1 Example Rd ${phone}`, street2: phone, city: "Testville", accessNotes: `Call ${phone} for the side gate`, petNotes: `Owner ${phone}, dog is friendly` },
+    }), "open", undefined, TODAY);
+    const json = JSON.stringify(t);
+    assert.ok(!json.includes("6135550100"), `${phone}: ${json}`);
+    assert.match(t.note, /Access: Call for the side gate/);
+    assert.match(t.note, /Pets: Owner, dog is friendly/);
+    assert.equal(t.address, "1 Example Rd, Testville");
+  }
+  // Ordinary numbers stay: street numbers, units, dates, counts.
+  const t = visitToTaskPayload(visit({ instructions: "3 bags of mulch, 25 min, by 2027-05-04", property: { streetAddress: "1200 Example Rd", street2: "12", city: "Testville", accessNotes: null, petNotes: null } }), "open", undefined, TODAY);
+  assert.equal(t.address, "12-1200 Example Rd, Testville");
+  assert.match(t.note, /3 bags of mulch, 25 min, by 2027-05-04/);
+});
+
 /** Small, seeded and repeatable: the same "random" visits on every run. */
 function rng(seed: number) {
   let x = seed >>> 0;
@@ -153,6 +171,7 @@ const PLANTS = [
   ...vector.money.map((c) => c.in),
   "5 $5 dollars", "$$5", "CA$ 5/visit", "-$ 25", "12,000.50 USD", "40 bucks", "$", "US$1", "pay 1,234 CAD/season", "1$ 2$ 3$",
   "Call 613-555-0100", "x@example.com", "(613) 555-0100 ext 4", "gate code: 9#9", "Total $0.99 + tax",
+  "+16135550100", "text 16135550100", "+1 613 555 0100",
 ];
 
 test("money rule: whatever money is planted in every text a visit has, none of it is sent (500 seeded visits)", () => {
@@ -168,7 +187,6 @@ test("money rule: whatever money is planted in every text a visit has, none of i
       property: { streetAddress: mix("1 Example Rd"), street2: next() < 0.5 ? pick() : null, city: mix("Testville"), accessNotes: mix("Side gate"), petNotes: pick() },
       lines: [{ name: mix("Mulch"), description: mix("front beds") }, { name: pick(), description: null }],
       crew: { name: mix("North") },
-      assignees: [{ id: "member_test_1", name: mix("Sam") }],
     });
     for (const [state, reason] of [["open", undefined], ["closed", "cancelled"]] as const) {
       const t = visitToTaskPayload(v, state, reason, TODAY);
@@ -178,7 +196,7 @@ test("money rule: whatever money is planted in every text a visit has, none of i
       assert.deepEqual(moneyInValues(body), [], `visit ${i}: ${JSON.stringify(t)}`);
       const json = JSON.stringify(body);
       assert.ok(!json.includes("$"), `visit ${i}`);
-      assert.ok(!/613-555-0100|example\.com|9#9/.test(json), `visit ${i}`);
+      assert.ok(!/613-555-0100|6135550100|613 555 0100|example\.com|9#9/.test(json), `visit ${i}: ${json}`);
       for (const k of Object.keys(body.visits[0])) assert.ok((TASK_VISIT_KEYS as readonly string[]).includes(k), k);
     }
   }

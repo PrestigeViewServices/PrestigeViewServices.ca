@@ -71,7 +71,6 @@ const VISIT_FOR_TASK = {
   dispatchState: true,
   dispatchSentAt: true,
   dispatchTaskId: true,
-  assignees: true,
   job: { select: { number: true } },
   customer: { select: { firstName: true, lastName: true, companyName: true, kind: true, updatedAt: true } },
   property: { select: { streetAddress: true, street2: true, city: true, accessNotes: true, petNotes: true, updatedAt: true } },

@@ -1,5 +1,3 @@
-import { assigneeNames } from "./people-shared";
-
 /**
  * Visits on the PVS Dispatch To-do list: the PURE parts (no database, no
  * network), so they can be tested on their own and shared by the screens.
@@ -75,7 +73,7 @@ export function stripMoney(text: string | null | undefined): string {
 }
 
 const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi;
-const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b(?:\s?(?:ext\.?|x)\s?\d{1,5})?/gi;
+const PHONE = /(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)(?:\s?(?:ext\.?|x)\s?\d{1,5})?/gi;
 const CODE = /\b(gate|door|garage|lock\s?box|keypad|alarm|entry)\s*(?:code|combo|combination|pin|password)\b\s*(?:is\b|:|=|-|#)?\s*[A-Za-z0-9#*-]*/gi;
 
 export const hasMoney = (text: string) => text.includes("$") || new RegExp(MONEY.source, "i").test(text);
@@ -126,8 +124,6 @@ export function moneyInValues(value: unknown, path = ""): string[] {
 export type VisitForTask = {
   id: string;
   updatedAt: Date;
-  /** People picked on the website (Crew Team). Never sent as people: only named in the note as a hint. */
-  assignees?: unknown;
   status: string;
   date: string | null;
   windowStart: string | null;
@@ -191,16 +187,15 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
     ? v.lines.map((l) => [scrubText(l.name), scrubText(l.description)].filter(Boolean).join(": ")).filter(Boolean).join("; ")
     : scrubText(v.title);
   const labels = checklistLabels(v.checklist).map((l) => scrubText(l)).filter(Boolean);
-  // People picked on the website (Crew Team) are a hint only: the app's Schedule is where people are put on the task.
-  const picked = scrubText(assigneeNames(v.assignees));
   const note = [
     scrubText(v.instructions),
     p?.accessNotes ? `Access: ${scrubText(p.accessNotes)}` : "",
     p?.petNotes ? `Pets: ${scrubText(p.petNotes)}` : "",
     labels.length ? `Checklist: ${labels.join("; ")}` : "",
-    picked ? `Office picked: ${picked}` : "",
-  ].filter((s) => s && s.replace(/^(Access|Pets|Office picked): ?$/, "")).join("\n");
-  const address = p ? [p.street2 ? `${p.street2}-${p.streetAddress}` : p.streetAddress, p.city].filter(Boolean).join(", ") : "";
+  ].filter((s) => s && s.replace(/^(Access|Pets): ?$/, "")).join("\n");
+  // Each part is cleaned on its own first, so joining "unit-street" can never glue a code or number back together.
+  const [unit, street, city] = p ? [scrubText(p.street2), scrubText(p.streetAddress), scrubText(p.city)] : ["", "", ""];
+  const address = [unit && street ? `${unit}-${street}` : unit || street, city].filter(Boolean).join(", ");
   const out: TaskVisit = {
     visit_id: v.id,
     version: taskVersion(v),
