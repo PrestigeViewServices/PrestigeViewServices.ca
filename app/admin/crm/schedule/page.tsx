@@ -18,6 +18,8 @@ import {
 } from "@/lib/crm/schedule-shared";
 import { getSetting } from "@/lib/crm/settings";
 import { pushDayAction } from "../job-actions";
+import { sendToDispatchAction } from "../dispatch-actions";
+import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Schedule" };
@@ -59,7 +61,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     stop: { select: { id: true } },
     clientReply: true,
     assignees: true,
+    dispatchState: true,
+    dispatchDoneAt: true,
   } as const;
+
+  // On a day, check what the crews ticked done in PVS Dispatch first. Quick, and silent when Dispatch is off or slow.
+  if (view === "day" || view === "map") {
+    await refreshDispatchStatusFor(db, (await db.crmVisit.findMany({ where: { date: anchor, dispatchState: { in: ["sent", "error"] } }, select: { id: true }, take: 200 })).map((v) => v.id));
+  }
+  const gate = await dispatchGate(db);
 
   const [crews, rows, loose, yardRaw] = await Promise.all([
     db.crew.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -105,6 +115,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const todays = view === "day" || view === "map" ? rows : [];
   const noCrew = todays.filter((v) => !v.crewId).length;
   const notSent = todays.filter((v) => v.crewId && !v.stop).length;
+  const doneInDispatch = todays.filter((v) => v.dispatchDoneAt && v.status !== "completed").length;
 
   // Map view: number each crew's stops in route order.
   const pins: MapPin[] = [];
@@ -170,10 +181,17 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       {(view === "day" || view === "map") && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/[0.07] bg-[#0E1322] p-3">
           <div className="min-w-0 flex-1 text-[13px] text-slate-300">
+            {doneInDispatch > 0 && <span className="block text-emerald-300">{doneInDispatch} ticked done in PVS Dispatch. Open each to check it and mark it complete.</span>}
             {notSent > 0 ? <span>{notSent} visit{notSent === 1 ? " is" : "s are"} not on the crew app yet.</span> : <span className="text-emerald-300">Every visit with a crew is on the crew app.</span>}
             {noCrew > 0 && <span className="text-amber-200"> {noCrew} {noCrew === 1 ? "has" : "have"} no crew.</span>}
           </div>
-          <ActionForm action={pushDayAction} confirm={`Send ${dayLong(anchor)} to the crew app? Crews will see these stops on their phones.`}>
+          {gate.configured && gate.switchOn && !gate.jobsOnCrm && (
+            <ActionForm action={sendToDispatchAction} confirm={`Send ${dayLong(anchor)} to PVS Dispatch? Each visit goes on the To-do list of the Dispatch people picked on it.`}>
+              <input type="hidden" name="date" value={anchor} />
+              <SubmitButton className={adminBtn.secondary}>Send to Dispatch</SubmitButton>
+            </ActionForm>
+          )}
+          <ActionForm action={pushDayAction} confirm={`Send ${dayLong(anchor)} to the crew app? Crews will see these stops on their phones.${gate.configured && gate.switchOn ? " Visits that are also on PVS Dispatch will show twice for the crew." : ""}`}>
             <input type="hidden" name="date" value={anchor} />
             {crewFilter && crewFilter !== "none" && <input type="hidden" name="crewId" value={crewFilter} />}
             <SubmitButton className={adminBtn.primary}><Send className="h-4 w-4" /> Send to crew app</SubmitButton>

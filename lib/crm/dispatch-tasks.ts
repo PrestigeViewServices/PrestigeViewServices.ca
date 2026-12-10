@@ -38,7 +38,7 @@ import {
 
 type Db = PrismaClient;
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-export type BridgeOpts = { cfg?: BridgeConfig | null; fetchImpl?: FetchLike; today?: string; now?: Date };
+export type BridgeOpts = { cfg?: BridgeConfig | null; fetchImpl?: FetchLike; today?: string; now?: Date; timeoutMs?: number };
 
 export const SETTING_SWITCH = "dispatch.tasks";
 export const SETTING_PEOPLE = "dispatch.people";
@@ -163,7 +163,7 @@ export async function pullDispatchStatus(db: Db, visitIds?: string[], opts: Brid
       ids = (await db.crmVisit.findMany({ where: { id: { in: visitIds.slice(0, 1000) }, dispatchState: { in: ["sent", "error"] } }, select: { id: true } })).map((v) => v.id).slice(0, MAX_STATUS_IDS);
       if (!ids.length) return sum;
     }
-    const res = await callBridge<{ visits?: unknown }>(cfg, ids ? { action: "status", visit_ids: ids } : { action: "status" }, { fetchImpl: opts.fetchImpl });
+    const res = await callBridge<{ visits?: unknown }>(cfg, ids ? { action: "status", visit_ids: ids } : { action: "status" }, { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
     if (!res.ok) return { ...sum, error: res.error };
     const rows = (Array.isArray(res.data.visits) ? res.data.visits : []) as StatusRow[];
     const known = new Map((await db.crmVisit.findMany({ where: { id: { in: rows.map((r) => String(r?.visit_id ?? "")) } }, select: { id: true, status: true, dispatchDoneAt: true } })).map((v) => [v.id, v]));
@@ -205,7 +205,7 @@ export async function pullDispatchStatus(db: Db, visitIds?: string[], opts: Brid
 /** Status for visits shown on a page. Quick, and silent when Dispatch is off or slow. */
 export async function refreshDispatchStatusFor(db: Db, visitIds: string[], opts: BridgeOpts = {}): Promise<void> {
   if (!visitIds.length) return;
-  await pullDispatchStatus(db, visitIds, opts).catch(() => null);
+  await pullDispatchStatus(db, visitIds, { timeoutMs: 4000, ...opts }).catch(() => null);
 }
 
 export type PeopleList = { people: DispatchPerson[]; at: string | null; error: string | null; configured: boolean };
