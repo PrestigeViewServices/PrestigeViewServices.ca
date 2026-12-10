@@ -33,7 +33,7 @@ export type TaskVisit = {
   version: number;
   state: TaskState;
   reason?: CloseReason;
-  job_number: number;
+  job_number: string;
   title: string;
   service: string;
   note: string;
@@ -53,31 +53,36 @@ export const isDispatchId = (v: unknown): v is string => typeof v === "string" &
 
 /* ---------- money ---------- */
 
-// "$55", "$ 1,234.50", "CA$40", "C$ 12", "US$9.99", "55$", "55.00 $", "40 dollars", "12 CAD".
-const MONEY = new RegExp(
-  [
-    String.raw`(?:\b(?:CAD|USD|CA|US|C)\s?)?\$\s?\d[\d,]*(?:\.\d+)?`,
-    String.raw`\b\d[\d,]*(?:\.\d+)?\s?\$`,
-    String.raw`\b\d[\d,]*(?:\.\d+)?\s?(?:dollars?|bucks|CAD|USD)\b`,
-  ].join("|"),
-  "gi",
-);
+// The SAME rule Dispatch runs (src/lib/crmbridge.ts), checked against the shared test vector:
+// "$55", "-$25", "$ 80", "CA$1,999.99/season", "US$ 50", "45$", "300 dollars", "12 CAD", and any stray "$".
+const MONEY = /(?:-\s?)?(?:\b(?:CA|C|US|AU)\s?)?\$\s?\d[\d,]*(?:\.\d+)?(?:\s?\/\s?[a-z]+\b)?|\b\d[\d,]*(?:\.\d+)?\s?(?:\$(?!\s?\d)|dollars?\b|bucks\b|CAD\b|USD\b)(?:\s?\/\s?[a-z]+\b)?/gi;
 
-/** Take every amount of money out of a text, and tidy the spaces it leaves. */
-export function stripMoney(text: string | null | undefined): string {
-  if (!text) return "";
-  return text
-    .replace(MONEY, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/[ \t]+([,.;:!?)])/g, "$1")
-    .replace(/\(\s*\)/g, "")
+/** Tidies each line after something was taken out of it. */
+function tidy(s: string): string {
+  const lines = s
+    .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((l) => l.trim())
-    .join("\n")
-    .trim();
+    .map((l) => l.replace(/[ \t]{2,}/g, " ").replace(/\(\s*\)/g, "").replace(/ +([,.;:!?)])/g, "$1").replace(/[ \t]{2,}/g, " ").trim());
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export const hasMoney = (text: string) => new RegExp(MONEY.source, "i").test(text);
+/** Take every amount of money (and every stray $) out of a text. */
+export function stripMoney(text: string | null | undefined): string {
+  if (!text) return "";
+  return tidy(text.replace(MONEY, " ").replace(/\$/g, " "));
+}
+
+const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi;
+const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b(?:\s?(?:ext\.?|x)\s?\d{1,5})?/gi;
+const CODE = /\b(gate|door|garage|lock\s?box|keypad|alarm|entry)\s*(?:code|combo|combination|pin|password)\b\s*(?:is\b|:|=|-|#)?\s*[A-Za-z0-9#*-]*/gi;
+
+/** Free text as it may reach a task: no money, no email address, no phone number, no gate or door code. Same rule as Dispatch. */
+export function scrubText(text: string | null | undefined): string {
+  if (!text) return "";
+  return stripMoney(text.replace(EMAIL, " ").replace(PHONE, " ").replace(CODE, (_m, what: string) => `${what} code: ask the office`));
+}
+
+export const hasMoney = (text: string) => text.includes("$") || new RegExp(MONEY.source, "i").test(text);
 
 /** Every key, at any depth, that Dispatch would refuse. Paths like `visits[0].unit_price`. */
 export function forbiddenKeys(value: unknown, path = ""): string[] {
@@ -123,7 +128,7 @@ export type VisitForTask = {
 };
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const clean = (s: string | null | undefined, n: number) => clip(stripMoney(s), n);
+const clean = (s: string | null | undefined, n: number) => clip(scrubText(s), n);
 
 function checklistLabels(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -139,13 +144,13 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
   const name = v.customer.kind === "commercial" && v.customer.companyName ? v.customer.companyName : `${v.customer.firstName} ${v.customer.lastName ?? ""}`.trim();
   const p = v.property;
   const service = v.lines.length
-    ? v.lines.map((l) => [stripMoney(l.name), stripMoney(l.description)].filter(Boolean).join(": ")).filter(Boolean).join("; ")
-    : stripMoney(v.title);
-  const labels = checklistLabels(v.checklist).map((l) => stripMoney(l)).filter(Boolean);
+    ? v.lines.map((l) => [scrubText(l.name), scrubText(l.description)].filter(Boolean).join(": ")).filter(Boolean).join("; ")
+    : scrubText(v.title);
+  const labels = checklistLabels(v.checklist).map((l) => scrubText(l)).filter(Boolean);
   const note = [
-    stripMoney(v.instructions),
-    p?.accessNotes ? `Access: ${stripMoney(p.accessNotes)}` : "",
-    p?.petNotes ? `Pets: ${stripMoney(p.petNotes)}` : "",
+    scrubText(v.instructions),
+    p?.accessNotes ? `Access: ${scrubText(p.accessNotes)}` : "",
+    p?.petNotes ? `Pets: ${scrubText(p.petNotes)}` : "",
     labels.length ? `Checklist: ${labels.join("; ")}` : "",
   ].filter((s) => s && s.replace(/^(Access|Pets): ?$/, "")).join("\n");
   const address = p ? [p.street2 ? `${p.street2}-${p.streetAddress}` : p.streetAddress, p.city].filter(Boolean).join(", ") : "";
@@ -153,7 +158,7 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
     visit_id: v.id,
     version: v.updatedAt.getTime(),
     state,
-    job_number: v.job.number,
+    job_number: String(v.job.number),
     title: clean(v.title, 140) || `Job #${v.job.number}`,
     service: clip(service, 600),
     note: clip(note, 1500),
@@ -161,7 +166,7 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
     window_start: v.windowStart || null,
     window_end: v.windowEnd || null,
     duration_min: v.durationMin && v.durationMin > 0 ? Math.min(v.durationMin, 24 * 60) : null,
-    address: clean(address, 200),
+    address: clip(stripMoney(address), 200),
     customer_name: clean(name, 120),
     people: [],
     crew_label: v.crew ? clean(v.crew.name, 60) || null : null,
@@ -173,7 +178,7 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
 /** A close for a visit that no longer exists on the website: nothing about it is known except its id. */
 export function removedTaskPayload(visitId: string, today: string, nowMs: number): TaskVisit {
   return {
-    visit_id: visitId, version: nowMs, state: "closed", reason: "removed", job_number: 0, title: "Removed", service: "", note: "",
+    visit_id: visitId, version: nowMs, state: "closed", reason: "removed", job_number: "", title: "Removed", service: "", note: "",
     date: today, window_start: null, window_end: null, duration_min: null, address: "", customer_name: "", people: [], crew_label: null,
   };
 }
