@@ -74,7 +74,8 @@ export function stripMoney(text: string | null | undefined): string {
 
 const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi;
 const PHONE = /(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)(?:\s?(?:ext\.?|x)\s?\d{1,5})?/gi;
-const CODE = /\b(gate|door|garage|lock\s?box|keypad|alarm|entry)\s*(?:code|combo|combination|pin|password)\b\s*(?:is\b|:|=|-|#)?\s*[A-Za-z0-9#*-]*/gi;
+// A gate, door, keypad or similar code, in its common forms. Skips a code already cleaned, so cleaning twice changes nothing.
+const CODE = /\b(gate|door|garage|lock\s?box|keypad|alarm|entry|access|buzz(?:er)?)[\s_-]*(?:code|combo|combination|pin|password)\b(?!:\s?ask the office\b)[\s:=#-]*(?:is\b)?[\s:=#-]*(?:[#*]?\d[\d#*]*(?:[\s-]+\d[\d#*]*(?![\d#*])(?!\s+(?:[A-Za-z][\w'.-]*\s+){1,3}(?:st|street|rd|road|ave|avenue|dr|drive|blvd|boulevard|cres|crescent|ct|court|way|lane|ln|pl|place|terr|terrace|cir|circle|hwy|highway|pkwy|parkway|trail|trl|line|sideroad|gardens|grove|sq|square)\b))*|[A-Za-z0-9#*]+)?|\b(gate|keypad|lock\s?box|buzz(?:er)?)\b[\s:=#-]*(?:is\b)?[\s:=#-]*(?=[#*]?\d{3})[#*]?\d[\d#*]*(?:[\s-]+\d[\d#*]*(?![\d#*])(?!\s+(?:[A-Za-z][\w'.-]*\s+){1,3}(?:st|street|rd|road|ave|avenue|dr|drive|blvd|boulevard|cres|crescent|ct|court|way|lane|ln|pl|place|terr|terrace|cir|circle|hwy|highway|pkwy|parkway|trail|trl|line|sideroad|gardens|grove|sq|square)\b))*/gi;
 
 export const hasMoney = (text: string) => text.includes("$") || new RegExp(MONEY.source, "i").test(text);
 
@@ -90,10 +91,47 @@ export function noMoney(text: string | null | undefined): string {
   return hasMoney(s) ? "" : s;
 }
 
-/** Free text as it may reach a task: no money, no email address, no phone number, no gate or door code. Same rule as Dispatch. */
+/** A phone number or an email address anywhere in a text. */
+export const hasContact = (text: string) => new RegExp(PHONE.source, "i").test(text) || new RegExp(EMAIL.source, "i").test(text);
+
+function scrubOnce(text: string): string {
+  return noMoney(text.replace(EMAIL, " ").replace(PHONE, " ").replace(CODE, (_m: string, a?: string, b?: string) => `${a ?? b} code: ask the office`));
+}
+
+/**
+ * Free text as it may reach a task: no money, no email address, no phone
+ * number, no gate or door code. Same rule as Dispatch. Run until the text
+ * stops changing (at most 4 passes), because taking one number out can join
+ * the digits around it into a new one. If a phone or email is somehow still
+ * there after that, the text is dropped rather than sent.
+ */
 export function scrubText(text: string | null | undefined): string {
   if (!text) return "";
-  return noMoney(text.replace(EMAIL, " ").replace(PHONE, " ").replace(CODE, (_m, what: string) => `${what} code: ask the office`));
+  let s = scrubOnce(text);
+  for (let pass = 2; pass <= 4; pass++) {
+    const next = scrubOnce(s);
+    if (next === s) break;
+    s = next;
+  }
+  return hasContact(s) ? "" : s;
+}
+
+/** Valid "HH:MM" (00:00 to 23:59). Dispatch refuses a whole batch over one bad time, so anything else is sent as no time. */
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const cleanTime = (t: string | null | undefined): string | null => (t && HHMM.test(t) ? t : null);
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The property's own gate code taken out of a text, wherever it was typed,
+ * before the usual scrubbing. Only for a code of 3 or more characters, so a
+ * stray "12" never eats ordinary numbers.
+ */
+export function withoutGateCode(text: string | null | undefined, gateCode: string | null | undefined): string {
+  if (!text) return "";
+  const code = (gateCode ?? "").trim();
+  if (code.length < 3) return text;
+  return text.replace(new RegExp(escapeRe(code), "gi"), " ");
 }
 
 /** Every key, at any depth, that Dispatch would refuse. Paths like `visits[0].unit_price`. */
@@ -110,6 +148,14 @@ export function forbiddenKeys(value: unknown, path = ""): string[] {
   return out;
 }
 
+/** Every text value, at any depth, that holds a phone number or email address. `visit_id` is skipped: it is our own record id, never typed text. */
+export function contactInValues(value: unknown, path = "", key = ""): string[] {
+  if (typeof value === "string") return key !== "visit_id" && hasContact(value) ? [path] : [];
+  if (Array.isArray(value)) return value.flatMap((v, i) => contactInValues(v, `${path}[${i}]`));
+  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => contactInValues(v, path ? `${path}.${k}` : k, k));
+  return [];
+}
+
 /** Every text value, at any depth, that still holds an amount of money. */
 export function moneyInValues(value: unknown, path = ""): string[] {
   if (typeof value === "string") return hasMoney(value) ? [path] : [];
@@ -120,7 +166,7 @@ export function moneyInValues(value: unknown, path = ""): string[] {
 
 /* ---------- building what is sent ---------- */
 
-/** Only what this file reads. There is deliberately no gate code, office note, phone, email, price or total here. */
+/** Only what this file reads. No office note, phone, email, price or total; the gate code is read only to take it out of the text. */
 export type VisitForTask = {
   id: string;
   updatedAt: Date;
@@ -134,13 +180,14 @@ export type VisitForTask = {
   checklist: unknown;
   job: { number: number };
   customer: { firstName: string; lastName: string | null; companyName: string | null; kind: string; updatedAt?: Date };
-  property: { streetAddress: string; street2: string | null; city: string; accessNotes: string | null; petNotes: string | null; updatedAt?: Date } | null;
+  /** `gateCode` is read only to take it out of the free text. It is never sent. */
+  property: { streetAddress: string; street2: string | null; city: string; accessNotes: string | null; petNotes: string | null; gateCode?: string | null; updatedAt?: Date } | null;
   lines: { name: string; description: string | null }[];
   crew: { name: string } | null;
 };
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const clean = (s: string | null | undefined, n: number) => clip(scrubText(s), n);
+const clean = (s: string | null | undefined, n: number) => scrubText(clip(scrubText(s), n));
 
 function checklistLabels(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -166,12 +213,12 @@ export function pickTaskKeys(t: TaskVisit | Record<string, unknown>): Record<str
 /**
  * The body of an upsert, and the last check before anything leaves: only the
  * known keys of each visit, then not one key that looks like money or contact
- * details and not one text holding an amount. Null when anything would; the
- * caller then sends nothing at all.
+ * details, not one text holding an amount, a phone number or an email. Null
+ * when anything would; the caller then sends nothing at all.
  */
 export function upsertBody(visits: (TaskVisit | Record<string, unknown>)[]): { action: "upsert"; visits: Record<string, unknown>[] } | null {
   const body = { action: "upsert" as const, visits: visits.map(pickTaskKeys) };
-  if (forbiddenKeys(body).length || moneyInValues(body).length) return null;
+  if (forbiddenKeys(body).length || moneyInValues(body).length || contactInValues(body).length) return null;
   return body;
 }
 
@@ -183,14 +230,16 @@ export function upsertBody(visits: (TaskVisit | Record<string, unknown>)[]): { a
 export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: CloseReason, today?: string): TaskVisit {
   const name = v.customer.kind === "commercial" && v.customer.companyName ? v.customer.companyName : `${v.customer.firstName} ${v.customer.lastName ?? ""}`.trim();
   const p = v.property;
+  // The property's gate code comes out of every free text first, wherever staff typed it.
+  const free = (t: string | null | undefined) => scrubText(withoutGateCode(t, p?.gateCode));
   const service = v.lines.length
-    ? v.lines.map((l) => [scrubText(l.name), scrubText(l.description)].filter(Boolean).join(": ")).filter(Boolean).join("; ")
-    : scrubText(v.title);
-  const labels = checklistLabels(v.checklist).map((l) => scrubText(l)).filter(Boolean);
+    ? v.lines.map((l) => [free(l.name), free(l.description)].filter(Boolean).join(": ")).filter(Boolean).join("; ")
+    : free(v.title);
+  const labels = checklistLabels(v.checklist).map((l) => free(l)).filter(Boolean);
   const note = [
-    scrubText(v.instructions),
-    p?.accessNotes ? `Access: ${scrubText(p.accessNotes)}` : "",
-    p?.petNotes ? `Pets: ${scrubText(p.petNotes)}` : "",
+    free(v.instructions),
+    p?.accessNotes ? `Access: ${free(p.accessNotes)}` : "",
+    p?.petNotes ? `Pets: ${free(p.petNotes)}` : "",
     labels.length ? `Checklist: ${labels.join("; ")}` : "",
   ].filter((s) => s && s.replace(/^(Access|Pets): ?$/, "")).join("\n");
   // Each part is cleaned on its own first, so joining "unit-street" can never glue a code or number back together.
@@ -201,14 +250,15 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
     version: taskVersion(v),
     state,
     job_number: String(v.job.number),
-    title: clean(v.title, 140) || `Job #${v.job.number}`,
-    service: noMoney(clip(service, 600)),
-    note: noMoney(clip(note, 1500)),
+    title: clean(withoutGateCode(v.title, p?.gateCode), 140) || `Job #${v.job.number}`,
+    // Cleaned again after joining and clipping: a cut can never leave a number that looks like a phone.
+    service: scrubText(clip(service, 600)),
+    note: scrubText(clip(note, 1500)),
     date: v.date ?? today ?? "",
-    window_start: v.windowStart || null,
-    window_end: v.windowEnd || null,
+    window_start: cleanTime(v.windowStart),
+    window_end: cleanTime(v.windowEnd),
     duration_min: v.durationMin && v.durationMin > 0 ? Math.min(v.durationMin, 24 * 60) : null,
-    address: clip(scrubText(address), 200),
+    address: scrubText(clip(scrubText(address), 200)),
     customer_name: clean(name, 120),
     people: [],
     crew_label: v.crew ? clean(v.crew.name, 60) || null : null,

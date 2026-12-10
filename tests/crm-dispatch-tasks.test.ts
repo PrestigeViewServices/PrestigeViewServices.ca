@@ -7,11 +7,16 @@ import {
   FORBIDDEN_KEY,
   TASK_VISIT_KEYS,
   appPeopleLabel,
+  cleanTime,
+  contactInValues,
+  hasContact,
+  withoutGateCode,
   forbiddenKeys,
   hasMoney,
   moneyInValues,
   namesValue,
   noMoney,
+  scrubText,
   stripMoney,
   syncDecision,
   upsertBody,
@@ -32,6 +37,7 @@ const vector = JSON.parse(readFileSync(new URL("./fixtures/crm-bridge-vector.jso
   allowed: Record<string, unknown>;
   forbidden: Record<string, unknown>[];
   money: { in: string; out: string }[];
+  scrub: { in: string; out: string }[];
 };
 
 const TODAY = "2027-05-03";
@@ -42,6 +48,82 @@ const ON: DispatchGate = { configured: true, switchOn: true, jobsOnCrm: true };
 
 test("stripMoney: every case in the shared vector", () => {
   for (const c of vector.money) assert.equal(stripMoney(c.in), c.out, JSON.stringify(c.in));
+});
+
+test("scrubText: every gate, door and keypad code case in the shared vector, and a second pass changes nothing", () => {
+  assert.equal(vector.scrub.length, 30);
+  for (const c of vector.scrub) {
+    assert.equal(scrubText(c.in), c.out, JSON.stringify(c.in));
+    assert.equal(scrubText(c.out), c.out, `second pass: ${JSON.stringify(c.out)}`);
+  }
+});
+
+test("scrubText: idempotent on everything the payload cleans, including the money vector and planted contacts", () => {
+  const texts = [
+    ...vector.scrub.map((c) => c.in),
+    ...vector.money.map((c) => c.in),
+    "Call 613-555-0100, gate code 4321", "+16135550100 keypad 1234", "x@example.com access code: 4321*", "gate code: 9#9-gate code: 9#9 1 Example Rd",
+  ];
+  for (const t of texts) {
+    const once = scrubText(t);
+    assert.equal(scrubText(once), once, JSON.stringify(t));
+    assert.ok(!/ask the office the office/.test(once), JSON.stringify(t));
+  }
+});
+
+test("scrubText: more gate code forms, and a gate number that is not a code", () => {
+  const cases: [string, string][] = [
+    ["Gate: 4821", "Gate code: ask the office"],
+    ["Lockbox 4821", "Lockbox code: ask the office"],
+    ["keypad: 4821#", "keypad code: ask the office"],
+    ["Use gate 2 on the left", "Use gate 2 on the left"],
+  ];
+  for (const [input, out] of cases) {
+    assert.equal(scrubText(input), out, input);
+    assert.equal(scrubText(out), out, `second pass: ${out}`);
+  }
+});
+
+test("scrubText: runs until nothing changes, so a phone taken out cannot leave a new one behind", () => {
+  // One pass takes out 6135550100 and leaves "519 555 0100", which is itself a phone number.
+  assert.equal(scrubText("519 6135550100 555 0100"), "");
+  assert.equal(scrubText("Call 519 6135550100 555 0100 after 5"), "Call after 5");
+  for (const t of ["519 6135550100 555 0100", "613 613 555 0100 555 0100 0100"]) assert.ok(!hasContact(scrubText(t)), t);
+  assert.equal(scrubText("3 bags of mulch, 25 min"), "3 bags of mulch, 25 min");
+});
+
+test("payload: the property's gate code is taken out of every free text, and the field itself is never sent", () => {
+  const base = visit();
+  const v = visit({
+    title: "Spring cleanup, code 4*8#1",
+    instructions: "Punch 4*8#1 at the side door. 12 bags.",
+    checklist: [{ label: "Lock up with 4*8#1" }, { label: "Blow off driveway" }],
+    lines: [{ name: "Gate service 4*8#1", description: "reset to 4*8#1" }],
+    property: { ...base.property!, gateCode: "4*8#1", accessNotes: "Code 4*8#1 then push", petNotes: "Dog inside, 4*8#1 opens the porch" },
+  });
+  const t = visitToTaskPayload(v, "open", undefined, TODAY);
+  const json = JSON.stringify(t);
+  assert.ok(!json.includes("4*8#1"), json);
+  assert.ok(!/gateCode|gate_code/i.test(json), "the field is never sent");
+  assert.match(t.note, /12 bags/);
+  assert.match(t.note, /Checklist: Lock up with; Blow off driveway/);
+  assert.equal(withoutGateCode("Gate 12 and 12 bags", "12"), "Gate 12 and 12 bags", "a code under 3 characters is left to the usual rule");
+  assert.equal(withoutGateCode("use A1b2 now", "a1B2"), "use   now");
+  assert.equal(withoutGateCode(null, "4821"), "");
+});
+
+test("payload: a window that is not HH:MM is sent as no time, so Dispatch never refuses the batch", () => {
+  for (const ok of ["00:00", "08:00", "23:59"]) assert.equal(cleanTime(ok), ok);
+  for (const bad of ["8:00", "24:00", "12:60", "08:00:00", "noon", "", null, undefined]) assert.equal(cleanTime(bad), null, String(bad));
+  const t = visitToTaskPayload(visit({ windowStart: "8:00", windowEnd: "25:00" }), "open", undefined, TODAY);
+  assert.deepEqual([t.window_start, t.window_end], [null, null]);
+});
+
+test("payload: a code in the unit and the street is cleaned once, never doubled", () => {
+  const base = visit();
+  const t = visitToTaskPayload(visit({ property: { ...base.property!, street2: "gate code 4321", streetAddress: "gate code: 9#9 1 Example Rd" } }), "open", undefined, TODAY);
+  assert.equal(t.address, "gate code: ask the office-gate code: ask the office 1 Example Rd, Testville");
+  assert.ok(!/4321|9#9|the office the office/.test(t.address), t.address);
 });
 
 test("deep key scan: every forbidden body in the vector is caught, the allowed one is clean", () => {
@@ -211,6 +293,11 @@ test("money rule: the last check keeps only known keys, and refuses the whole bo
   for (const leak of [{ note: "Owes $20" }, { title: "Mow 45 dollars" }, { service: "CA$ 5" }, { customer_name: "Pay 40 bucks" }]) {
     assert.equal(upsertBody([t, { ...t, ...leak }]), null, JSON.stringify(leak));
   }
+  // A phone number or email in any text is refused the same way.
+  for (const leak of [{ note: "Call 613-555-0100" }, { address: "+16135550100" }, { customer_name: "16135550100" }, { crew_label: "x@example.com" }]) {
+    assert.equal(upsertBody([t, { ...t, ...leak }]), null, JSON.stringify(leak));
+  }
+  assert.deepEqual(contactInValues({ visits: [{ visit_id: "c6135550100ab", note: "ok" }] }), [], "our own record id is not typed text");
   for (const body of vector.forbidden) {
     const visits = (body.visits as Record<string, unknown>[]) ?? [];
     const out = upsertBody(visits);

@@ -73,7 +73,8 @@ const VISIT_FOR_TASK = {
   dispatchTaskId: true,
   job: { select: { number: true } },
   customer: { select: { firstName: true, lastName: true, companyName: true, kind: true, updatedAt: true } },
-  property: { select: { streetAddress: true, street2: true, city: true, accessNotes: true, petNotes: true, updatedAt: true } },
+  // gateCode is read only so it can be taken out of the free text. It is never sent.
+  property: { select: { streetAddress: true, street2: true, city: true, accessNotes: true, petNotes: true, gateCode: true, updatedAt: true } },
   lines: { orderBy: { sort: "asc" }, select: { name: true, description: true } },
   crew: { select: { name: true } },
 } satisfies Prisma.CrmVisitSelect;

@@ -53,6 +53,11 @@ test("config: production only, so previews and laptops never reach Dispatch", ()
   assert.equal(dispatchBridgeConfig({ ...ENV, PVS_BRIDGE_SECRET: undefined }), null);
 });
 
+test("config: the secret is trimmed, so a stray space or newline pasted into Vercel still signs the same", () => {
+  assert.equal(dispatchBridgeConfig({ ...ENV, PVS_BRIDGE_SECRET: `  ${SECRET}\n` })?.secret, SECRET);
+  assert.equal(dispatchBridgeConfig({ ...ENV, PVS_BRIDGE_SECRET: `  ${"x".repeat(31)}  ` }), null, "spaces never count toward the 32 characters");
+});
+
 test("readiness: says yes or no only, never the secret", () => {
   const r = bridgeReadiness(ENV);
   assert.deepEqual(r, { production: true, address: true, secret: true, secretTooShort: false });
