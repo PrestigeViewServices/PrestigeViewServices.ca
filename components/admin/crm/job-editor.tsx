@@ -4,9 +4,11 @@ import { useState } from "react";
 import { saveJobAction } from "@/app/admin/crm/job-actions";
 import { adminBtn } from "@/components/admin/page-header";
 import { oneLineAddress } from "@/lib/crm/format";
+import type { PresetChoice } from "@/lib/crm/presets";
 import { DIVISIONS, DIVISION_LABEL, REPEATS, REPEAT_LABEL, checklistFromText, recurrenceLabel } from "@/lib/crm/schedule-shared";
 import { ActionForm, SubmitButton } from "./action-form";
 import { LinesEditor, rowsToLines, toLineRows, type LineChoice } from "./lines-editor";
+import { PeoplePicker, type PersonChoice } from "./people-picker";
 import { hint, input, label, textarea } from "./styles";
 
 export type EditorJob = {
@@ -26,6 +28,8 @@ export type EditorJob = {
   instructions: string | null;
   billing: string;
   notes: string | null;
+  /** People picked for this job, by name. Empty means it goes to the crew. */
+  assignees: { id: string; name: string }[];
   lines: { name: string; description: string | null; qtyHundredths: number; unitPriceCents: number; unitCostCents: number; taxable: boolean }[];
 };
 
@@ -39,6 +43,8 @@ export function JobEditor({
   initial,
   properties,
   crews,
+  people,
+  presets,
   catalog,
   showCost,
   locked,
@@ -47,6 +53,8 @@ export function JobEditor({
   initial: EditorJob;
   properties: { id: string; streetAddress: string; street2: string | null; city: string }[];
   crews: { id: string; name: string }[];
+  people: PersonChoice[];
+  presets: PresetChoice[];
   catalog: LineChoice[];
   showCost: boolean;
   /** Closed and archived jobs are read-only until reopened. */
@@ -54,7 +62,30 @@ export function JobEditor({
 }) {
   const [j, setJ] = useState<Omit<EditorJob, "lines">>(initial);
   const [rows, setRows] = useState(() => toLineRows(initial.lines));
+  const [who, setWho] = useState(() => initial.assignees.map((a) => a.id));
+  const [added, setAdded] = useState<string | null>(null);
   const up = (patch: Partial<Omit<EditorJob, "lines">>) => setJ((p) => ({ ...p, ...patch }));
+  /** Add a preset to this job: its lines go on the end, and its checklist and instructions fill in what is missing. Nothing typed is replaced. */
+  const addPreset = (id: string) => {
+    const p = presets.find((x) => x.id === id);
+    if (!p) return;
+    setRows((r) => [...r, ...toLineRows(p.lines.map((l) => ({ name: l.name, description: l.description ?? null, qtyHundredths: l.qtyHundredths, unitPriceCents: l.unitPriceCents, unitCostCents: l.unitCostCents ?? 0, taxable: l.taxable })))]);
+    setJ((cur) => {
+      const have = checklistFromText(cur.checklist);
+      const extra = p.checklist.filter((c) => !have.some((h) => h.toLowerCase() === c.toLowerCase()));
+      const blankTitle = !cur.title.trim() || cur.title.trim() === "New job";
+      return {
+        ...cur,
+        title: blankTitle ? p.name : cur.title,
+        division: blankTitle ? p.division : cur.division,
+        durationMin: cur.durationMin ?? p.durationMin,
+        checklist: [...have, ...extra].slice(0, 30).join("\n"),
+        instructions: cur.instructions?.trim() ? cur.instructions : (p.instructions ?? ""),
+      };
+    });
+    const zero = p.lines.filter((l) => l.unitPriceCents === 0).length;
+    setAdded(`Added ${p.lines.length} line${p.lines.length === 1 ? "" : "s"} from "${p.name}".${zero ? ` ${zero} ha${zero === 1 ? "s" : "ve"} no price yet: set it below.` : ""} Save the job to keep them.`);
+  };
   const recurring = j.kind === "recurring";
   const payload = JSON.stringify({
     job: {
@@ -64,6 +95,7 @@ export function JobEditor({
       startDate: j.startDate ?? "", endDate: recurring ? (j.endDate ?? "") : "",
       crewId: j.crewId ?? "", windowStart: j.windowStart ?? "", windowEnd: j.windowEnd ?? "",
       durationMin: j.durationMin, checklist: checklistFromText(j.checklist), instructions: j.instructions ?? "", billing: j.billing, notes: j.notes ?? "",
+      assignees: who,
     },
     lines: rowsToLines(rows),
   });
@@ -154,11 +186,28 @@ export function JobEditor({
               <input id="job-dur" className={input} inputMode="numeric" value={j.durationMin ?? ""} onChange={(e) => up({ durationMin: e.target.value ? Number(e.target.value.replace(/\D/g, "")) || 0 : null })} placeholder="30" />
             </div>
           </div>
+          <div className="mt-3">
+            <PeoplePicker idPrefix="job" people={people} value={who} onChange={setWho} already={initial.assignees} />
+          </div>
         </div>
 
         <div>
           <p className="mb-2 text-[13px] font-semibold text-white">Work and price{recurring ? " (each visit)" : ""}</p>
-          <LinesEditor rows={rows} onChange={setRows} catalog={catalog} showCost={showCost} />
+          {presets.length > 0 && (
+            <div className="mb-3 sm:max-w-sm">
+              <label className={label} htmlFor="job-preset">Add a preset</label>
+              <select id="job-preset" className={input} value="" onChange={(e) => addPreset(e.target.value)}>
+                <option value="">Choose a ready-made service…</option>
+                {DIVISIONS.filter((d) => presets.some((p) => p.division === d)).map((d) => (
+                  <optgroup key={d} label={DIVISION_LABEL[d]}>
+                    {presets.filter((p) => p.division === d).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              {added && <p role="status" className="mt-1 text-[12px] text-sky-200">{added}</p>}
+            </div>
+          )}
+          <LinesEditor rows={rows} onChange={setRows} catalog={catalog} showCost={showCost} flagUnpriced />
           <div className="mt-3 sm:max-w-xs">
             <label className={label} htmlFor="job-billing">How it is billed</label>
             <select id="job-billing" className={input} value={j.billing} onChange={(e) => up({ billing: e.target.value })}>

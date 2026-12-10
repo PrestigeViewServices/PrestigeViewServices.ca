@@ -6,13 +6,17 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { ActivityList } from "@/components/admin/crm/activity-list";
+import { ConfirmBox } from "@/components/admin/crm/confirm-box";
 import { VisitEditor } from "@/components/admin/crm/visit-editor";
 import { btnDanger, btnGhost, hint, input, label } from "@/components/admin/crm/styles";
 import { getCrmActor } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
+import { peopleChoices } from "@/lib/crm/people";
+import { assigneeNames, toAssignees } from "@/lib/crm/people-shared";
 import { torontoDay } from "@/lib/crm/quote-shared";
+import { confirmationPreview } from "@/lib/crm/reminders";
 import { VISIT_BADGE, VISIT_CLOSED, VISIT_STATUS_LABEL, checklistToText, dayLong, hoursLabel, personMinutes, toChecks, windowLabel } from "@/lib/crm/schedule-shared";
 import { invoiceVisitsAction } from "../../invoice-actions";
 import { addTimeAction, deleteTimeAction, moveVisitAction, visitStatusAction } from "../../job-actions";
@@ -39,6 +43,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
     },
   });
   if (!v) notFound();
+  const [people, confirm] = await Promise.all([peopleChoices(db), confirmationPreview(db, v.id)]);
   const [actor, activity, crews, catalog] = await Promise.all([
     getCrmActor(),
     activityFor(db, [{ entityType: "CrmVisit", entityId: id }], 40),
@@ -63,7 +68,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
             <Link href={`/admin/crm/clients/${v.customer.id}`} className="text-slate-200 hover:text-white">{clientName(v.customer)}</Link>
             {" · "}
             <Link href={`/admin/crm/jobs/${v.job.id}`} className="text-slate-200 hover:text-white">Job #{v.job.number}</Link>
-            {` · ${v.date ? dayLong(v.date) : "Not scheduled"}${windowLabel(v.windowStart, v.windowEnd) ? `, ${windowLabel(v.windowStart, v.windowEnd)}` : ""}${v.crew ? ` · ${v.crew.name}` : ""}`}
+            {` · ${v.date ? dayLong(v.date) : "Not scheduled"}${windowLabel(v.windowStart, v.windowEnd) ? `, ${windowLabel(v.windowStart, v.windowEnd)}` : ""}${v.crew ? ` · ${v.crew.name}` : ""}${assigneeNames(v.assignees) ? ` · ${assigneeNames(v.assignees)}` : ""}`}
           </>
         }
         actions={<Link href={v.date ? `/admin/crm/schedule?view=day&d=${v.date}` : "/admin/crm/schedule"} className={adminBtn.secondary}>Schedule</Link>}
@@ -154,16 +159,24 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
             </p>
           </Panel>
 
+          {v.job.status === "active" && !closed && confirm && (
+            <Panel title="Booking confirmation" subtitle="Tell the client the day and the arrival window">
+              <ConfirmBox visitId={v.id} preview={confirm} sentAt={v.confirmSentAt} sentVia={v.confirmSentVia} />
+            </Panel>
+          )}
+
           <Panel title={locked ? "Visit details (read only)" : "Visit details"}>
             <VisitEditor
               visitId={v.id}
               locked={locked}
               showCost={owner}
               crews={crews}
+              people={people}
               catalog={catalog}
               initial={{
                 title: v.title, date: v.date, crewId: v.crewId, windowStart: v.windowStart, windowEnd: v.windowEnd, durationMin: v.durationMin,
                 instructions: v.instructions, officeNote: v.officeNote, checklist: checklistToText(v.checklist),
+                assignees: toAssignees(v.assignees),
                 lines: v.lines.map((l) => ({ name: l.name, description: l.description, qtyHundredths: l.qtyHundredths, unitPriceCents: l.unitPriceCents, unitCostCents: l.unitCostCents, taxable: l.taxable })),
               }}
             />

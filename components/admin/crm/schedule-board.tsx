@@ -28,6 +28,8 @@ export type BoardVisit = {
   /** Client's answer to the reminder, once reminders are on. */
   reply?: string | null;
   note?: string | null;
+  /** Names of the people picked one by one for this visit, if any. */
+  people?: string;
 };
 export type BoardCrew = { id: string; name: string };
 type Target = { date: string | null; crewId?: string | null; beforeId?: string | null };
@@ -153,7 +155,7 @@ export function ScheduleBoard({
           {!compact && (
             <>
               <span className="block truncate text-[12px] text-slate-300">{v.title}</span>
-              <span className="block truncate text-[11.5px] text-slate-500">{[v.window, showCrew ? crewName(v.crewId) : "", v.address].filter(Boolean).join(" · ")}</span>
+              <span className="block truncate text-[11.5px] text-slate-500">{[v.window, showCrew && (v.crewId || !v.people) ? crewName(v.crewId) : "", v.people, v.address].filter(Boolean).join(" · ")}</span>
               {v.status !== "scheduled" && v.status !== "completed" && (
                 <span className={cn("mt-1 inline-block rounded-full border px-1.5 text-[10.5px] font-medium", VISIT_BADGE[v.status])}>{VISIT_STATUS_LABEL[v.status]}</span>
               )}

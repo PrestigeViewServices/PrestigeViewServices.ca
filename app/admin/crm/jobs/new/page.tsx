@@ -4,9 +4,11 @@ import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
+import { PresetPick } from "@/components/admin/crm/preset-pick";
 import { hint, input, label } from "@/components/admin/crm/styles";
 import { clientName } from "@/lib/crm/client-shared";
 import { oneLineAddress } from "@/lib/crm/format";
+import { presetChoices } from "@/lib/crm/presets";
 import { createJobAction } from "../../job-actions";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +27,7 @@ export default async function NewJobPage({ searchParams }: { searchParams: Promi
         select: { id: true, firstName: true, lastName: true, companyName: true, kind: true, properties: { where: { archivedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, streetAddress: true, street2: true, city: true } } },
       })
     : null;
+  const presets = client ? await presetChoices(db) : [];
   const words = q.split(/\s+/).filter(Boolean);
   const found =
     !client && q
@@ -56,9 +59,20 @@ export default async function NewJobPage({ searchParams }: { searchParams: Promi
           <ActionForm action={createJobAction} className="space-y-3">
             <input type="hidden" name="customerId" value={client.id} />
             <div>
+              {presets.length > 0 ? (
+                <PresetPick presets={presets} />
+              ) : (
+                <>
+                  <p className={label}>Start from a preset</p>
+                  <p className="rounded-md border border-dashed border-white/10 p-3 text-[13px] text-slate-400">No presets yet. <Link href="/admin/crm/presets" className="text-primary hover:underline">Set them up</Link> once and every service is one pick here.</p>
+                </>
+              )}
+              {presets.length > 0 && <p className={hint}>Fills in the title, lines, checklist and crew instructions. <Link href="/admin/crm/presets" className="text-primary hover:underline">See or edit presets</Link></p>}
+            </div>
+            <div>
               <label className={label} htmlFor="new-job-title">Job title</label>
               <input id="new-job-title" name="title" className={input} maxLength={140} placeholder="Weekly lawn mowing" />
-              <p className={hint}>You can change it on the next screen.</p>
+              <p className={hint}>Leave empty to use the preset&apos;s name. You can change it on the next screen.</p>
             </div>
             <div>
               <label className={label} htmlFor="new-job-property">Property</label>
