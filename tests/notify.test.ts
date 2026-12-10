@@ -52,3 +52,45 @@ test("with no OWNER_NOTIFY_PHONE the owner text is skipped, with a short warning
     Object.assign(process.env, saved);
   }
 });
+
+test("with no OWNER_NOTIFY_EMAIL the owner email is skipped, with a short warning and no address", async () => {
+  const saved = { ...process.env };
+  const realFetch = globalThis.fetch;
+  const realWarn = console.warn;
+  const realLog = console.log;
+  const calls: string[] = [];
+  const warnings: string[] = [];
+  try {
+    delete process.env.DATABASE_URL;
+    delete process.env.OWNER_NOTIFY_EMAIL;
+    delete process.env.OWNER_NOTIFY_PHONE;
+    delete process.env.OWNER_SMS_GATEWAY;
+    delete process.env.TWILIO_ACCOUNT_SID;
+    process.env.RESEND_API_KEY = "re_test";
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
+    console.log = () => {};
+
+    const { notifyOwner, notificationsConfigured } = await import("../lib/notify");
+    assert.deepEqual(notificationsConfigured().recipients, [], "no built-in owner address");
+    const r = await notifyOwner({ kind: "lead", subject: "New lead", text: "A test lead." });
+    assert.equal(r.email.sent, false);
+    assert.equal(r.email.reason, "OWNER_NOTIFY_EMAIL not set");
+    assert.equal(calls.filter((u) => u.includes("resend")).length, 0, "Resend is never called");
+    assert.ok(warnings.includes("[notify] OWNER_NOTIFY_EMAIL is not set; owner email skipped"));
+    assert.ok(!/@/.test(warnings.join(" ")), "no address in the log");
+
+    process.env.OWNER_NOTIFY_EMAIL = "owner@example.com";
+    const r2 = await notifyOwner({ kind: "lead", subject: "New lead", text: "A test lead." });
+    assert.equal(r2.email.sent, true);
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = realWarn;
+    console.log = realLog;
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+});

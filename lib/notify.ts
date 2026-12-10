@@ -16,7 +16,7 @@ import { siteConfig } from "@/lib/site";
  *    Silently reports "not configured" otherwise, never blocks intake.
  *
  * Env (all optional):
- *  - OWNER_NOTIFY_EMAIL  (default guerlenskyagnant@outlook.com; accepts a
+ *  - OWNER_NOTIFY_EMAIL  (no default: when unset, the owner email is skipped; accepts a
  *                         comma-separated list to copy several inboxes)
  *  - OWNER_NOTIFY_PHONE  (E.164 for Twilio, e.g. +16135550100; no default:
  *                         when unset, the owner text by Twilio is skipped)
@@ -30,7 +30,7 @@ import { siteConfig } from "@/lib/site";
 /** Owner inboxes. Comma-separated env value lets several addresses subscribe. */
 function ownerEmails(): string[] {
   const raw =
-    process.env.OWNER_NOTIFY_EMAIL || "guerlenskyagnant@outlook.com";
+    process.env.OWNER_NOTIFY_EMAIL || "";
   return raw
     .split(",")
     .map((e) => e.trim())
@@ -58,7 +58,7 @@ export function notificationsConfigured(): {
   usingDefaultSender: boolean;
 } {
   return {
-    email: Boolean(process.env.RESEND_API_KEY),
+    email: Boolean(process.env.RESEND_API_KEY) && ownerEmails().length > 0,
     usingDefaultSender: !process.env.LEAD_FROM_EMAIL,
     sms: Boolean(
       (process.env.TWILIO_ACCOUNT_SID &&
@@ -93,6 +93,10 @@ type ChannelResult = { sent: boolean; reason?: string };
 async function sendOwnerEmail(n: OwnerNotification): Promise<ChannelResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return { sent: false, reason: "RESEND_API_KEY not set" };
+  if (ownerEmails().length === 0) {
+    console.warn("[notify] OWNER_NOTIFY_EMAIL is not set; owner email skipped");
+    return { sent: false, reason: "OWNER_NOTIFY_EMAIL not set" };
+  }
 
   const from =
     process.env.LEAD_FROM_EMAIL || "PVS Website <onboarding@resend.dev>";
