@@ -101,6 +101,41 @@ test("a website request never overrides a client who said no to texts", { skip }
   assert.equal((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).smsConsent, "revoked");
 });
 
+test("a website request can never clear a STOP or record a yes over one", { skip }, async () => {
+  const { intakePublicRequest } = await import("../lib/crm/requests");
+  const { publicRequestSchema } = await import("../lib/crm/quote-shared");
+  const { syncPrimaryMethods } = await import("../lib/crm/clients");
+  const { numberOptedOut, recordNumberChoice } = await import("../lib/crm/opt-out");
+  // A client whose number replied STOP (kept by number; the client record was never updated, as after the migration).
+  const c = await db.customer.create({ data: { firstName: "Harper", lastName: "Stopwell", email: "harper.stopwell@example.com", phone: "613-555-0171", smsConsent: "unknown" } });
+  await syncPrimaryMethods(db, c.id);
+  await recordNumberChoice(db, "613-555-0171", true, "Replied STOP by text");
+  const outboxBefore = await db.crmOutbox.count();
+
+  // Someone uses their email with a different phone and ticks "texts OK".
+  const r = await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Harper", email: "harper.stopwell@example.com", phone: "613-555-0172", smsOk: true }));
+  assert.equal(r.customerId, c.id);
+  assert.equal(await numberOptedOut(db, "613-555-0171"), true, "the STOP stays");
+  const after = await db.customer.findUniqueOrThrow({ where: { id: c.id } });
+  assert.notEqual(after.smsConsent, "granted");
+  assert.equal(after.smsConsent, "revoked", "the STOP on file now shows on the client");
+  assert.equal(await db.crmOutbox.count(), outboxBefore, "nothing is queued to be texted");
+
+  // A number typed on the form that replied STOP itself is not turned into a yes either.
+  const d = await db.customer.create({ data: { firstName: "Quinn", lastName: "Sample", email: "quinn.sample@example.com", smsConsent: "unknown" } });
+  await syncPrimaryMethods(db, d.id);
+  await recordNumberChoice(db, "613-555-0173", true, "Replied STOP by text");
+  await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Quinn", email: "quinn.sample@example.com", phone: "613-555-0173", smsOk: true }));
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: d.id } })).smsConsent, "unknown");
+  assert.equal(await numberOptedOut(db, "613-555-0173"), true);
+
+  // Even a client already marked "granted" by the form is not allowed to clear anything: only staff can.
+  const e = await db.customer.create({ data: { firstName: "Rowan", lastName: "Sample", email: "rowan.sample@example.com", phone: "613-555-0174", smsConsent: "unknown" } });
+  await syncPrimaryMethods(db, e.id);
+  await intakePublicRequest(db, publicRequestSchema.parse({ firstName: "Rowan", email: "rowan.sample@example.com", phone: "613-555-0174", smsOk: true }));
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: e.id } })).smsConsent, "granted", "no STOP anywhere: the box still records a yes");
+});
+
 test("the website form refuses a submission with no way to reach the person", { skip: false }, async () => {
   const { publicRequestSchema } = await import("../lib/crm/quote-shared");
   assert.equal(publicRequestSchema.safeParse({ firstName: "No", lastName: "Contact" }).success, false);

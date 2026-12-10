@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { describeChanges, logCrm, type Actor } from "./activity";
 import { clientName } from "./client-shared";
 import { createClient, saveProperty, setSmsConsent } from "./clients";
+import { applyNumberOptOut, clientPhones, optedOutNumbers } from "./opt-out";
 import { torontoLocalToDate } from "./format";
 import { normalizeEmail, normalizePhone } from "./phone";
 import { REQUEST_STATUS_LABEL, type PublicRequestInput, type RequestInput, type RequestStatus } from "./quote-shared";
@@ -157,15 +158,24 @@ export async function findOrCreatePerson(
 
 /**
  * A request from the public website form. Never overrides a "no" to texts.
+ *
+ * The form matches an existing client by email alone, so whoever fills it in
+ * may not be that client. Its "texts OK" box therefore only records a "yes"
+ * when no number on the client's file, and not the number typed on the form,
+ * ever replied STOP; and it never clears a STOP (only staff can, see
+ * setSmsConsent). A STOP found on the client's file turns their texts off.
  */
 export async function intakePublicRequest(
   db: Db,
   input: PublicRequestInput
 ): Promise<{ requestId: string; number: number; customerId: string; isNewClient: boolean }> {
   const { customerId, propertyId, isNewClient } = await findOrCreatePerson(db, WEBSITE_ACTOR, input, "Website");
+  // A STOP kept against a number on their file that the client record does not show yet.
+  await applyNumberOptOut(db, customerId, [], WEBSITE_ACTOR);
   const client = await db.customer.findUniqueOrThrow({ where: { id: customerId } });
   if (input.smsOk && normalizePhone(input.phone) && client.smsConsent === "unknown") {
-    await setSmsConsent(db, WEBSITE_ACTOR, customerId, "granted", "Ticked the box on the website request form");
+    const stopped = await optedOutNumbers(db, [...(await clientPhones(db, customerId, "all")), input.phone]);
+    if (!stopped.length) await setSmsConsent(db, WEBSITE_ACTOR, customerId, "granted", "Ticked the box on the website request form");
   }
 
   const services = input.services.filter(Boolean);

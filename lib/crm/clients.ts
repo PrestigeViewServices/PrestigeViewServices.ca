@@ -269,7 +269,9 @@ export const CONSENT_NOTE_NEEDED = "Say how they agreed (for example: verbal, at
  * can NOT be moved back to "unknown": service texts go to "unknown", so that
  * would quietly undo a STOP. They leave "revoked" only by replying START, or
  * by staff choosing "granted" with a note on how the client agreed. A
- * "granted" with that note also clears a STOP kept against their numbers.
+ * "granted" recorded by STAFF with that note also clears a STOP kept against
+ * the client's own numbers (never a contact's: see clearClientNumbers). A
+ * "granted" from the website form, an import or anything else clears nothing.
  */
 export async function setSmsConsent(
   db: Db,
@@ -291,7 +293,9 @@ export async function setSmsConsent(
     where: { id },
     data: { smsConsent: consent, smsConsentAt: consent === "unknown" ? null : new Date(), smsConsentSource: src },
   });
-  if (consent === "granted") await clearClientNumbers(db, id, `Client agreed to texts: ${src}`);
+  // Only a "yes" recorded by staff clears a STOP kept against a number. A "yes" from anything the
+  // public can submit (the website form matches a client by email alone) never does.
+  const cleared = consent === "granted" && isStaff(actor) ? await clearClientNumbers(db, id, `Client agreed to texts: ${src}`) : [];
   await logCrm(
     db,
     actor,
@@ -299,8 +303,13 @@ export async function setSmsConsent(
     "sms_consent",
     before.smsConsent === consent
       ? `Text consent note updated (${src})`
-      : `Text consent: ${SMS_CONSENT_LABEL[before.smsConsent as SmsConsent] ?? before.smsConsent} to ${SMS_CONSENT_LABEL[consent]}${src ? ` (${src})` : ""}`
+      : `Text consent: ${SMS_CONSENT_LABEL[before.smsConsent as SmsConsent] ?? before.smsConsent} to ${SMS_CONSENT_LABEL[consent]}${src ? ` (${src})` : ""}${cleared.length ? `. STOP cleared for ${cleared.join(", ")}` : ""}`
   );
+}
+
+/** Office staff (owner or office), as opposed to the website form, a client link, the crew app or an import. */
+function isStaff(actor: Actor): boolean {
+  return actor.kind === "owner" || actor.kind === "office";
 }
 
 export async function saveProperty(
