@@ -8,6 +8,7 @@ import { fillTemplate, queueMessage } from "./messaging";
 import { guessCategory } from "./catalog";
 import { syncJobVisits } from "./jobs";
 import { getSetting } from "./settings";
+import { numberOptedOut } from "./opt-out";
 import { canText } from "./text-consent";
 import { isIncluded, packagesIn, quoteTotals, type MathLine, type PackageKey } from "./quote-math";
 import {
@@ -205,10 +206,10 @@ export async function sendQuote(db: Db, actor: Actor, id: string, via: { email: 
     }
   }
   // Sending a quote the client asked for is a service text: no recorded opt-in needed, never after STOP.
-  const smsCheck = canText(q.customer, "service");
+  const smsCheck = canText({ ...q.customer, numberOptedOut: via.sms ? await numberOptedOut(db, q.customer.phone) : false }, "service");
   if (via.sms) {
-    if (!q.customer.phone) notes.push("No phone on file, so no text was queued.");
-    else if (!smsCheck.ok) notes.push("This client replied STOP to texts, so no text was queued.");
+    if (!smsCheck.ok) notes.push(smsCheck.reason === "no_number" ? "No phone on file, so no text was queued." : "This client replied STOP to texts, so no text was queued.");
+    else if (!q.customer.phone) notes.push("No phone on file, so no text was queued.");
     else {
       const r = await queueMessage(db, {
         channel: "sms", to: q.customer.phone, kind: "quote_sent", entityType: "CrmQuote", entityId: q.id, customerId: q.customerId, createdByName: actor.name,

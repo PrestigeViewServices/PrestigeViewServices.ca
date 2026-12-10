@@ -41,7 +41,7 @@ before(async () => {
   if (!usable) return;
   process.env.DATABASE_URL = url;
   db = new PrismaClient({ datasources: { db: { url } } });
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmCatalogItem", "CrmOutbox", "CrmSetting", "JobberRecord", "ActivityLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "CrmCatalogItem", "CrmOutbox", "CrmSetting", "JobberRecord", "ActivityLog" RESTART IDENTITY CASCADE');
 });
 
 after(async () => {
@@ -323,6 +323,34 @@ test("follow-ups: off by default, then one per step, never twice", { skip }, asy
   } finally {
     await setSetting(db, "auto.quoteFollowUps", { on: false, days: [3, 7, 14], email: true, sms: true });
   }
+});
+
+test("a quote follow-up is promotional: no text to a client who was never asked, email still goes", { skip }, async () => {
+  const { sendQuote, runQuoteFollowUps } = await import("../lib/crm/quotes");
+  const { setSetting } = await import("../lib/crm/settings");
+  await db.crmQuote.updateMany({ where: { status: { in: ["sent", "viewed"] } }, data: { followUpsOn: false } });
+  const { id } = await newQuote({ consent: "unknown" });
+  await sendQuote(db, OWNER, id, { email: false, sms: false }, MIDDAY);
+  const day = (n: number) => new Date(MIDDAY.getTime() + n * 86_400_000 + 60_000);
+  await setSetting(db, "auto.quoteFollowUps", { on: true, days: [3], email: true, sms: true });
+  try {
+    assert.equal((await runQuoteFollowUps(db, day(3))).queued, 1, "the email only");
+    const rows = await db.crmOutbox.findMany({ where: { entityId: id, kind: "quote_followup" } });
+    assert.deepEqual(rows.map((r) => r.channel), ["email"]);
+  } finally {
+    await setSetting(db, "auto.quoteFollowUps", { on: false, days: [3, 7, 14], email: true, sms: true });
+  }
+});
+
+test("sending a quote by text to a blank phone says there is no phone, not that they replied STOP", { skip }, async () => {
+  const { sendQuote } = await import("../lib/crm/quotes");
+  const { id } = await newQuote({ phone: "   ", consent: "unknown" });
+  const r = await sendQuote(db, OWNER, id, { email: false, sms: true }, MIDDAY);
+  assert.deepEqual(r.notes, ["No phone on file, so no text was queued."]);
+  const stopped = await newQuote({ phone: "613-555-0121", consent: "revoked" });
+  const r2 = await sendQuote(db, OWNER, stopped.id, { email: false, sms: true }, MIDDAY);
+  assert.deepEqual(r2.notes, ["This client replied STOP to texts, so no text was queued."]);
+  assert.equal(await db.crmOutbox.count({ where: { entityId: { in: [id, stopped.id] }, channel: "sms" } }), 0);
 });
 
 test("Jobber products copy into the catalog once and edits here are kept", { skip }, async () => {

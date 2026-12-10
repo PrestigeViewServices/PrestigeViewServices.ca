@@ -1,7 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 import { CRM_TZ } from "./format";
 import { getSetting, moduleSource, setSetting, type CrmModule } from "./settings";
-import { canText, textPurpose } from "./text-consent";
+import { numberOptedOut } from "./opt-out";
+import { canText, NUMBER_OPTED_OUT, textPurpose } from "./text-consent";
 
 /**
  * Client messaging: every email and text to a client is written to the
@@ -17,7 +18,8 @@ import { canText, textPurpose } from "./text-consent";
  *   3. `dedupeKey` is unique, so the same message is never queued twice, and a
  *      row is claimed before sending, so it is never delivered twice. A row
  *      left at "sending" (the server died mid-send) is NOT retried by itself.
- *   4. Texts are never sent to a client who replied STOP. Service texts
+ *   4. Texts are never sent to a client who replied STOP, nor to any number
+ *      that replied STOP, even one not on a client's file. Service texts
  *      (bookings, reminders, quotes, invoices, inbox replies) need no recorded
  *      opt-in; promotional ones need consent "granted" (see text-consent.ts).
  *      Texts are only sent between 8 a.m. and 8 p.m. Toronto time, always
@@ -75,11 +77,20 @@ export function nextAllowedSmsTime(now: Date): Date {
 
 /* ---------- wording ---------- */
 
-/** Every text starts with the business name and ends with the opt-out line. */
+/** The opt-out line every text ends with. Plain GSM-7 characters only. */
+export const SMS_OPT_OUT_LINE = "Reply STOP to opt out.";
+
+/**
+ * Every text starts with the business name and carries the opt-out line:
+ * "Prestige View Services: <body> Reply STOP to opt out."
+ * The line is left off only when the body already has the exact phrase
+ * "Reply STOP to opt out" (any case). A body that merely mentions STOP still
+ * gets it.
+ */
 export function smsText(body: string): string {
   let t = body.trim().replace(/\s+\n/g, "\n");
   if (!t.toLowerCase().startsWith(BUSINESS_NAME.toLowerCase())) t = `${BUSINESS_NAME}: ${t}`;
-  if (!/\bSTOP\b/.test(t)) t = `${t} Reply STOP to opt out.`;
+  if (!t.toLowerCase().includes("reply stop to opt out")) t = `${t} ${SMS_OPT_OUT_LINE}`;
   return t;
 }
 
@@ -264,13 +275,20 @@ export async function deliverDue(
     let basis = "";
     try {
       if (row.channel === "sms") {
+        // A number that replied STOP is never texted, linked to a client or not.
+        const stopped = await numberOptedOut(db, row.toAddress);
+        if (stopped) {
+          await finish("skipped", { detail: `Not sent: ${NUMBER_OPTED_OUT}` });
+          out.skipped++;
+          continue;
+        }
         const client = row.customerId ? await db.customer.findUnique({ where: { id: row.customerId }, select: { smsConsent: true } }) : null;
         if (!client) {
           await finish("skipped", { detail: "Not sent: this text is not linked to a client, so their text choice cannot be checked." });
           out.skipped++;
           continue;
         }
-        const check = canText({ phone: row.toAddress, smsConsent: client.smsConsent }, textPurpose(row.kind));
+        const check = canText({ phone: row.toAddress, smsConsent: client.smsConsent, numberOptedOut: stopped }, textPurpose(row.kind));
         if (!check.ok) {
           await finish("skipped", { detail: `Not sent: ${check.why}` });
           out.skipped++;

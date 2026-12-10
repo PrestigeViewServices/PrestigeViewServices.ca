@@ -37,7 +37,7 @@ before(async () => {
 beforeEach(async () => {
   if (!usable) return;
   sent.length = 0;
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "Crew", "CrmSetting", "CrmOutbox", "CrmThread", "CrmTemplate", "CrmReminderRule", "AdminNotification", "ActivityLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "Crew", "CrmSetting", "CrmOutbox", "CrmThread", "CrmTemplate", "CrmReminderRule", "AdminNotification", "ActivityLog" RESTART IDENTITY CASCADE');
 });
 after(async () => {
   await db?.$disconnect();
@@ -318,6 +318,102 @@ test("a text from an unknown number opens a conversation that can be linked to a
   const linked = await db.crmThread.findUniqueOrThrow({ where: { id: target }, include: { messages: true } });
   assert.equal(linked.customerId, c.id);
   assert.equal(linked.messages.length, 1);
+});
+
+test("a STOP from a number on no client's file is kept by number and never texted", { skip }, async () => {
+  const { handleInboundSms } = await import("../lib/crm/inbox");
+  const { deliverDue, queueMessage } = await import("../lib/crm/messaging");
+  const { numberOptedOut } = await import("../lib/crm/opt-out");
+  await goLive();
+  const r = await handleInboundSms(db, { from: "+16135550191", body: "STOP", sid: "SM-unknown-stop" }, { senders });
+  assert.equal(r.customerId, null);
+  assert.equal(await numberOptedOut(db, "613-555-0191"), true);
+  assert.equal(sent.length, 0);
+
+  // A client whose number replied STOP before it was on file (written straight to the table, as an old import would).
+  const c = await client({ smsConsent: "unknown", phone: "613-555-0191" });
+  const q = await queueMessage(db, { channel: "sms", to: "613-555-0191", kind: "inbox_reply", customerId: c.id, body: "Hi Jordan.", dedupeKey: "t:stop-number:1" });
+  // And one not linked to any client at all.
+  const u = await queueMessage(db, { channel: "sms", to: "+16135550191", kind: "visit_booked", body: "Booked.", dedupeKey: "t:stop-number:2" });
+  await deliverDue(db, { now: at("2027-06-08"), senders });
+  assert.equal(sent.length, 0);
+  for (const id of [q.id, u.id]) {
+    const row = await db.crmOutbox.findUniqueOrThrow({ where: { id } });
+    assert.equal(row.status, "skipped");
+    assert.equal(row.detail, "Not sent: This phone number replied STOP, so texts cannot be sent to it. Email or call instead.");
+  }
+
+  // START from that number clears it.
+  await handleInboundSms(db, { from: "+16135550191", body: "start", sid: "SM-unknown-start" }, { senders });
+  assert.equal(await numberOptedOut(db, "+16135550191"), false);
+});
+
+test("linking a conversation that said STOP turns the client's texts off", { skip }, async () => {
+  const { handleInboundSms, linkThread, sendReply } = await import("../lib/crm/inbox");
+  await goLive();
+  const r = await handleInboundSms(db, { from: "+16135550192", body: "Stop.", sid: "SM-link-stop" }, { senders });
+  const c = await client({ smsConsent: "unknown" });
+  const target = await linkThread(db, OWNER, r.threadId!, c.id);
+  const after = await db.customer.findUniqueOrThrow({ where: { id: c.id } });
+  assert.equal(after.smsConsent, "revoked");
+  assert.equal(after.smsConsentSource, "This number replied STOP by text");
+  await assert.rejects(() => sendReply(db, OWNER, { threadId: target, channel: "sms", body: "Hello?" }, { senders, now: at("2027-06-08") }), /replied STOP/);
+  assert.equal(sent.length, 0);
+});
+
+test("a new or edited client whose number replied STOP is marked do-not-text", { skip }, async () => {
+  const { handleInboundSms } = await import("../lib/crm/inbox");
+  const { createClient, updateClient, addContactMethod } = await import("../lib/crm/clients");
+  await handleInboundSms(db, { from: "+16135550193", body: "UNSUBSCRIBE", sid: "SM-new-stop" }, { senders });
+  await handleInboundSms(db, { from: "+16135550194", body: "end", sid: "SM-edit-stop" }, { senders });
+  await handleInboundSms(db, { from: "+16135550195", body: "quit", sid: "SM-extra-stop" }, { senders });
+  const base = {
+    kind: "residential" as const, firstName: "Riley", lastName: "Sample", companyName: "", email: "riley@example.com", phone: "613-555-0193",
+    status: "active" as const, tags: "", leadSource: "", contactPref: "" as const, emailMarketingOk: true,
+    billingStreet: "", billingStreet2: "", billingCity: "", billingRegion: "", billingPostalCode: "", notes: "",
+  };
+  const created = await createClient(db, OWNER, base);
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: created } })).smsConsent, "revoked");
+
+  const other = await createClient(db, OWNER, { ...base, email: "riley2@example.com", phone: "613-555-0196" });
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: other } })).smsConsent, "unknown");
+  await updateClient(db, OWNER, other, { ...base, email: "riley2@example.com", phone: "613-555-0194" }, { lockJobber: false });
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: other } })).smsConsent, "revoked");
+
+  const third = await createClient(db, OWNER, { ...base, email: "riley3@example.com", phone: "613-555-0197" });
+  await addContactMethod(db, OWNER, third, { kind: "phone", value: "613-555-0195", label: "Cell" });
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: third } })).smsConsent, "revoked");
+});
+
+test("staff cannot undo a STOP by choosing 'not asked'; a yes needs a note and clears the number", { skip }, async () => {
+  const { handleInboundSms } = await import("../lib/crm/inbox");
+  const { setSmsConsent, CONSENT_UNDO_REFUSED, CONSENT_NOTE_NEEDED } = await import("../lib/crm/clients");
+  const { numberOptedOut } = await import("../lib/crm/opt-out");
+  const { deliverDue, queueMessage } = await import("../lib/crm/messaging");
+  await goLive();
+  const c = await client({ smsConsent: "unknown" });
+  await handleInboundSms(db, { from: c.e164, body: "STOP", sid: "SM-undo" }, { senders });
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).smsConsent, "revoked");
+
+  await assert.rejects(() => setSmsConsent(db, OWNER, c.id, "unknown", ""), (e: Error) => e.message === CONSENT_UNDO_REFUSED);
+  await assert.rejects(() => setSmsConsent(db, OWNER, c.id, "unknown", "They called and said it was fine"), (e: Error) => e.message === CONSENT_UNDO_REFUSED);
+  await assert.rejects(() => setSmsConsent(db, OWNER, c.id, "granted", "  "), (e: Error) => e.message === CONSENT_NOTE_NEEDED);
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).smsConsent, "revoked");
+  assert.equal(await numberOptedOut(db, c.e164), true);
+
+  await setSmsConsent(db, OWNER, c.id, "granted", "Verbal, at the door, 2027-06-07");
+  const after = await db.customer.findUniqueOrThrow({ where: { id: c.id } });
+  assert.equal(after.smsConsent, "granted");
+  assert.equal(after.smsConsentSource, "Verbal, at the door, 2027-06-07");
+  assert.equal(await numberOptedOut(db, c.e164), false);
+  const q = await queueMessage(db, { channel: "sms", to: c.phone!, kind: "inbox_reply", customerId: c.id, body: "Thanks!", dedupeKey: "t:undo:1" });
+  await deliverDue(db, { onlyIds: [q.id], now: at("2027-06-08"), senders });
+  assert.equal(sent.length, 1);
+
+  // A client who was never opted out can still be moved to "not asked".
+  const d = await client();
+  await setSmsConsent(db, OWNER, d.id, "unknown", "");
+  assert.equal((await db.customer.findUniqueOrThrow({ where: { id: d.id } })).smsConsent, "unknown");
 });
 
 test("a reply from the inbox goes through the outbox; a note never does", { skip }, async () => {

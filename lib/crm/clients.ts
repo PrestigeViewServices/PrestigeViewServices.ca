@@ -10,6 +10,7 @@ import {
   type SmsConsent,
 } from "./client-shared";
 import { geocodeLocal } from "./geocode";
+import { applyNumberOptOut, clearClientNumbers } from "./opt-out";
 import { formatPhone, formatPostalCode, normalizeEmail, normalizePhone, phoneDigits } from "./phone";
 
 /**
@@ -209,6 +210,8 @@ export async function createClient(
   const created = await db.customer.create({ data });
   await syncPrimaryMethods(db, created.id);
   await logCrm(db, actor, { entityType: "Customer", entityId: created.id }, "created", `Created client ${clientName(created)}`);
+  // Their number replied STOP before they were a client: no texts.
+  await applyNumberOptOut(db, created.id);
   if (property) await saveProperty(db, actor, created.id, null, property, { lockJobber: false });
   return created.id;
 }
@@ -233,6 +236,7 @@ export async function updateClient(
   await db.customer.update({ where: { id }, data });
   await syncPrimaryMethods(db, id);
   await logCrm(db, actor, { entityType: "Customer", entityId: id }, "updated", changes.join("; "));
+  await applyNumberOptOut(db, id);
 }
 
 export async function setClientArchived(db: Db, actor: Actor, id: string, archived: boolean) {
@@ -252,9 +256,20 @@ export async function setClientArchived(db: Db, actor: Actor, id: string, archiv
   );
 }
 
+/** Why staff cannot move a client from "do not text" back to "not asked". */
+export const CONSENT_UNDO_REFUSED =
+  "This client is opted out of texts. That only changes if they reply START by text, or if you pick \"Yes, they agreed\" and say how they agreed.";
+export const CONSENT_NOTE_NEEDED = "Say how they agreed (for example: verbal, at the door).";
+
 /**
  * Records a texting consent decision. `source` says how it was captured
  * ("verbal, at the door", "quote form", "STOP reply") and is kept as evidence.
+ *
+ * A client marked "revoked" (they replied STOP, or staff chose do-not-text)
+ * can NOT be moved back to "unknown": service texts go to "unknown", so that
+ * would quietly undo a STOP. They leave "revoked" only by replying START, or
+ * by staff choosing "granted" with a note on how the client agreed. A
+ * "granted" with that note also clears a STOP kept against their numbers.
  */
 export async function setSmsConsent(
   db: Db,
@@ -269,11 +284,14 @@ export async function setSmsConsent(
   });
   if (!before) throw new Error("Client not found");
   const src = source.trim().slice(0, 160) || null;
+  if (before.smsConsent === "revoked" && consent === "unknown") throw new Error(CONSENT_UNDO_REFUSED);
+  if (consent === "granted" && (src ?? "").length < 3) throw new Error(CONSENT_NOTE_NEEDED);
   if (before.smsConsent === consent && (!src || src === before.smsConsentSource)) return;
   await db.customer.update({
     where: { id },
     data: { smsConsent: consent, smsConsentAt: consent === "unknown" ? null : new Date(), smsConsentSource: src },
   });
+  if (consent === "granted") await clearClientNumbers(db, id, `Client agreed to texts: ${src}`);
   await logCrm(
     db,
     actor,
@@ -395,6 +413,7 @@ export async function saveContact(
     const c = await db.crmContact.create({ data: { customerId, ...data } });
     await writeContactMethods(db, customerId, c.id, input);
     await logCrm(db, actor, { entityType: "Customer", entityId: customerId }, "contact_added", `Added contact ${who}${data.role ? ` (${data.role})` : ""}`);
+    await applyNumberOptOut(db, customerId);
     return;
   }
   const existing = await db.crmContact.findFirst({ where: { id: contactId, customerId } });
@@ -402,6 +421,7 @@ export async function saveContact(
   await db.crmContact.update({ where: { id: contactId }, data });
   await writeContactMethods(db, customerId, contactId, input);
   await logCrm(db, actor, { entityType: "Customer", entityId: customerId }, "contact_updated", `Updated contact ${who}`);
+  await applyNumberOptOut(db, customerId);
 }
 
 export async function deleteContact(db: Db, actor: Actor, customerId: string, contactId: string) {
@@ -438,6 +458,7 @@ export async function addContactMethod(
     data: { customerId, kind: input.kind, value, normalized, label: nn(input.label) },
   });
   await logCrm(db, actor, { entityType: "Customer", entityId: customerId }, "method_added", `Added ${input.kind} ${value}`);
+  if (input.kind === "phone") await applyNumberOptOut(db, customerId);
 }
 
 export async function removeContactMethod(db: Db, actor: Actor, customerId: string, methodId: string) {

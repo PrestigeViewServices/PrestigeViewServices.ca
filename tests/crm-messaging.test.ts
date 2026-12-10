@@ -94,6 +94,12 @@ test("service texts need no opt-in but stop at STOP; promotional texts need a re
   assert.equal(!none.ok && none.reason, "no_number");
   assert.equal(canText({ phone: "  ", smsConsent: "unknown" }, "service").ok, false);
   assert.equal(canText(null, "service").ok, false);
+  // A number that replied STOP is refused whatever the client's own setting says.
+  for (const smsConsent of ["unknown", "granted"]) {
+    const n = canText({ phone, smsConsent, numberOptedOut: true }, "service");
+    assert.equal(!n.ok && n.reason, "opted_out");
+    assert.equal(!n.ok && n.why, "This phone number replied STOP, so texts cannot be sent to it. Email or call instead.");
+  }
 });
 
 test("the opt-out line is added once, also to a body that already ends with it", async () => {
@@ -101,7 +107,21 @@ test("the opt-out line is added once, also to a body that already ends with it",
   const once = smsText("Hi Avery, your lawn mowing is booked for Thursday.");
   assert.equal(once, "Prestige View Services: Hi Avery, your lawn mowing is booked for Thursday. Reply STOP to opt out.");
   assert.equal(smsText(smsText(once)), once);
-  assert.equal(smsText("Prestige View Services: reply STOP to stop texts."), "Prestige View Services: reply STOP to stop texts.");
+  // Mentioning STOP is not the opt-out line: the line is still added.
+  assert.equal(
+    smsText("Prestige View Services: reply STOP to stop texts."),
+    "Prestige View Services: reply STOP to stop texts. Reply STOP to opt out."
+  );
+  assert.equal(smsText("Snow STOP sign by the gate is in the way."), "Prestige View Services: Snow STOP sign by the gate is in the way. Reply STOP to opt out.");
+  // The exact phrase, in any case, counts as already there.
+  assert.equal(smsText("Your visit is booked. reply stop to opt out"), "Prestige View Services: Your visit is booked. reply stop to opt out");
+  // One business name only, and nothing outside plain GSM-7 (no dashes like an en dash).
+  const gsm7 = /^[A-Za-z0-9 @$\n\r_!"#%&'()*+,\-./:;<=>?]*$/;
+  for (const body of ["Hi Avery, see you at 9 a.m.", "Prestige View Services: your invoice is ready."]) {
+    const out = smsText(body);
+    assert.equal(out.split("Prestige View Services").length - 1, 1, out);
+    assert.ok(gsm7.test(out), out);
+  }
 });
 
 test("Toronto wall-clock conversion round-trips, including across the clock change", async () => {

@@ -63,12 +63,21 @@ export const TEXT_BASIS: Record<"consent" | "service", string> = {
   service: "Service text, no opt-in on file.",
 };
 
+/** Why a text is refused when the NUMBER replied STOP (it may not be on any client's file). */
+export const NUMBER_OPTED_OUT = "This phone number replied STOP, so texts cannot be sent to it. Email or call instead.";
+
 /**
  * May this client be texted for this purpose?
  * Service: needs a number and no STOP. Marketing: needs a number and a recorded yes.
+ * `numberOptedOut`: the number itself replied STOP (see opt-out.ts). That
+ * always refuses, whatever the client's own setting says.
  */
-export function canText(c: { phone?: string | null; smsConsent?: string | null } | null | undefined, purpose: TextPurpose): TextCheck {
+export function canText(
+  c: { phone?: string | null; smsConsent?: string | null; numberOptedOut?: boolean } | null | undefined,
+  purpose: TextPurpose
+): TextCheck {
   if (!c?.phone?.trim()) return { ok: false, reason: "no_number", why: TEXT_BLOCKED.no_number };
+  if (c.numberOptedOut) return { ok: false, reason: "opted_out", why: NUMBER_OPTED_OUT };
   if (c.smsConsent === "revoked") return { ok: false, reason: "opted_out", why: TEXT_BLOCKED.opted_out };
   if (c.smsConsent === "granted") return { ok: true, basis: "consent", note: TEXT_BASIS.consent };
   if (purpose === "service") return { ok: true, basis: "service", note: TEXT_BASIS.service };

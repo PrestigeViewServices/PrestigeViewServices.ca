@@ -21,7 +21,7 @@ before(async () => {
   if (!usable) return;
   process.env.DATABASE_URL = url;
   db = new PrismaClient({ datasources: { db: { url } } });
-  await db.$executeRawUnsafe('TRUNCATE "Customer", "AdminCredential", "ActivityLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Customer", "CrmSmsOptOut", "AdminCredential", "ActivityLog" RESTART IDENTITY CASCADE');
   await db.adminCredential.create({ data: { id: "office-test", email: "office@example.test", name: "Morgan Office", role: "office", passwordHash: "not-a-real-hash" } });
 });
 after(async () => {

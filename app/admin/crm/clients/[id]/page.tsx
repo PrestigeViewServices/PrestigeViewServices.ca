@@ -887,13 +887,20 @@ export default async function ClientPage({
                 <label className={label} htmlFor="consent">Can we text this client?</label>
                 <select id="consent" name="consent" defaultValue={client.smsConsent} className={input}>
                   <option value="granted">Yes, they agreed</option>
-                  <option value="unknown">Not asked yet</option>
+                  {/* A STOP cannot be undone by going back to "not asked": service texts go to "not asked". */}
+                  {client.smsConsent !== "revoked" && <option value="unknown">Not asked yet — service texts still go</option>}
                   <option value="revoked">No, do not text</option>
                 </select>
+                {client.smsConsent === "revoked" && (
+                  <p className={hint}>
+                    Texts start again only if they reply START, or if you pick &quot;Yes, they agreed&quot; and say below how they agreed.
+                  </p>
+                )}
               </div>
               <div>
                 <label className={label} htmlFor="source">How do we know?</label>
                 <input id="source" name="source" className={input} placeholder="Verbal, at the door. Or: ticked the box on the quote form." />
+                <p className={hint}>Needed when you pick &quot;Yes, they agreed&quot;.</p>
               </div>
               <SubmitButton className={adminBtn.secondary}>Save consent</SubmitButton>
             </ActionForm>

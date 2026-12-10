@@ -26,7 +26,7 @@ before(async () => {
   process.env.DATABASE_URL = url;
   db = new PrismaClient({ datasources: { db: { url } } });
   await db.$executeRawUnsafe(
-    'TRUNCATE "Customer", "JobberRecord", "CrmSetting", "CrmSyncRun", "ActivityLog", "CanvassAddress" RESTART IDENTITY CASCADE'
+    'TRUNCATE "Customer", "CrmSmsOptOut", "JobberRecord", "CrmSetting", "CrmSyncRun", "ActivityLog", "CanvassAddress" RESTART IDENTITY CASCADE'
   );
   await db.canvassAddress.create({ data: { civicNumber: "9", street: "Birch Road", city: "Pembroke", lat: 45.8267, lng: -77.1109 } });
 });
