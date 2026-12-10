@@ -51,6 +51,7 @@ import { INVOICE_BADGE, INVOICE_LABEL, INVOICE_OPEN, METHOD_LABEL, PAYMENT_METHO
 import { creditBalance } from "@/lib/crm/invoices";
 import { stagedWorkFor } from "@/lib/crm/jobber-import";
 import { JOBBER_KIND_LABEL, summarizeWork, type JobberKind, type WorkSummary } from "@/lib/crm/jobber-map";
+import { crmWorkFor, upcomingVisits } from "@/lib/crm/client-work";
 import { hubPath, siteOrigin } from "@/lib/crm/links";
 import { QUOTE_BADGE, QUOTE_STATUS_LABEL, REQUEST_BADGE, REQUEST_STATUS_LABEL, torontoDay, type QuoteStatus, type RequestStatus } from "@/lib/crm/quote-shared";
 import { listCards, stripeConfigured, type SavedCard } from "@/lib/crm/stripe";
@@ -105,21 +106,21 @@ export default async function ClientPage({
   const extraMethods = client.contactMethods.filter((m) => !m.isPrimary);
 
   const needWork = tab === "overview" || tab === "work";
-  const staged = needWork ? await stagedWorkFor(db, client.jobberClientId) : [];
-  const work = staged
+  // Work held in the CRM (made here, or brought over from Jobber) plus any Jobber copies not brought over yet.
+  const [staged, held] = needWork ? await Promise.all([stagedWorkFor(db, client.jobberClientId), crmWorkFor(db, id)]) : [[], []];
+  const jobberWork = staged
     .map((r) => summarizeWork(r.kind as JobberKind, r.data))
-    .filter((w): w is WorkSummary => !!w)
-    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+    .filter((w): w is WorkSummary => !!w);
+  const work: ListedWork[] = [...held, ...jobberWork].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   const byKind = (k: JobberKind) => work.filter((w) => w.kind === k);
-  const now = new Date().toISOString();
-  const upcoming = byKind("visit").filter((v) => (v.date ?? "") >= now && v.status !== "completed").reverse();
-  const openQuotes = byKind("quote").filter((q) => /await|sent|draft|changes/.test(q.status ?? ""));
-  const jobberOwing = byKind("invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
-
-  // Money: what is owed on CRM invoices, and any credit the client holds.
   const today = torontoDay();
+  const upcoming = upcomingVisits(work, today, new Date().toISOString());
+  const openQuotes = byKind("quote").filter((q) => /await|sent|draft|changes/.test(q.status ?? ""));
+  // Only the Jobber copies: what is owed on CRM invoices is added up below.
+  const jobberOwing = jobberWork.filter((w) => w.kind === "invoice").reduce((sum, i) => sum + (i.balanceCents ?? (/(paid|draft|void|bad)/.test(i.status ?? "") ? 0 : i.totalCents ?? 0)), 0);
+
   // Cross-sell: what they already get (CRM jobs plus work copied from Jobber), and so what to offer next.
-  const has = tab === "overview" ? mergeServices(await servicesClientHas(db, id, today), servicesInJobberWork(work, today)) : [];
+  const has = tab === "overview" ? mergeServices(await servicesClientHas(db, id, today), servicesInJobberWork(jobberWork, today)) : [];
   const offer = has.length ? servicesToOffer(has) : [];
   const needMoney = tab === "overview" || tab === "billing";
   const [invoicesSource, crmOwed, credit] = needMoney
@@ -308,11 +309,9 @@ export default async function ClientPage({
               )}
             </Panel>
 
-            <Panel title="Recent work" subtitle={client.jobberClientId ? "Copied from Jobber by the import" : undefined} action={<Link href={tabHref("work")} className={btnGhost}>See all</Link>}>
+            <Panel title="Recent work" subtitle={jobberWork.length ? "Includes copies from Jobber not brought over yet" : undefined} action={<Link href={tabHref("work")} className={btnGhost}>See all</Link>}>
               {work.length === 0 ? (
-                <p className="text-[13px] text-slate-500">
-                  {client.jobberClientId ? "Nothing imported for this client yet." : "Quotes, jobs, visits and invoices will show here."}
-                </p>
+                <p className="text-[13px] text-slate-500">Quotes, jobs, visits and invoices will show here.</p>
               ) : (
                 <WorkList rows={work.slice(0, 6)} />
               )}
@@ -605,10 +604,10 @@ export default async function ClientPage({
             </Panel>
           )}
 
-          {client.jobberClientId && (
+          {jobberWork.length > 0 && (
             <p className="rounded-lg border border-sky-400/20 bg-sky-400/[0.06] p-3 text-[12.5px] text-sky-100/90">
-              Everything below is a read-only copy of what Jobber holds for this client, refreshed by the import. Jobs and invoices
-              are created in Jobber until those modules are switched to the CRM.
+              {jobberWork.length} record{jobberWork.length === 1 ? "" : "s"} below {jobberWork.length === 1 ? "is" : "are"} still only a read-only copy from Jobber, marked
+              &quot;Jobber copy&quot;. Run Import from Jobber in Settings to bring {jobberWork.length === 1 ? "it" : "them"} over as real records.
             </p>
           )}
           <Panel title="Website leads" subtitle="From the old website form and field leads">
@@ -628,11 +627,20 @@ export default async function ClientPage({
               </ul>
             )}
           </Panel>
-          {(["quote", "job", "visit", "invoice"] as const).map((k) => (
+          {/* Visits and invoices: everything on file. Quotes and jobs held in the CRM are listed above, so only Jobber's leftover copies show here. */}
+          {(["visit", "invoice"] as const).map((k) => (
             <Panel key={k} title={JOBBER_KIND_LABEL[k]} subtitle={`${byKind(k).length} on file`}>
               {byKind(k).length === 0 ? <p className="text-[13px] text-slate-500">None.</p> : <WorkList rows={byKind(k).slice(0, 60)} hideKind />}
             </Panel>
           ))}
+          {(["quote", "job"] as const).map((k) => {
+            const copies = jobberWork.filter((w) => w.kind === k);
+            return copies.length === 0 ? null : (
+              <Panel key={k} title={`${JOBBER_KIND_LABEL[k]} still only in Jobber`} subtitle={`${copies.length} not brought over yet`}>
+                <WorkList rows={copies.slice(0, 60)} hideKind />
+              </Panel>
+            );
+          })}
         </div>
       )}
 
@@ -966,7 +974,10 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
-function WorkList({ rows, hideKind = false }: { rows: WorkSummary[]; hideKind?: boolean }) {
+/** A row on the work lists: a CRM record (it has a page to open) or a copy of a Jobber record. */
+type ListedWork = WorkSummary & { href?: string; when?: string | null };
+
+function WorkList({ rows, hideKind = false }: { rows: ListedWork[]; hideKind?: boolean }) {
   return (
     <ul className="divide-y divide-white/[0.05]">
       {rows.map((w) => (
@@ -975,9 +986,12 @@ function WorkList({ rows, hideKind = false }: { rows: WorkSummary[]; hideKind?: 
             <p className="truncate text-[13.5px] text-slate-100">
               {!hideKind && <span className="text-slate-500">{JOBBER_KIND_LABEL[w.kind].replace(/s$/, "")} </span>}
               {w.number && <span className="text-slate-400">#{w.number} </span>}
-              {w.title}
+              {w.href ? <Link href={w.href} className="hover:text-primary">{w.title}</Link> : w.title}
             </p>
-            <p className="text-[12px] text-slate-500">{w.kind === "visit" ? dayTime(w.date) : day(w.date)}</p>
+            <p className="text-[12px] text-slate-500">
+              {w.href ? (w.date ? day(w.date) : "No date yet") : w.kind === "visit" ? dayTime(w.date) : day(w.date)}
+              {!w.href && <span className="text-slate-600"> · Jobber copy</span>}
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {w.totalCents !== null && <span className="text-[13px] tabular-nums text-slate-300">{money(w.totalCents)}</span>}

@@ -1969,6 +1969,8 @@ model CrmJob {
   /// Recurring visits exist through this day.
   generatedThrough String?
   completedAt      DateTime?
+  /// Set on a job brought over from Jobber. The import refreshes it while Jobs is on Jobber.
+  jobberJobId      String?   @unique
 
   lines        CrmJobLine[]
   visits       CrmVisit[]
@@ -2049,6 +2051,8 @@ model CrmVisit {
   clientReplyAt   DateTime?
   /// Bump to cancel the private "your visit" link sent to the client.
   linkVersion     Int       @default(0)
+  /// Set on a visit brought over from Jobber.
+  jobberVisitId   String?   @unique
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -2234,6 +2238,9 @@ model CrmInvoice {
   qboSyncedAt   DateTime?
   /// Why the last QuickBooks sync of this invoice failed, in plain words.
   qboError      String?
+  /// Set on an invoice brought over from Jobber. These are never chased
+  /// automatically and never copied to QuickBooks: they were billed in Jobber.
+  jobberInvoiceId String? @unique
   createdByName String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

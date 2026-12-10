@@ -19,7 +19,7 @@ import {
 } from "./message-shared";
 import { torontoDay } from "./quote-shared";
 import { addDays, dayLong, windowLabel } from "./schedule-shared";
-import { getSetting, setSetting } from "./settings";
+import { getSetting, moduleSource, setSetting } from "./settings";
 
 /**
  * Automatic messages about visits: reminders, on my way, job complete and
@@ -167,8 +167,11 @@ export async function runVisitReminders(db: Db, now: Date = new Date()): Promise
   if (!(await automationOn(db, "visit_reminder"))) return { on: false, checked: 0, queued: 0 };
   const today = torontoDay(now);
   const [rules, timing] = await Promise.all([loadRules(db), reminderTiming(db)]);
+  // While Jobs is still on Jobber, the visits brought over from it get no reminder
+  // from here: Jobber is still the one telling those clients when to expect the crew.
+  const jobberOwnsJobs = (await moduleSource(db, "jobs")) !== "crm";
   const visits = (await db.crmVisit.findMany({
-    where: { status: "scheduled", date: { gte: today, lte: addDays(today, 15) }, job: { status: "active" } },
+    where: { status: "scheduled", date: { gte: today, lte: addDays(today, 15) }, job: { status: "active" }, ...(jobberOwnsJobs ? { jobberVisitId: null } : {}) },
     select: visitSelect,
     orderBy: { date: "asc" },
     take: 1000,

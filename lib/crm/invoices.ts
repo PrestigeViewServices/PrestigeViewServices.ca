@@ -604,7 +604,9 @@ export async function runOverdueReminders(db: Db, now: Date = new Date()): Promi
   const today = torontoDay(now);
   const settings = await billingSettings(db);
   if (!settings.overdueDays.length) return { on: true, checked: 0, queued: 0 };
-  const late = await db.crmInvoice.findMany({ where: { status: { in: INVOICE_OPEN }, dueDate: { lt: today } }, select: invoiceMessageSelect, take: 1000 });
+  // Invoices brought over from Jobber are never chased automatically: the client was billed there,
+  // and an old balance should be looked at by a person before anyone is reminded about it.
+  const late = await db.crmInvoice.findMany({ where: { status: { in: INVOICE_OPEN }, dueDate: { lt: today }, jobberInvoiceId: null }, select: invoiceMessageSelect, take: 1000 });
   let queued = 0;
   for (const inv of late) {
     if (!inv.dueDate || balanceCents(inv) <= 0) continue;

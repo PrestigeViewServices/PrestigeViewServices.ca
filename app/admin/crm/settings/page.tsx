@@ -192,9 +192,16 @@ export default async function CrmSettingsPage() {
       <Panel title="Import from Jobber" subtitle="One way: reads from Jobber, never writes to it. Safe to run as often as you like.">
         <JobberImportPanel initial={status} connected={connection.connected} />
         <p className="mt-4 text-[12.5px] leading-relaxed text-slate-500">
-          Brings across clients, properties, products and services, quotes, jobs, visits and invoices. Clients and properties become
-          CRM records. Quotes, jobs, visits and invoices are kept as a read-only copy shown on each client&apos;s Work tab. After the first
-          run it refreshes itself once a day.
+          Brings everything across as real records you can open and work with here: clients, properties, products and services
+          (into the catalog), requests, quotes, jobs, visits, and invoices with what was paid on them. Each record keeps its Jobber
+          number where that number is free. After the first run it refreshes itself once a day, and running it again never makes a
+          second copy.
+        </p>
+        <p className="mt-2 text-[12.5px] leading-relaxed text-slate-500">
+          Nothing it brings over contacts a client. Quotes from Jobber are never followed up automatically, invoices from Jobber
+          are never chased automatically or copied to QuickBooks, and visits from Jobber get no reminder from here while Jobs is
+          still run from Jobber. A job that repeated in Jobber arrives as one job with the visits Jobber booked: set its repeat
+          here when you move Jobs to the CRM, so nothing is booked twice.
         </p>
       </Panel>
 
