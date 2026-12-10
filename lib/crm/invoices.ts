@@ -27,6 +27,7 @@ import { torontoDay } from "./quote-shared";
 import { automationOn, templateFor } from "./reminders";
 import { addDays, dayShort } from "./schedule-shared";
 import { getSetting } from "./settings";
+import { numberOptedOut } from "./opt-out";
 import { canText } from "./text-consent";
 
 /**
@@ -284,10 +285,16 @@ function invoiceFields(i: InvoiceForMessage, extra: Record<string, string> = {})
   };
 }
 
+/** A service text may go to this client's number: they have one, and neither they nor the number replied STOP. */
+async function textable(db: Db, c: { phone: string | null; smsConsent: string }): Promise<boolean> {
+  if (!c.phone?.trim()) return false;
+  return canText({ ...c, numberOptedOut: await numberOptedOut(db, c.phone) }, "service").ok;
+}
+
 async function queueInvoiceMessage(db: Db, i: InvoiceForMessage, kind: TemplateKind, channel: MsgChannel, key: string, by: string, extra: Record<string, string> = {}): Promise<string | null> {
   const to = channel === "sms" ? i.customer.phone : i.customer.email;
   // Invoices, payment reminders and receipts are service texts: no recorded opt-in needed, never after STOP.
-  if (!to || (channel === "sms" && !canText(i.customer, "service").ok)) return null;
+  if (!to || (channel === "sms" && !(await textable(db, i.customer)))) return null;
   const t = await templateFor(db, kind, channel, null);
   if (!t) return null;
   const fields = invoiceFields(i, extra);
@@ -449,7 +456,7 @@ async function sendReceipt(db: Db, invoiceId: string, paymentId: string, amountC
   if (!(await automationOn(db, "payment_receipt"))) return;
   const inv = await db.crmInvoice.findUnique({ where: { id: invoiceId }, select: invoiceMessageSelect });
   if (!inv) return;
-  const channel: MsgChannel = inv.customer.contactPref === "sms" && canText(inv.customer, "service").ok ? "sms" : inv.customer.email ? "email" : "sms";
+  const channel: MsgChannel = inv.customer.contactPref === "sms" && (await textable(db, inv.customer)) ? "sms" : inv.customer.email ? "email" : "sms";
   const id = await queueInvoiceMessage(db, inv, "payment_receipt", channel, `payment:${paymentId}:receipt`, "Automatic", { amount_paid: money(amountCents) });
   if (id) await deliverDue(db, { onlyIds: [id], senders: opts.senders, now: opts.now });
 }

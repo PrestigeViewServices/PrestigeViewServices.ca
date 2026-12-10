@@ -273,10 +273,13 @@ export async function deliverDue(
 
     // Why a text was allowed (service text or recorded consent), kept on the row.
     let basis = "";
+    // The exact number a live text goes to. The STOP check below looks at this very value
+    // (and the stored one), so a number written two ways can never slip past it.
+    const smsTo = row.channel === "sms" ? toE164(row.toAddress) : null;
     try {
       if (row.channel === "sms") {
         // A number that replied STOP is never texted, linked to a client or not.
-        const stopped = await numberOptedOut(db, row.toAddress);
+        const stopped = (!!smsTo && (await numberOptedOut(db, smsTo))) || (await numberOptedOut(db, row.toAddress));
         if (stopped) {
           await finish("skipped", { detail: `Not sent: ${NUMBER_OPTED_OUT}` });
           out.skipped++;
@@ -332,7 +335,7 @@ export async function deliverDue(
         continue;
       }
 
-      const to = row.channel === "sms" ? toE164(row.toAddress) : row.toAddress;
+      const to = row.channel === "sms" ? smsTo : row.toAddress;
       if (!to) {
         await finish("failed", { mode: "live", detail: "That phone number is not a valid Canadian or US number." });
         out.failed++;
