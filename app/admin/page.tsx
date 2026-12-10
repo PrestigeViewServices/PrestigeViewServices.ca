@@ -1523,10 +1523,10 @@ function NotifyStatusBar() {
               <code>TWILIO_AUTH_TOKEN</code>, and{" "}
               <code>TWILIO_FROM_NUMBER</code>, or set{" "}
               <code>OWNER_SMS_GATEWAY</code> to use your carrier&apos;s
-              email-to-text address (for 613-762-6009: Telus is{" "}
-              <code>6137626009@msg.telus.com</code>, Bell is{" "}
-              <code>6137626009@txt.bell.ca</code>, Rogers is{" "}
-              <code>6137626009@pcs.rogers.com</code>).
+              email-to-text address (for 613-555-0100: Telus is{" "}
+              <code>6135550100@msg.telus.com</code>, Bell is{" "}
+              <code>6135550100@txt.bell.ca</code>, Rogers is{" "}
+              <code>6135550100@pcs.rogers.com</code>).
             </li>
           )}
         </ul>
