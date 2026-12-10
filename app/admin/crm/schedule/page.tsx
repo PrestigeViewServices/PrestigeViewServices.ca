@@ -20,6 +20,7 @@ import { getSetting } from "@/lib/crm/settings";
 import { pushDayAction } from "../job-actions";
 import { sendToDispatchAction } from "../dispatch-actions";
 import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
+import { appPeopleLabel } from "@/lib/crm/dispatch-tasks-shared";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Schedule" };
@@ -63,11 +64,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     assignees: true,
     dispatchState: true,
     dispatchDoneAt: true,
+    dispatchPeople: true,
   } as const;
 
-  // On a day, check what the crews ticked done in PVS Dispatch first. Quick, and silent when Dispatch is off or slow.
-  if (view === "day" || view === "map") {
-    await refreshDispatchStatusFor(db, (await db.crmVisit.findMany({ where: { date: anchor, dispatchState: { in: ["sent", "error"] } }, select: { id: true }, take: 200 })).map((v) => v.id));
+  // Who the app gave each visit to, and what the crews ticked done, first. Quick, and silent when Dispatch is off or slow.
+  if (view !== "month") {
+    await refreshDispatchStatusFor(db, (await db.crmVisit.findMany({ where: { date: { gte: days[0], lte: days[days.length - 1] }, dispatchState: { in: ["sent", "error"] } }, select: { id: true }, take: 200 })).map((v) => v.id));
   }
   const gate = await dispatchGate(db);
 
@@ -93,6 +95,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     jobNumber: v.job.number, onApp: !!v.stop, movable: !VISIT_CLOSED.includes(v.status) && v.status !== "in_progress", note: v.status === "skipped" ? v.crewNote : null,
     reply: v.status === "scheduled" ? v.clientReply : null,
     people: assigneeNames(v.assignees),
+    inApp: appPeopleLabel(v),
   });
   const visits = rows.map(toBoard);
   const unscheduled = loose.map(toBoard);
@@ -222,6 +225,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                         <span className="flex items-center justify-between gap-2"><span className="text-[14px] font-semibold text-white">{clientName(v.customer)}</span><Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge></span>
                         <span className="block text-[12.5px] text-slate-300">{v.title}</span>
                         <span className="block text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), who(v), v.property ? oneLineAddress(v.property) : ""].filter(Boolean).join(" · ")}</span>
+                        {appPeopleLabel(v) && <span className={`block text-[12px] ${appPeopleLabel(v)!.needs ? "text-amber-200" : "text-slate-400"}`}>{appPeopleLabel(v)!.text}</span>}
                       </Link>
                     </li>
                   ))}
@@ -236,7 +240,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                           <td className={td}><Link href={`/admin/crm/visits/${v.id}`} className="font-medium text-white hover:underline">{clientName(v.customer)}</Link></td>
                           <td className={td}>{v.title}</td>
                           <td className={`${td} text-slate-400`}>{v.property ? oneLineAddress(v.property) : "No address"}</td>
-                          <td className={td}>{v.crewId || assigneeNames(v.assignees) ? who(v) : <span className="text-amber-200">No crew</span>}</td>
+                          <td className={td}>
+                            {v.crewId || assigneeNames(v.assignees) ? who(v) : <span className="text-amber-200">No crew</span>}
+                            {appPeopleLabel(v) && <span className={`block text-[12px] ${appPeopleLabel(v)!.needs ? "text-amber-200" : "text-slate-400"}`}>{appPeopleLabel(v)!.text}</span>}
+                          </td>
                           <td className={td}><Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge></td>
                           <td className={`${td} text-right tabular-nums`}>{money(v.subtotalCents)}</td>
                         </tr>

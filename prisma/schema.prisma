@@ -2142,6 +2142,8 @@ model CrmVisit {
   dispatchDoneAt   DateTime?
   /// Who ticked it, as PVS Dispatch named them.
   dispatchDoneBy   String?
+  /// Who the Dispatch app gave this visit to ("Jake, Sam"), read only. "" = nobody yet; null = not heard back.
+  dispatchPeople   String?
 
   @@index([date, crewId, sortOrder])
   @@index([jobId, date])

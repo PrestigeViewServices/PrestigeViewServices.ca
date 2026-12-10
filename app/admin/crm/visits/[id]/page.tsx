@@ -14,8 +14,8 @@ import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
 import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
-import { dispatchPeopleOf, doneByLabel } from "@/lib/crm/dispatch-tasks-shared";
-import { pickerPeople } from "@/lib/crm/people";
+import { appPeopleLabel, doneByLabel } from "@/lib/crm/dispatch-tasks-shared";
+import { peopleChoices } from "@/lib/crm/people";
 import { assigneeNames, toAssignees } from "@/lib/crm/people-shared";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { confirmationPreview } from "@/lib/crm/reminders";
@@ -48,7 +48,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
     },
   });
   if (!v) notFound();
-  const [picker, confirm, gate] = await Promise.all([pickerPeople(db), confirmationPreview(db, v.id), dispatchGate(db)]);
+  const [people, confirm, gate] = await Promise.all([peopleChoices(db), confirmationPreview(db, v.id), dispatchGate(db)]);
   const [actor, activity, crews, catalog] = await Promise.all([
     getCrmActor(),
     activityFor(db, [{ entityType: "CrmVisit", entityId: id }], 40),
@@ -62,7 +62,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   const mins = personMinutes(v.timeEntries);
   const running = v.timeEntries.some((t) => !t.endedAt);
   const needsDay = !v.date || v.status === "skipped";
-  const dispatchPeople = dispatchPeopleOf(v.assignees).length;
+  const inApp = appPeopleLabel(v);
   const canSendToDispatch = gate.configured && gate.switchOn && !gate.jobsOnCrm && !closed && !v.dispatchSentAt;
 
   return (
@@ -180,18 +180,17 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
             {gate.configured && (v.dispatchState || canSendToDispatch) && (
               <div className={`${hint} flex flex-wrap items-center gap-x-2 gap-y-1.5`}>
                 <ListChecks className="h-3.5 w-3.5" />
-                {v.dispatchState === "sent" && <span>On the PVS Dispatch To-do list{v.dispatchSyncedAt ? ` (checked ${dayTime(v.dispatchSyncedAt)})` : ""}.</span>}
+                {v.dispatchState === "sent" && <span>On the PVS Dispatch schedule{v.dispatchSyncedAt ? ` (checked ${dayTime(v.dispatchSyncedAt)})` : ""}.</span>}
+                {inApp && <span className={inApp.needs ? "font-medium text-amber-200" : "text-slate-300"}>{inApp.text}</span>}
                 {v.dispatchState === "closed" && <span>Taken off the PVS Dispatch To-do list.</span>}
                 {v.dispatchState === "error" && <span className="text-amber-200">{v.dispatchError ?? "PVS Dispatch could not be reached. It will try again."}</span>}
                 {!v.dispatchState && canSendToDispatch && (
                   <>
-                    <span>{dispatchPeople ? "Not on PVS Dispatch yet." : "Pick Dispatch people below, save, then send it."}</span>
-                    {dispatchPeople > 0 && (
-                      <ActionForm action={sendToDispatchAction} confirm="Send this visit to the PVS Dispatch To-do list of the people on it?">
-                        <input type="hidden" name="visitId" value={v.id} />
-                        <SubmitButton className={btnGhost}>Send to Dispatch</SubmitButton>
-                      </ActionForm>
-                    )}
+                    <span>Not on PVS Dispatch yet.</span>
+                    <ActionForm action={sendToDispatchAction} confirm="Send this visit to PVS Dispatch? People are then given to it in the app's Schedule.">
+                      <input type="hidden" name="visitId" value={v.id} />
+                      <SubmitButton className={btnGhost}>Send to Dispatch</SubmitButton>
+                    </ActionForm>
                   </>
                 )}
                 {v.stop && v.dispatchState === "sent" && <span className="w-full text-amber-200">It is on the website crew app too, so the crew sees it twice.</span>}
@@ -211,9 +210,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
               locked={locked}
               showCost={owner}
               crews={crews}
-              people={picker.people}
-              peopleSource={picker.source}
-              peopleProblem={picker.problem}
+              people={people}
               catalog={catalog}
               initial={{
                 title: v.title, date: v.date, crewId: v.crewId, windowStart: v.windowStart, windowEnd: v.windowEnd, durationMin: v.durationMin,

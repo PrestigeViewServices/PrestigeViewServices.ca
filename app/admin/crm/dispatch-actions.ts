@@ -59,7 +59,7 @@ export async function setDispatchTasksAction(_prev: FormState, fd: FormData): Pr
     return {
       ok: true,
       message: on
-        ? "On. Visits with Dispatch people go over as they are saved, and the daily run catches the rest. Press Send now to do it all at once."
+        ? "On. Booked visits go over as they are saved, and the daily run catches the rest. Press Send now to do it all at once. Give them people in the app's Schedule."
         : "Off. Nothing more is sent. Tasks already in Dispatch stay there.",
     };
   } catch (err) {
@@ -99,11 +99,11 @@ export async function sendToDispatchAction(_prev: FormState, fd: FormData): Prom
     const out = await sendToDispatch(db(), actor, visitId ? { visitId } : { date });
     touch(visitId ? [`/admin/crm/visits/${visitId}`] : []);
     if (!out.sent && !out.closed && !out.failed) {
-      return { ok: false, message: "Nothing went to Dispatch. A visit needs a day in the next two weeks, Dispatch people picked on it, and sending switched on in CRM settings." };
+      return { ok: false, message: "Nothing went to Dispatch. A visit needs a day from yesterday to two weeks ahead, and sending switched on in CRM settings." };
     }
     return {
       ok: out.failed === 0,
-      message: `${out.sent} sent to the Dispatch To-do list${out.failed ? `. ${out.failed} could not be sent yet: it will try again` : ""}.`,
+      message: `${out.sent} sent to PVS Dispatch. Give them people in the app's Schedule${out.failed ? `. ${out.failed} could not be sent yet: it will try again` : ""}.`,
     };
   } catch (err) {
     return fail(err);

@@ -18,7 +18,8 @@ import { INVOICE_BADGE, INVOICE_LABEL, invoiceView } from "@/lib/crm/invoice-sha
 import { centsToInput } from "@/lib/crm/quote-math";
 import { jobCosting, labourRateCents } from "@/lib/crm/jobs";
 import { refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
-import { pickerPeople } from "@/lib/crm/people";
+import { peopleChoices } from "@/lib/crm/people";
+import { appPeopleLabel } from "@/lib/crm/dispatch-tasks-shared";
 import { assigneeNames, toAssignees, whoLabel } from "@/lib/crm/people-shared";
 import { presetChoices } from "@/lib/crm/presets";
 import { confirmationPreview } from "@/lib/crm/reminders";
@@ -48,13 +49,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const today = torontoDay();
   // What the crews ticked done in PVS Dispatch. Quick, and silent when Dispatch is off or slow.
   await refreshDispatchStatusFor(db, (await db.crmVisit.findMany({ where: { jobId: id, dispatchState: { in: ["sent", "error"] } }, select: { id: true }, take: 200 })).map((v) => v.id));
-  const [picker, presets] = await Promise.all([pickerPeople(db), presetChoices(db)]);
+  const [people, presets] = await Promise.all([peopleChoices(db), presetChoices(db)]);
   const [actor, activity, crews, catalog, upcoming, waiting, past, counts, costing, rate, invoices, installments, toInvoice] = await Promise.all([
     getCrmActor(),
     activityFor(db, [{ entityType: "CrmJob", entityId: id }], 40),
     db.crew.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.crmCatalogItem.findMany({ where: { active: true }, orderBy: [{ category: "asc" }, { sort: "asc" }, { name: "asc" }], select: { id: true, name: true, description: true, category: true, unitPriceCents: true, unitCostCents: true, taxable: true } }),
-    db.crmVisit.findMany({ where: { jobId: id, date: { gte: today }, status: { notIn: ["cancelled", "skipped"] } }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }], take: 8, select: { id: true, date: true, status: true, windowStart: true, windowEnd: true, confirmSentAt: true, confirmSentVia: true, assignees: true, crew: { select: { name: true } }, edited: true, pinned: true, dispatchDoneAt: true } }),
+    db.crmVisit.findMany({ where: { jobId: id, date: { gte: today }, status: { notIn: ["cancelled", "skipped"] } }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }], take: 8, select: { id: true, date: true, status: true, windowStart: true, windowEnd: true, confirmSentAt: true, confirmSentVia: true, assignees: true, crew: { select: { name: true } }, edited: true, pinned: true, dispatchDoneAt: true, dispatchState: true, dispatchPeople: true } }),
     db.crmVisit.findMany({ where: { jobId: id, OR: [{ date: null, status: "scheduled" }, { status: "skipped" }] }, orderBy: { createdAt: "asc" }, select: { id: true, date: true, status: true, crewNote: true } }),
     db.crmVisit.findMany({ where: { jobId: id, date: { lt: today }, status: { notIn: ["skipped"] } }, orderBy: { date: "desc" }, take: 6, select: { id: true, date: true, status: true, completedByName: true, dispatchDoneAt: true } }),
     db.crmVisit.groupBy({ by: ["status"], where: { jobId: id }, _count: true }),
@@ -132,9 +133,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             locked={locked}
             showCost={owner}
             crews={crews}
-            people={picker.people}
-            peopleSource={picker.source}
-            peopleProblem={picker.problem}
+            people={people}
             presets={presets}
             catalog={catalog}
             properties={job.customer.properties}
@@ -169,6 +168,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                       <span className="min-w-0">
                         <span className="block">{v.date ? dayShort(v.date) : "No day"}{v.edited || v.pinned ? <span className="ml-1.5 text-[11px] text-sky-300" title="Moved or edited by hand">changed</span> : null}{v.dispatchDoneAt && v.status !== "completed" ? <span className="ml-1.5 text-[11px] text-emerald-300">done in Dispatch</span> : null}</span>
                         <span className="block truncate text-[12px] text-slate-500">{[windowLabel(v.windowStart, v.windowEnd), whoLabel(v.crew?.name, v.assignees)].filter(Boolean).join(" · ")}</span>
+                        {appPeopleLabel(v) && <span className={`block truncate text-[12px] ${appPeopleLabel(v)!.needs ? "text-amber-200" : "text-slate-400"}`}>{appPeopleLabel(v)!.text}</span>}
                       </span>
                       <Badge cls={VISIT_BADGE[v.status]}>{VISIT_STATUS_LABEL[v.status]}</Badge>
                     </Link>

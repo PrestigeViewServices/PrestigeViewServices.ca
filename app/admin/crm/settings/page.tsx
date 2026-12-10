@@ -206,7 +206,7 @@ export default async function CrmSettingsPage() {
         </div>
       </Panel>
 
-      <Panel title="PVS Dispatch" subtitle="Put booked visits on the To-do list of the people picked on them, in the Dispatch app">
+      <Panel title="PVS Dispatch" subtitle="Put booked visits on the Dispatch app's schedule, where people are given to them">
         <div className="flex flex-wrap items-center gap-2">
           <Badge cls={dispatchOn && bridgeReady ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-sky-400/30 bg-sky-400/10 text-sky-200"}>
             {dispatchOn ? (bridgeReady ? "Sending jobs to Dispatch" : "Switched on, but not connected") : "Not sending"}
@@ -222,8 +222,9 @@ export default async function CrmSettingsPage() {
           ))}
         </ul>
         <p className="mt-3 text-[12.5px] leading-relaxed text-slate-400">
-          A visit goes over when it is booked from yesterday to {DISPATCH_WINDOW_AFTER} days ahead and has Dispatch people picked on it, as one task
-          for all of them. Move it, change it or give it to someone else here and the same task follows; cancel or finish it here and it comes off.
+          A visit goes over when it is booked from yesterday to {DISPATCH_WINDOW_AFTER} days ahead, as one task with nobody on it yet. People are
+          given to it in the app&apos;s Schedule, and their names show back here. Move it or change it here and the same task follows (the people
+          stay); cancel or finish it here and it comes off.
           {sources.jobs === "crm" ? " Jobs are run from the CRM, so every such visit goes." : " While Jobs is run from Jobber, only visits or days that staff send with Send to Dispatch go."}
         </p>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-400">
@@ -235,7 +236,7 @@ export default async function CrmSettingsPage() {
           <ActionForm action={checkDispatchAction}><SubmitButton className={adminBtn.secondary}>Check connection</SubmitButton></ActionForm>
           <ActionForm
             action={setDispatchTasksAction}
-            confirm={dispatchOn ? "Stop sending jobs to PVS Dispatch? Tasks already there stay." : "Start sending jobs to PVS Dispatch? The people picked on each visit will see it on their To-do list."}
+            confirm={dispatchOn ? "Stop sending jobs to PVS Dispatch? Tasks already there stay." : "Start sending jobs to PVS Dispatch? Booked visits show up in the app's Schedule, waiting for people."}
           >
             <input type="hidden" name="mode" value={dispatchOn ? "off" : "on"} />
             <SubmitButton className={dispatchOn ? adminBtn.secondary : adminBtn.primary}>{dispatchOn ? "Stop sending" : "Send jobs to Dispatch"}</SubmitButton>

@@ -26,7 +26,7 @@ export const TASK_VISIT_KEYS = [
 ] as const;
 
 export type TaskState = "open" | "closed";
-export type CloseReason = "cancelled" | "completed" | "skipped" | "unscheduled" | "out_of_range" | "no_people" | "not_sent" | "removed";
+export type CloseReason = "cancelled" | "completed" | "skipped" | "unscheduled" | "out_of_range" | "not_sent" | "removed";
 
 export type TaskVisit = {
   visit_id: string;
@@ -43,6 +43,7 @@ export type TaskVisit = {
   duration_min: number | null;
   address: string;
   customer_name: string;
+  /** Always empty: people are given to the task in the Dispatch app's Schedule, never from here. */
   people: string[];
   crew_label: string | null;
 };
@@ -114,7 +115,6 @@ export type VisitForTask = {
   title: string;
   instructions: string | null;
   checklist: unknown;
-  assignees: unknown;
   job: { number: number };
   customer: { firstName: string; lastName: string | null; companyName: string | null; kind: string };
   property: { streetAddress: string; street2: string | null; city: string; accessNotes: string | null; petNotes: string | null } | null;
@@ -124,18 +124,6 @@ export type VisitForTask = {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const clean = (s: string | null | undefined, n: number) => clip(stripMoney(s), n);
-
-/** The Dispatch people named on a visit (ids from the Dispatch list). Crew Team people are left out: Dispatch does not know them. */
-export function dispatchPeopleOf(assignees: unknown): string[] {
-  if (!Array.isArray(assignees)) return [];
-  const out: string[] = [];
-  for (const a of assignees) {
-    if (!a || typeof a !== "object") continue;
-    const { id, src } = a as { id?: unknown; src?: unknown };
-    if (src === "dispatch" && isDispatchId(id) && !out.includes(id.toLowerCase())) out.push(id.toLowerCase());
-  }
-  return out.slice(0, MAX_TASK_PEOPLE);
-}
 
 function checklistLabels(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -175,7 +163,7 @@ export function visitToTaskPayload(v: VisitForTask, state: TaskState, reason?: C
     duration_min: v.durationMin && v.durationMin > 0 ? Math.min(v.durationMin, 24 * 60) : null,
     address: clean(address, 200),
     customer_name: clean(name, 120),
-    people: dispatchPeopleOf(v.assignees),
+    people: [],
     crew_label: v.crew ? clean(v.crew.name, 60) || null : null,
   };
   if (state === "closed" && reason) out.reason = reason;
@@ -206,7 +194,6 @@ export type DecisionInput = {
   date: string | null;
   dispatchState: string | null;
   dispatchSentAt: Date | null;
-  assignees: unknown;
 };
 
 export type SyncDecision = { send: "open" } | { send: "closed"; reason: CloseReason } | { send: "none"; why: string };
@@ -238,14 +225,29 @@ export function syncDecision(v: DecisionInput, gate: DispatchGate, today: string
   if (!v.date) return close("unscheduled");
   const w = dispatchWindow(today);
   if (v.date < w.from || v.date > w.to) return close("out_of_range");
-  if (dispatchPeopleOf(v.assignees).length === 0) return close("no_people");
+  // No people needed: the task arrives unassigned and people are given to it in the app.
   return { send: "open" };
 }
 
 /* ---------- what Dispatch answers ---------- */
 
 export type UpsertResult = { visit_id: string; result: "created" | "updated" | "unchanged" | "stale" | "closed" | "done_already" | "error"; task_id: string | null; error?: string };
-export type StatusRow = { visit_id: string; task: "open" | "started" | "done" | "gone"; done_at: string | null; done_by: string[] };
+export type StatusRow = { visit_id: string; task: "open" | "started" | "done" | "gone"; done_at: string | null; done_by: string[]; people?: string[] };
+
+/** Names as stored on a visit: "Jake, Sam". Commas inside a name are dropped so the list splits back cleanly. */
+export function namesValue(v: unknown): string {
+  return (Array.isArray(v) ? v : []).filter((n): n is string => typeof n === "string").map((n) => n.replace(/,/g, " ").replace(/\s+/g, " ").trim().slice(0, 60)).filter(Boolean).slice(0, 12).join(", ");
+}
+
+/**
+ * Who the Dispatch app gave a visit to, for the screens (read only). Null when
+ * the visit is not on Dispatch or the app has not answered yet.
+ */
+export function appPeopleLabel(v: { dispatchState: string | null; dispatchPeople: string | null; status?: string }): { text: string; needs: boolean } | null {
+  if (v.dispatchState !== "sent" || v.dispatchPeople === null) return null;
+  if (v.status === "completed" || v.status === "cancelled") return null;
+  return v.dispatchPeople.trim() ? { text: `In the app: ${v.dispatchPeople}`, needs: false } : { text: "Needs people in the app", needs: true };
+}
 export type DispatchPerson = { id: string; name: string; role: string | null; crew: string | null };
 
 /** People as Dispatch lists them, read back safely. */
