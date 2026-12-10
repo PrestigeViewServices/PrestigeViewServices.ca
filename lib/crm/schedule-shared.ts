@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PEOPLE, isPersonId } from "./people-shared";
 import { CATALOG_CATEGORIES, CATEGORY_LABEL, type CatalogCategory } from "./quote-shared";
 import { HST_BASIS_POINTS, lineCostCents, lineTotalCents } from "./quote-math";
 
@@ -225,6 +226,9 @@ const text = (max: number) => z.string().trim().max(max).optional().default("");
 const ymdOrBlank = z.string().trim().optional().default("").refine((v) => !v || isYmd(v), "Use a date like 2027-05-04");
 const timeOrBlank = z.string().trim().optional().default("").refine((v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), "Use a time like 08:00");
 
+/** Ids of people on Crew Team, as picked on a job or visit form. */
+export const personIdsSchema = z.array(z.string().refine(isPersonId, "That person could not be read")).max(MAX_PEOPLE, `Up to ${MAX_PEOPLE} people on one job`).optional().default([]);
+
 export const workLineSchema = z.object({
   name: z.string().trim().min(1, "Every line needs a name").max(160),
   description: text(1000),
@@ -255,6 +259,7 @@ export const jobInputSchema = z
     instructions: text(2000),
     billing: z.enum(["per_visit", "fixed"]).default("per_visit"),
     notes: text(4000),
+    assignees: personIdsSchema,
   })
   .superRefine((j, ctx) => {
     if (j.kind === "recurring") {
@@ -278,6 +283,7 @@ export const visitInputSchema = z
     instructions: text(2000),
     officeNote: text(2000),
     checklist: z.array(z.string().trim().min(1).max(120)).max(30).optional().default([]),
+    assignees: personIdsSchema,
   })
   .superRefine((v, ctx) => {
     if (v.windowStart && v.windowEnd && v.windowEnd <= v.windowStart) ctx.addIssue({ code: "custom", path: ["windowEnd"], message: "The window ends before it starts" });
