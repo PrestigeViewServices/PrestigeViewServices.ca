@@ -266,3 +266,18 @@ export async function runDispatchSync(db: Db, opts: BridgeOpts = {}): Promise<{ 
   const sync = await syncVisitsToDispatch(db, rows.map((r) => r.id), { ...opts, cfg, today });
   return { on: true, sync, status };
 }
+
+/** After a job is saved: every visit of it that Dispatch could care about. Cheap no-op while Dispatch is off. */
+export async function syncJobToDispatch(db: Db, jobId: string, opts: BridgeOpts = {}): Promise<SyncSummary> {
+  try {
+    const cfg = resolveCfg(opts);
+    if (!cfg) return NONE;
+    const gate = await dispatchGate(db, cfg);
+    if (!gate.switchOn) return NONE;
+    const w = dispatchWindow(opts.today ?? torontoDay(opts.now));
+    const rows = await db.crmVisit.findMany({ where: { jobId, OR: [{ date: { gte: w.from, lte: w.to } }, { dispatchState: { in: ["sent", "error"] } }] }, select: { id: true }, take: 500 });
+    return await syncVisitsToDispatch(db, rows.map((r) => r.id), { ...opts, cfg });
+  } catch {
+    return { ...NONE, failed: 1 };
+  }
+}
