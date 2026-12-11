@@ -708,6 +708,29 @@ function settleMorningPass(ctx: EventCtx, p: Pencilled, earlier: PlannedPass[]):
 }
 
 /**
+ * A morning nobody can make: the first pass to reach these driveways after it
+ * answers for that deadline, so the plan shows which pass is late and by how
+ * much. A pass that already answers to a deadline keeps its own.
+ */
+function carryMissedMorning(ctx: EventCtx, set: RouteSet, deadlineAt: number, passes: PlannedPass[]): PlannedPass | null {
+  const after = passes.filter((p) => !p.done && covers(ctx, p, set) && setDoneAt(p, set) > deadlineAt);
+  const carrier = after.sort((a, b) => a.rollAt - b.rollAt)[0] ?? null;
+  if (!carrier || carrier.deadlineAt != null) return carrier;
+  carrier.deadlineAt = deadlineAt;
+  carrier.late = true;
+  carrier.lateByMin = Math.round((setDoneAt(carrier, set) - deadlineAt) / MINUTE);
+  carrier.reason += ` ${setLabel(ctx.config, ctx.town, set)} were due clear by ${fmtDayTime(deadlineAt, ctx.tz)} and no pass could be: this one reaches them first, ${fmtDuration(carrier.lateByMin)} late.`;
+  return carrier;
+}
+
+/** Why no pass could be timed backwards from a morning: the snow had not started, or too little was down. */
+function tooLateToWorkBack(ctx: EventCtx, r: MorningResult): string {
+  const wouldRoll = `A pass would have to roll at ${fmtDayTime(r.wouldRollAt, ctx.tz)} to finish in time`;
+  if (r.wouldRollAt <= ctx.event.startAt) return `${wouldRoll}, but the snow does not start until ${fmtDayTime(ctx.event.startAt, ctx.tz)}.`;
+  return `${wouldRoll}, and by then only ${sayNewSnow(ctx, r.ask.set, r.atRoll)}.`;
+}
+
+/**
  * Once the passes that run while it snows are planned, look at every morning
  * again: what will be on these driveways at the deadline itself? Under the
  * trigger with no pass: say why none is needed. At or over the trigger: say
@@ -733,10 +756,14 @@ function reviewMornings(ctx: EventCtx, results: MorningResult[], passes: Planned
         why: `The pass rolls at ${fmtDayTime(kept.rollAt, ctx.tz)} to finish by ${fmtTime(deadlineAt, ctx.tz)}. ${cm(atDeadline.cm)} falls after that and before ${fmtTime(deadlineAt, ctx.tz)}, at or over ${trigger}. The next pass takes ${label} first, as soon as the tractors are free.`,
       });
     } else if (!kept && !underTrigger) {
+      const carrier = carryMissedMorning(ctx, ask.set, deadlineAt, passes);
+      const next = carrier
+        ? `The first pass to reach ${label} rolls at ${fmtDayTime(carrier.rollAt, ctx.tz)} and is finished with them at ${fmtDayTime(setDoneAt(carrier, ask.set), ctx.tz)}.`
+        : `The next pass takes ${label} first, as soon as the tractors are free.`;
       ctx.flags.push({
         level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
         text: `LATE FOR ${fmtTime(deadlineAt, ctx.tz).toUpperCase()}: ${label} will not be clear by ${morning}, the snow comes too late to work back from.`,
-        why: `By ${morning} ${sayNewSnow(ctx, ask.set, atDeadline)}, at or over ${trigger}. A pass would have to roll at ${fmtDayTime(r.wouldRollAt, ctx.tz)} to finish in time, and by then only ${sayNewSnow(ctx, ask.set, r.atRoll)}. The next pass takes ${label} first, as soon as the tractors are free.`,
+        why: `By ${morning} ${sayNewSnow(ctx, ask.set, atDeadline)}, at or over ${trigger}. ${tooLateToWorkBack(ctx, r)} ${next}`,
       });
     } else if (!kept) {
       ctx.flags.push({
@@ -820,13 +847,16 @@ function planFirstPasses(ctx: EventCtx): WhileSnowing {
 /**
  * Platinum's own return pass between Pass 1 and Pass 2, when enough new snow
  * falls in a long enough gap. Not when Pass 2 takes Gold + Platinum first and
- * this pass could roll no sooner than Pass 2: that would be the same driveways twice.
+ * this pass could roll no sooner than Pass 2, and not once Pass 2 is done or
+ * has rolled: either would be the same driveways twice.
  */
 function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTakesPremiumFirst: boolean): PlannedPass | null {
   const set: RouteSet = "platinum";
   if (!first || !ctx.serviced.includes("platinum") || !ctx.jobs.some((j) => j.routes[set])) return null;
   const triggerCm = ctx.config.tiers.platinum.triggerCm;
   const id = passId(ctx, "platinum_only", 1);
+  // Once Pass 2 is done or has rolled there is no gap left to fill: a new return pass would find bare driveways.
+  if (isUnderWay(ctx, passId(ctx, "main", 1)) && !isUnderWay(ctx, id)) return null;
   const clock = clockFor(ctx, id);
   const pass1RolledAt = rolledAt(ctx, first);
   const pass2RollAt = Math.max(ctx.event.endAt, clock.floor, holdsUntil(first));

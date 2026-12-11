@@ -279,17 +279,32 @@ test("the Gold + Platinum leg of Pass 2 waits for the city plows", () => {
   assert.ok(!t.passes.some((p) => p.kind === "ridge_return"));
 });
 
-test("a deadline pass never rolls before the snow starts, and says so when that makes it late", () => {
+test("no pass rolls before the snow starts: a 7 a.m. the snow comes too late for is carried, late, by the first pass, and the plan says why", () => {
   // 3 cm an hour from 6 a.m.: the 3 cm trigger is reached at 7 a.m. sharp, far too late to work back from.
   const ev = makeEvent({ startAt: at("2027-01-12", "06:00"), hourlyCm: Array(12).fill(3) });
+  const sevenAm = at("2027-01-12", "07:00");
   const t = pet({ now: at("2027-01-11", "20:00"), petawawa: [ev] });
-  const night = passOf(t, "night");
-  assert.equal(night.deadlineAt, at("2027-01-12", "07:00"));
-  for (const u of night.units) assert.equal(u.rollAt, ev.startAt, `${u.unit} waits for the snow`);
-  assert.equal(night.late, true);
+  // A pass timed back from 7 a.m. would roll at 3 a.m. into bare driveways: none is planned.
+  assert.ok(!t.passes.some((p) => p.kind === "night"));
+  for (const p of t.passes) for (const u of p.units) assert.ok(u.rollAt >= ev.startAt, `${p.id} ${u.unit} waits for the snow`);
+  // Gold + Platinum roll as soon as their trigger depth is down, and that pass answers for the 7 a.m. it cannot make.
+  const first = t.passes[0];
+  assert.equal(first.kind, "storm");
+  assert.equal(first.depthAtRollCm, 3);
+  for (const u of first.units) {
+    assert.equal(u.rollAt, sevenAm, `${u.unit} rolls when the trigger depth is down`);
+    assert.equal(u.routes[0].set, "gold_platinum");
+  }
+  assert.equal(first.deadlineAt, sevenAm);
+  assert.equal(first.late, true);
+  // TR3 needs 210 minutes for Gold + Platinum: done at 10:30 a.m.
+  assert.equal(first.lateByMin, 210);
+  assert.match(first.reason, /due clear by Tue Jan 12, 7:00 a\.m\./);
   const f = flag(t, "LATE_FOR_7AM");
+  assert.equal(f.level, "critical");
   assert.match(f.why, /the snow does not start until Tue Jan 12, 6:00 a\.m\./);
-  assert.doesNotMatch(f.why, /start earlier/);
+  assert.match(f.why, /rolls at Tue Jan 12, 7:00 a\.m\./);
+  for (const text of [f.text, f.why, first.reason]) assert.doesNotMatch(text, /start earlier/);
 });
 
 test("on a daytime event Pass 2 rolls at the end of the snowfall", () => {
@@ -376,7 +391,10 @@ test("a heavy event gets paced storm passes, a cleanup pass after the snow ends,
   }
   const cleanup = passOf(t, "cleanup");
   assert.ok(cleanup.rollAt >= heavyAllDay().endAt);
-  for (const u of cleanup.units) assert.deepEqual(u.routes.map((r) => r.set), ["silver_bronze", "gold_platinum"]);
+  // 8.3 cm falls on Gold + Platinum after the last storm pass rolls at 1:50 p.m., over their 3 cm trigger: they go first.
+  for (const u of cleanup.units) assert.deepEqual(u.routes.map((r) => r.set), ["gold_platinum", "silver_bronze"]);
+  assert.match(cleanup.reason, /Order changed: Gold \+ Platinum first, then Silver \+ Bronze/);
+  assert.match(cleanup.reason, /8\.3 cm has fallen since the last Gold \+ Platinum pass rolled at Tue Jan 12, 1:50 p\.m\./);
   assert.ok(!t.passes.some((p) => p.kind === "main"));
   assert.equal(flag(t, "HEAVY_EVENT").level, "warn");
   assert.match(flag(t, "HEAVY_EVENT").why, /24 cm/);
@@ -835,8 +853,8 @@ test("on-call stops ride on the Silver + Bronze leg of Pass 2 and never on the n
   const t = pet({ now: EVENING, petawawa: [overnight()], onCall });
   assert.deepEqual(passOf(t, "night"), passOf(base, "night"));
   const sb = (town: TownPlan) => passOf(town, "main").units.map((u) => u.routes[0].minutes);
-  // 5 stops over 3 units: 2, 2 and 1, at 6 minutes each.
-  assert.deepEqual(sb(t), sb(base).map((m, i) => m + [12, 12, 6][i]));
+  // The unit with the most room is filled first: TR1 has room for 25, so all 5 ride with it, at 6 minutes each.
+  assert.deepEqual(sb(t), sb(base).map((m, i) => m + [30, 0, 0][i]));
   const gp = (town: TownPlan) => passOf(town, "main").units.map((u) => u.routes[1].minutes);
   assert.deepEqual(gp(t), gp(base));
 });
