@@ -21,6 +21,7 @@ import { FaqSection } from "@/components/faq-section";
 import { ServiceAmbience } from "@/components/service-ambience";
 import { SamImage } from "@/components/sam";
 import { OfferCountdown } from "@/components/winter/offer-countdown";
+import { WhyNumberOne } from "@/components/home/why-number-one";
 import { PackageSelector } from "@/components/winter/package-selector";
 import { LeadForm } from "@/components/lead-form";
 import { PortalShowcase } from "@/components/winter/portal-showcase";
@@ -76,7 +77,7 @@ const HOW_IT_WORKS = [
   {
     icon: Radar,
     title: "We confirm your spot",
-    body: "We lock your place on the route and stake your markers before freeze-up. After that, storms trigger us automatically all winter.",
+    body: "We confirm your place on the route and stake your markers. After that, storms trigger us automatically all winter.",
   },
 ];
 
@@ -126,7 +127,7 @@ const ACTION_PHOTOS = [
 const WINTER_FAQS = [
   {
     q: "When does service start?",
-    a: "Passes run for the whole winter season. We stake driveway markers before freeze-up, usually through late October and November, and coverage begins with the first snowfall that hits your package's trigger depth. Reserve early: routes are capped and they fill before the first storm.",
+    a: "Passes run for the whole winter season. We stake driveway markers before freeze-up, usually through late October and November, and coverage begins with the first snowfall that hits your package's trigger depth. Routes are capped and they fill before the first storm. Joining after the season has started? Ask us, and we will tell you straight whether your route still has room.",
   },
   {
     q: "What counts as a storm, and what triggers a visit?",
@@ -138,7 +139,7 @@ const WINTER_FAQS = [
   },
   {
     q: "How do I know when my driveway has been cleared?",
-    a: "Silver, Gold, and Platinum passes include an account in our customer portal, where you can watch the operator on a live map while the storm is on. Gold and Platinum also get a notification the moment each pass is finished, backed by a time-stamped photo saved to their season-long visit history. Check from work, from vacation, or from bed before the morning drive — you never have to wonder.",
+    a: "Silver, Gold, and Platinum passes include an account in our customer portal, where you can watch the operator on a live map while the storm is on. Gold and Platinum also get a notification the moment each pass is finished, backed by a time-stamped photo saved to their season-long visit history. Check from work, from vacation, or from bed before the morning drive. You never have to wonder.",
   },
   {
     q: "Do I need to be home?",
@@ -434,6 +435,9 @@ export default function WinterPackagesPage() {
           </Button>
         </div>
       </section>
+
+      {/* ── Why PVS ── */}
+      <WhyNumberOne />
 
       {/* ── FAQs ── */}
       <FaqSection

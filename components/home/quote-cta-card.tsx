@@ -11,7 +11,7 @@ import { cn, formatPhone } from "@/lib/utils";
  */
 const POINTS = [
   "Free quote within one business day",
-  "Seasonal snow removal, tractors on every route",
+  "Snow removal, junk removal and cleanouts",
   "Fully insured, locally owned",
 ];
 

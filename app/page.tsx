@@ -5,9 +5,11 @@ import { VeteranCallout } from "@/components/home/veteran-callout";
 import { TrustMarquee } from "@/components/home/trust-marquee";
 import { ServicesOverview } from "@/components/home/services-overview";
 import { FallWinterPromo } from "@/components/home/fall-winter-promo";
+import { WhyNumberOne } from "@/components/home/why-number-one";
 import { OffersBand } from "@/components/home/offers-band";
 import { TrustStrip } from "@/components/home/trust-strip";
-import { FreshFromField } from "@/components/home/fresh-from-field";
+import { HolidayGreeting } from "@/components/home/holiday-greeting";
+import { CrewStrip } from "@/components/home/crew-strip";
 import { GalleryStrip } from "@/components/home/gallery-strip";
 import { BeforeAfterSection } from "@/components/home/before-after-section";
 import { ActionShots } from "@/components/home/action-shots";
@@ -16,23 +18,26 @@ import { FaqSection } from "@/components/faq-section";
 import { AccountSavingsBanner } from "@/components/account-savings-banner";
 import { EquipmentByTown } from "@/components/winter/equipment-by-town";
 import { PortalStrip } from "@/components/winter/portal-showcase";
+import { FleetShowcase } from "@/components/winter/fleet-showcase";
+import { WinterWorkSection } from "@/components/winter/winter-work";
 import { QuoteCtaCard } from "@/components/home/quote-cta-card";
 import { WeatherWidget } from "@/components/weather/weather-widget";
 import { Reveal } from "@/components/ui/reveal";
 import { homeFaqs } from "@/lib/content/faq";
 import { getSiteContent } from "@/lib/site-content";
+import { holidayGreeting } from "@/lib/content/holiday";
 
 export const metadata: Metadata = {
   title:
     "Snow Removal in Petawawa & Pembroke | Prestige View Services",
   description:
-    "Seasonal snow removal for homes in Petawawa & Pembroke. Tractors on every route, live tractor map every storm. Free quote in one business day.",
+    "Snow removal by tractor in Petawawa & Pembroke, plus junk removal and property cleanouts all winter. Live tractor map. Free quote in one business day.",
   alternates: { canonical: "/" },
   openGraph: {
     title:
       "Seasonal Snow Removal, Petawawa & Pembroke | Prestige View Services",
     description:
-      "Seasonal snow contracts for homes from one local, veteran-operated crew. Military & veteran discount. Free quotes in one business day.",
+      "Seasonal snow removal, junk removal and property cleanouts from one local, veteran-operated crew. Military & veteran discount. Free quotes in one business day.",
     url: "/",
     type: "website",
   },
@@ -44,22 +49,40 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const content = await getSiteContent();
+  // Holiday greeting switches itself on Dec 1 and off after Jan 2
+  // (lib/content/holiday.ts). This page is dynamic, so it is read per visit.
+  const holiday = holidayGreeting();
   return (
     <>
-      <SeasonBanner />
-      <Hero content={content.hero} />
+      <SeasonBanner holidayLine={holiday?.bannerLine} />
+      <Hero content={content.hero} holidayChip={holiday?.chip} />
       <TrustMarquee />
+      <Reveal>
+        <HolidayGreeting />
+      </Reveal>
       <WeatherWidget id="weather" />
       <Reveal>
         <FallWinterPromo />
+      </Reveal>
+      <Reveal>
+        <WhyNumberOne />
+      </Reveal>
+      <Reveal>
+        <FleetShowcase id="fleet" />
       </Reveal>
       <Reveal>
         <EquipmentByTown
           id="snow-equipment"
           eyebrow="Snow removal, town by town"
           title="Tractors on every route. Pembroke and Petawawa."
-          description="No plow trucks. Every driveway on our routes is cleared by tractor. Here is what clears yours this season."
+          description="Every driveway on our routes is cleared by tractor. Here is what clears yours this season."
         />
+      </Reveal>
+      <Reveal>
+        <WinterWorkSection id="winter-work" />
+      </Reveal>
+      <Reveal>
+        <CrewStrip />
       </Reveal>
       <Reveal>
         <PortalStrip />
@@ -80,9 +103,6 @@ export default async function HomePage() {
       </Reveal>
       <Reveal>
         <TrustStrip />
-      </Reveal>
-      <Reveal delay={60}>
-        <FreshFromField />
       </Reveal>
       <Reveal>
         <GalleryStrip />
@@ -108,20 +128,22 @@ export default async function HomePage() {
         <section className="container-max pb-20">
           <div className="grid items-center gap-8 overflow-hidden rounded-3xl border border-sky-400/20 bg-gradient-to-br from-blue-950 via-slate-900 to-amber-950/40 p-6 sm:p-10 lg:grid-cols-2">
             <div>
-              <p className="eyebrow text-sky-300">Winter routes are filling</p>
+              <p className="eyebrow text-sky-300">Winter is here</p>
               <h2 className="heading-section mt-3 text-balance text-white">
-                Lock in your snow removal before the first big storm
+                Snow, hauling, or a job on your list. One crew covers it.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-sky-100/80">
-                Routes are capped so response times hold through every storm.
-                Once a route is full it closes until next winter. Tell us
-                where you are and we will hold your spot while we quote.
+                Snow routes are capped so response times hold through every
+                storm, and we add homes mid-season when a route has room.
+                Junk removal, cleanouts and winter jobs are booking now
+                between storms. Tell us what you need and we will quote it
+                within one business day.
               </p>
             </div>
             <QuoteCtaCard
               id="home-quote"
-              title="Hold my spot"
-              subtitle="Free quote, no payment today."
+              title="Get my free quote"
+              subtitle="No payment today. No obligation."
             />
           </div>
         </section>

@@ -7,7 +7,7 @@ import {
   Menu,
   Phone,
   Snowflake,
-  Leaf,
+  Truck,
   Radio,
 } from "lucide-react";
 import {
@@ -31,8 +31,9 @@ import { PORTAL_LOGIN_URL } from "@/lib/content/winter-packages";
 import { formatPhone } from "@/lib/utils";
 
 // Top-tier conversion routes, pinned at the top of the mobile sheet AND
-// the desktop "Explore" dropdown. Pushing the estimator + reservation
-// flow is more valuable than any informational page.
+// the desktop nav. Deep winter order: snow plans, the live tractor map,
+// then the winter work hub (junk removal, cleanouts and other jobs the crew
+// takes on between storms). These beat any informational page.
 const featuredLinks = [
   {
     href: "/winter-packages",
@@ -51,10 +52,10 @@ const featuredLinks = [
     tileIcon: "bg-emerald-400/20 text-emerald-300",
   },
   {
-    href: "/fall-winter",
-    label: "Fall Cleanup",
-    icon: Leaf,
-    // Amber = fall, frost = winter. The two colours are the season theme.
+    href: "/winter-work",
+    label: "Winter Work",
+    icon: Truck,
+    // Amber = the warm work light next to the icy snow links.
     cls: "text-amber-300 hover:bg-amber-400/10",
     tile: "border-amber-400/30 bg-amber-400/10 hover:bg-amber-400/20",
     tileIcon: "bg-amber-400/20 text-amber-300",
@@ -65,11 +66,12 @@ const exploreLinks = [
   { href: "/account", label: "My Account · Prestige Club" },
   { href: "/refer", label: "Refer a Friend" },
   { href: "/services", label: "All Services" },
+  { href: "/winter-work", label: "Winter Work · Junk Removal & Cleanouts" },
   { href: "/winter-packages", label: "Residential Snow Plans" },
   { href: "/live-map", label: "Live Tractor Map" },
   { href: "/customer-portal", label: "Customer Portal" },
   { href: PORTAL_LOGIN_URL, label: "Customer Portal Login" },
-  { href: "/services/fall-cleanup", label: "Fall Cleanups" },
+  { href: "/services/junk-removal", label: "Junk Removal" },
   { href: "/service-areas", label: "Service Areas" },
   { href: "/our-work", label: "Our Work" },
   { href: "/guides", label: "Tips & Guides" },

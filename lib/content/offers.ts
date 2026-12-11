@@ -20,38 +20,42 @@ export type Offer = {
 export const offers: Offer[] = [
   // No percentage discounts are advertised anywhere on the site. The 15%
   // early-bird and 15% exterior bundle were both retired 2026-08-23 at the
-  // owner's request. These offers sell timing and bundling instead.
+  // owner's request. These offers sell timing instead.
+  //
+  // Deep winter set (December onward): snow mid-season, junk removal and
+  // cleanouts between storms, and getting on the spring list. The fall
+  // gutter and fall cleanup offers were retired once the ground froze.
   {
     id: "winter-reserve",
     active: true,
-    eyebrow: "Winter Routes Filling",
-    headline: "Reserve Your Driveway for the Whole Winter",
-    body: "Seasonal snow contracts mean you never call, never negotiate, and never shovel. Tractors on every route in Pembroke and Petawawa. Routes are capped so response times hold through a storm, and each one closes once it is full.",
-    ctaLabel: "Reserve My Spot",
+    eyebrow: "Snow Season Is On",
+    headline: "Done Shovelling? Ask About a Mid-Season Spot",
+    body: "Seasonal snow contracts mean you never call, never negotiate, and never shovel. Tractors on every route in Pembroke and Petawawa. Routes are capped so response times hold through a storm, and a mid-season spot is possible wherever a route still has room. Ask us and we will tell you straight.",
+    ctaLabel: "See Snow Plans",
     ctaHref: "/winter-packages#packages",
     accent: "snowland",
     division: "snowland",
     showInModal: true,
   },
   {
-    id: "gutter-fall",
+    id: "winter-cleanout",
     active: true,
-    eyebrow: "Before the Freeze",
-    headline: "Gutter Cleaning Before the First Freeze",
-    body: "Packed gutters freeze solid, back up under the shingles, and turn into ice dams by January. We clear the debris, flush the downspouts, and flag anything starting to fail while it is still a cheap fix.",
-    ctaLabel: "Clear My Gutters",
-    ctaHref: "/request-service?service=gutter-cleaning",
+    eyebrow: "Between the Storms",
+    headline: "Clear It Out This Winter",
+    body: "The garage, so the car fits inside again. The basement, the estate, the renovation debris. The same insured crew loads it, sorts it, and hauls it away. Most single-family cleanouts are done in a day, and same-day junk pickup is often possible.",
+    ctaLabel: "See Winter Work",
+    ctaHref: "/winter-work",
     accent: "clearview",
     division: "clearview",
   },
   {
-    id: "fall-cleanup",
+    id: "spring-list",
     active: true,
-    eyebrow: "Booking Now",
-    headline: "Fall Cleanups Are Open Across the Ottawa Valley",
-    body: "Every leaf and branch cleared, the lawn cut to winter height, and the beds tidied so your property goes into the snow looking sharp and comes out of it healthy. Book before the rush and pick your week.",
-    ctaLabel: "Book My Fall Cleanup",
-    ctaHref: "/request-service?service=fall-cleanup",
+    eyebrow: "Plan Ahead",
+    headline: "Get on the Spring List",
+    body: "Spring cleanup and window cleaning calendars start filling in February. Put your name in while the snow is still on the ground, and your cleanup, first mow, windows, and gutters are lined up before the rush. Free quotes come back within one business day.",
+    ctaLabel: "Get My Free Quote",
+    ctaHref: "/quote",
     accent: "lawn",
     division: "lawnpros",
   },

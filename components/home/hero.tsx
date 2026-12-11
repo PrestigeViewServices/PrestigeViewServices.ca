@@ -13,6 +13,8 @@ import {
   Snowflake,
   Tractor,
   Radio,
+  Truck,
+  Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { siteConfig } from "@/lib/site";
@@ -27,26 +29,37 @@ import { QuoteCtaCard } from "@/components/home/quote-cta-card";
  */
 const HERO_PHOTOS = [
   {
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise after an overnight storm",
+    src: "/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp",
+    alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
+  },
+  {
+    src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
+    alt: "PVS operator in a tractor with a rear snowblower finishing a driveway on a bright winter day",
   },
   {
     src: "/images/gallery/snow-removal/tractor-night-street-snowblowing.webp",
     alt: "PVS tractor snow-blowing along a Pembroke street at night during a storm",
   },
   {
-    src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
-    alt: "PVS tractor snow-blowing a driveway at night under its own headlights mid-storm",
+    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
+    alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise after an overnight storm",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-    alt: "Driveway cleared edge to edge by a PVS tractor on a bright winter morning",
+    src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
+    alt: "PVS tractor snow-blowing a driveway at night under its own headlights mid-storm",
   },
 ];
 
 const ROTATE_MS = 6000;
 
-export function Hero({ content = DEFAULT_HERO }: { content?: HeroContent }) {
+export function Hero({
+  content = DEFAULT_HERO,
+  holidayChip,
+}: {
+  content?: HeroContent;
+  /** Short greeting shown above the headline, December 1 to January 2. */
+  holidayChip?: string | null;
+}) {
   const ref = useRef<HTMLElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const [slide, setSlide] = useState(0);
@@ -101,12 +114,20 @@ export function Hero({ content = DEFAULT_HERO }: { content?: HeroContent }) {
           }
           className="min-w-0 max-w-3xl text-center lg:col-span-7 lg:text-left mx-auto lg:mx-0"
         >
+          {holidayChip && (
+            <p className="mb-4 flex justify-center lg:justify-start">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-100 backdrop-blur">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden />
+                {holidayChip}
+              </span>
+            </p>
+          )}
           <p className="eyebrow mb-5 flex-wrap justify-center gap-y-2 text-sky-200 lg:justify-start">
             <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-sky-300">
               <Snowflake className="h-3 w-3" />
               Snow removal
               <span className="text-sky-200/60">·</span>
-              <span>Residential</span>
+              <span>Winter work</span>
             </span>
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <MapPin className="h-3.5 w-3.5" />
@@ -125,11 +146,11 @@ export function Hero({ content = DEFAULT_HERO }: { content?: HeroContent }) {
             {content.subtext}
           </p>
 
-          <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
+          <div className="mt-9 flex flex-col sm:flex-row sm:flex-wrap gap-3 justify-center lg:justify-start">
             <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/winter-packages"
-                className="group relative inline-flex h-14 items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-primary px-8 text-base font-semibold text-white shadow-[0_10px_40px_-10px_rgba(59,130,246,0.7)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="group relative inline-flex h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-primary px-7 text-base font-semibold text-white shadow-[0_10px_40px_-10px_rgba(59,130,246,0.7)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span className="absolute inset-0 -z-10 bg-[radial-gradient(120%_120%_at_0%_0%,rgba(255,255,255,0.35),transparent_50%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                 <Snowflake className="h-4 w-4" />
@@ -139,8 +160,17 @@ export function Hero({ content = DEFAULT_HERO }: { content?: HeroContent }) {
             </motion.div>
             <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
+                href="/winter-work"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/10 backdrop-blur px-6 text-base font-semibold text-amber-100 hover:border-amber-300/60 hover:bg-amber-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <Truck className="h-4 w-4" />
+                Junk Removal &amp; Winter Work
+              </Link>
+            </motion.div>
+            <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
+              <Link
                 href="/live-map"
-                className="inline-flex h-14 items-center justify-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-400/10 backdrop-blur px-8 text-base font-semibold text-emerald-100 hover:border-emerald-300/60 hover:bg-emerald-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-400/10 backdrop-blur px-6 text-base font-semibold text-emerald-100 hover:border-emerald-300/60 hover:bg-emerald-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Radio className="h-4 w-4" />
                 Live Tractor Map
@@ -149,7 +179,7 @@ export function Hero({ content = DEFAULT_HERO }: { content?: HeroContent }) {
             <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <a
                 href={`tel:${formatPhone(siteConfig.phone)}`}
-                className="inline-flex h-14 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 backdrop-blur px-6 text-base font-semibold text-white hover:border-white/40 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 backdrop-blur px-6 text-base font-semibold text-white hover:border-white/40 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden"
               >
                 <Phone className="h-4 w-4" />
                 {siteConfig.phoneDisplay}

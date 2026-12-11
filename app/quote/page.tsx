@@ -21,9 +21,9 @@ export const metadata: Metadata = {
 // the form's service field, so this is text-only, mention add-ons in the
 // form's notes field and the team will price them together.
 const popularBundles = [
-  "Fall Cleanup + Gutter Cleaning",
-  "Fall Cleanup + Seasonal Snow Plan",
-  "Snow Plan + Walkway Shovelling",
+  "Seasonal Snow Plan + Walkway Shovelling",
+  "Junk Removal + Garage Cleanout",
+  "Snow Plan + Spring Cleanup",
 ];
 
 export default async function QuotePage() {

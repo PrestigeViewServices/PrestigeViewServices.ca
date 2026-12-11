@@ -3,33 +3,37 @@ import Link from "next/link";
 import {
   ArrowRight,
   Check,
-  Leaf,
   Radio,
   Snowflake,
   Tractor,
+  Truck,
 } from "lucide-react";
 
 /**
  * The seasonal push on the home page. Three doors, one per thing we are
- * selling hardest right now: fall cleanups, residential snow, and the live
- * fleet map. Each card states the outcome, three proof points, and one CTA.
+ * selling hardest in deep winter: residential snow, the live tractor map,
+ * and winter work (junk removal and cleanouts between storms). Each card
+ * states the outcome, three proof points, and one CTA.
+ *
+ * File and export keep their original names because the home page imports
+ * them; the content is winter only.
  */
 const CARDS = [
   {
     key: "snow",
-    eyebrow: "Winter routes filling",
+    eyebrow: "Routes running now",
     eyebrowIcon: Snowflake,
     eyebrowCls: "text-sky-300",
     title: "Residential Snow Removal",
     pitch:
-      "One seasonal plan for the whole winter. Storms trigger us automatically, so your driveway is open before you need out. You never make a call.",
+      "One seasonal plan for the whole winter. Storms trigger us automatically, so your driveway is open before you need out. Joining mid-season? Ask which routes still have room.",
     points: [
       "Pembroke: cleared by tractor",
       "Petawawa: cleared by tractor",
       "City windrow and walkways available",
     ],
-    img: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-    alt: "Driveway cleared edge to edge by a PVS tractor after a snowfall",
+    img: "/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp",
+    alt: "PVS tractor beside a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge",
     href: "/winter-packages",
     cta: "See snow plans",
     ring: "hover:border-sky-300/50",
@@ -48,30 +52,30 @@ const CARDS = [
       "Live during every storm",
       "Works on any phone",
     ],
-    img: "/images/gallery/snow-removal/tractors-staged-night-snowfall.webp",
-    alt: "PVS tractors staged and ready during a night snowfall",
+    img: "/images/fleet/tractors-snowblowers-night-snowfall-beacons.webp",
+    alt: "Two PVS tractors with snowblowers staged at night in falling snow, amber beacons lit",
     href: "/live-map",
     cta: "Open the live map",
     ring: "hover:border-emerald-300/50",
     btn: "border border-emerald-300/40 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20",
   },
   {
-    key: "fall",
-    eyebrow: "Last few weeks to book",
-    eyebrowIcon: Leaf,
+    key: "winter-work",
+    eyebrow: "Between the storms",
+    eyebrowIcon: Truck,
     eyebrowCls: "text-amber-300",
-    title: "Fall Cleanup",
+    title: "Junk Removal & Cleanouts",
     pitch:
-      "Leaves hauled, beds cut back, gutters cleared, final cut at winter height. Your yard goes under the snow clean and comes out healthy.",
+      "Snow is not all we do in winter. The same insured crew hauls junk and clears out garages, basements and estates all season, so the space is yours again before spring.",
     points: [
-      "Leaves mulched or hauled away",
-      "Gutters cleared before ice dams form",
-      "One visit, property winter-ready",
+      "Appliances, furniture and renovation waste",
+      "Same-day pickup is often possible",
+      "Most home cleanouts done in a day",
     ],
-    img: "/images/gallery/landscaping/trimmed-hedge-cleared-yard-ottawa-valley.webp",
-    alt: "Ottawa Valley yard cleared and trimmed after a PVS fall cleanup",
-    href: "/services/fall-cleanup",
-    cta: "Book my fall cleanup",
+    img: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
+    alt: "Pickup and dump trailer loaded high with renovation debris on a haul-away run",
+    href: "/winter-work",
+    cta: "See winter work",
     ring: "hover:border-amber-300/50",
     btn: "bg-amber-400 text-slate-950 hover:bg-amber-300",
   },
@@ -89,9 +93,9 @@ export function FallWinterPromo() {
           One plan. <span className="text-gradient-season">Snow handled all winter.</span>
         </h2>
         <p className="mt-4 text-base leading-relaxed text-muted-foreground sm:text-lg">
-          Homes across Petawawa and Pembroke. Routes are capped
-          so response times hold through every storm, and each one closes once
-          it is full.
+          Homes across Petawawa and Pembroke. Snow routes are capped so
+          response times hold through every storm. Between storms, the same
+          crew takes on junk removal and cleanouts.
         </p>
       </div>
 

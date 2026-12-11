@@ -57,17 +57,17 @@ export type SiteContentData = {
 
 export const DEFAULT_SEASON_BANNER: SeasonBannerContent = {
   enabled: true,
-  line1: "Winter routes are filling: *reserve your snow removal* now",
-  line2: "Tractors on every route · Pembroke & Petawawa · Live tractor map",
-  ctaLabel: "See Snow Plans",
-  ctaHref: "/winter-packages#packages",
+  line1: "Snow routes are running. *Junk removal and cleanouts* booking now",
+  line2: "Pembroke & Petawawa · Free quotes in one business day",
+  ctaLabel: "See Winter Work",
+  ctaHref: "/winter-work",
 };
 
 export const DEFAULT_HERO: HeroContent = {
   headlineTop: "Snow Removal Done Right.",
-  headlineAccent: "All Winter Long.",
+  headlineAccent: "And Every Job Between Storms.",
   subtext:
-    "Seasonal snow removal that clears your driveway every storm without a phone call. Tractors on every route in Pembroke and Petawawa. Free quotes in one business day.",
+    "Tractors on every route in Pembroke and Petawawa clear your driveway each storm without a phone call. Between storms, the same insured crew hauls junk, clears out garages and basements, and takes on the jobs on your list. Free quotes in one business day.",
 };
 
 export function defaultOffers(): OfferContent[] {

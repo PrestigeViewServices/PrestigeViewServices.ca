@@ -4,18 +4,23 @@ import {
   Sparkles,
   Droplets,
   Waves,
-  Leaf,
   Scissors,
-  TreeDeciduous,
   Shovel,
   Snowflake,
+  Trash2,
+  PackageOpen,
 } from "lucide-react";
 import { SectionHeading } from "@/components/section-heading";
 import { cn } from "@/lib/utils";
 
 /**
- * "What We Do", 8-tile grid, one tile per core service, each linking to
- * its dedicated service page. One brand, no sub-brand names.
+ * "What We Do", 8-tile grid, each tile linking to its dedicated service
+ * page. One brand, no sub-brand names.
+ *
+ * Deep winter order: what the crew is doing right now comes first (snow,
+ * junk removal, cleanouts), then the warm-season services that can be
+ * reserved for spring. Fall cleanups and hedge trimming keep their own
+ * pages and are named in the "Also available" line under the grid.
  */
 type Tile = {
   slug: string;
@@ -30,55 +35,61 @@ const TILES: Tile[] = [
   {
     slug: "snow-removal",
     name: "Snow Removal",
-    pitch: "Seasonal contracts that keep your driveway clear all winter.",
+    pitch: "Tractors on every route in Pembroke and Petawawa, all winter long.",
     icon: Snowflake,
     iconBg: "bg-sky-500/15",
     iconText: "text-sky-300",
   },
   {
-    slug: "fall-cleanup",
-    name: "Fall Cleanups",
-    pitch: "Every leaf cleared, lawn cut to winter height, beds put to bed.",
-    icon: Leaf,
+    slug: "junk-removal",
+    name: "Junk Removal",
+    pitch:
+      "Appliances, furniture, yard debris and renovation waste, hauled away. Same-day is often possible.",
+    icon: Trash2,
     iconBg: "bg-amber-500/15",
     iconText: "text-amber-400",
   },
   {
-    slug: "gutter-cleaning",
-    name: "Gutter Cleaning",
-    pitch: "Cleared and flushed before packed leaves freeze into ice dams.",
-    icon: Droplets,
-    iconBg: "bg-sky-500/15",
-    iconText: "text-sky-400",
+    slug: "property-cleanouts",
+    name: "Property Cleanouts",
+    pitch:
+      "Garages, basements, estates and move-outs cleared in one sweep. Most single-family cleanouts are done in a day.",
+    icon: PackageOpen,
+    iconBg: "bg-orange-500/15",
+    iconText: "text-orange-400",
   },
   {
     slug: "window-cleaning",
     name: "Window Cleaning",
-    pitch: "Streak-free glass, inside and out, with frame and sill care.",
+    pitch:
+      "Streak-free glass, inside and out. The spring calendar starts filling in February.",
     icon: Sparkles,
     iconBg: "bg-blue-500/15",
     iconText: "text-blue-400",
   },
   {
+    slug: "gutter-cleaning",
+    name: "Gutter Cleaning",
+    pitch:
+      "Debris out and downspouts flushed. Get on the list for a clean at the spring thaw.",
+    icon: Droplets,
+    iconBg: "bg-sky-500/15",
+    iconText: "text-sky-400",
+  },
+  {
     slug: "lawn-mowing",
     name: "Lawn Care & Mowing",
-    pitch: "Weekly cuts, crisp edges, aeration and overseeding.",
+    pitch:
+      "Weekly cuts, crisp edges, aeration and overseeding. Line up your spring start now.",
     icon: Scissors,
     iconBg: "bg-emerald-500/15",
     iconText: "text-emerald-400",
   },
   {
-    slug: "hedge-trimming",
-    name: "Hedge Trimming & Shrub Care",
-    pitch: "Sharp, clean lines that make the whole property look maintained.",
-    icon: TreeDeciduous,
-    iconBg: "bg-green-500/15",
-    iconText: "text-green-400",
-  },
-  {
     slug: "landscaping-services",
     name: "Landscaping Projects",
-    pitch: "Bed refreshes, mulch, edging, and planting. Big curb appeal, fast.",
+    pitch:
+      "Bed refreshes, mulch, edging and planting. Plan it now, built once the ground thaws.",
     icon: Shovel,
     iconBg: "bg-lime-500/15",
     iconText: "text-lime-400",
@@ -86,7 +97,8 @@ const TILES: Tile[] = [
   {
     slug: "pressure-washing",
     name: "Pressure Washing",
-    pitch: "Driveways, walkways, decks and patios, restored rather than just rinsed.",
+    pitch:
+      "Driveways, walkways, decks and patios, restored rather than just rinsed. Reserve a spring wash.",
     icon: Waves,
     iconBg: "bg-cyan-500/15",
     iconText: "text-cyan-400",
@@ -99,7 +111,7 @@ export function ServicesOverview() {
       <SectionHeading
         eyebrow="What We Do"
         title="One crew. Every season."
-        description="Eight services, one local team. Right now that means fall cleanups, gutters, and locking in your winter, all on one schedule and one easy bill."
+        description="Right now that means snow first, with junk removal and cleanouts between the storms. Spring work can be reserved today, all from one local team."
       />
       <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {TILES.map((t) => {
@@ -134,8 +146,8 @@ export function ServicesOverview() {
         })}
       </div>
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        Also available: house washing, junk removal, and property
-        cleanouts.{" "}
+        Also available: hedge trimming, house washing, and spring and fall
+        cleanups.{" "}
         <Link href="/services" className="font-semibold text-primary">
           See all services →
         </Link>

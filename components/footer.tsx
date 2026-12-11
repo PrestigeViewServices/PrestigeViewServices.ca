@@ -6,10 +6,11 @@ import {
   Clock,
   Facebook,
   Instagram,
-  Leaf,
   Snowflake,
+  Truck,
 } from "lucide-react";
 import { BrandLockup } from "@/components/brand-lockup";
+import { HolidayNote } from "@/components/holiday-note";
 import { ReviewCta } from "@/components/review-cta";
 import { services } from "@/lib/content/services";
 import { serviceAreas } from "@/lib/content/service-areas";
@@ -18,7 +19,7 @@ import { PORTAL_LOGIN_URL } from "@/lib/content/winter-packages";
 import { formatPhone } from "@/lib/utils";
 
 export function Footer() {
-  // The 8 core services, full internal-link grid for SEO + navigation.
+  // The core services, full internal-link grid for SEO + navigation.
   const CORE = [
     "window-cleaning",
     "gutter-cleaning",
@@ -28,6 +29,7 @@ export function Footer() {
     "hedge-trimming",
     "landscaping-services",
     "snow-removal",
+    "junk-removal",
   ];
   const featured = CORE.map((slug) =>
     services.find((s) => s.slug === slug)
@@ -43,15 +45,28 @@ export function Footer() {
             <p className="mt-4 text-sm text-muted-foreground max-w-xs leading-relaxed">
               {siteConfig.tagline}. Proudly serving {siteConfig.serviceArea}.
             </p>
+            <HolidayNote className="mt-3" />
+            {/* Winter chip: snow first, then the work we take on between
+                storms. Two halves that drop onto separate lines when the
+                column is narrow, so it never overflows. */}
             <Link
-              href="/fall-winter"
-              className="mt-4 inline-flex items-center gap-2 rounded-full border border-amber-400/25 bg-gradient-to-r from-amber-400/10 to-sky-400/10 px-3.5 py-1.5 text-xs font-semibold text-foreground/90 transition-colors hover:border-amber-400/50"
+              href="/winter-work"
+              className="mt-4 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-sky-400/25 bg-gradient-to-r from-sky-400/10 to-amber-400/10 px-3.5 py-1.5 text-xs font-semibold text-foreground/90 transition-colors hover:border-sky-400/50"
             >
-              <Leaf className="h-3.5 w-3.5 text-amber-300" />
-              Fall cleanups now
-              <span className="text-muted-foreground">·</span>
-              <Snowflake className="h-3.5 w-3.5 text-sky-300" />
-              Snow passes for winter
+              <span className="inline-flex items-center gap-2">
+                <Snowflake
+                  className="h-3.5 w-3.5 shrink-0 text-sky-300"
+                  aria-hidden
+                />
+                Snow removal all winter
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <Truck
+                  className="h-3.5 w-3.5 shrink-0 text-amber-300"
+                  aria-hidden
+                />
+                Junk removal &amp; cleanouts between storms
+              </span>
             </Link>
             <div className="mt-5 flex items-center gap-3">
               <a
@@ -192,8 +207,8 @@ export function Footer() {
             <Link href="/refer" className="hover:text-foreground">
               Refer a Friend
             </Link>
-            <Link href="/fall-winter" className="hover:text-foreground">
-              Fall &amp; Winter
+            <Link href="/winter-work" className="hover:text-foreground">
+              Winter Work
             </Link>
             <Link href="/meet-sam" className="hover:text-foreground">
               Meet Sam

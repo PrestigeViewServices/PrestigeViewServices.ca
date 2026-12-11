@@ -281,7 +281,7 @@ export const serviceFaqs: Record<string, FaqItem[]> = {
     },
     {
       q: "When should I sign up?",
-      a: "Before the first snowfall, usually September or October in the Ottawa Valley. Routes fill up fast and signing late means we may not have a slot.",
+      a: "The best time is before the first snowfall, usually September or October in the Ottawa Valley. Routes are capped, so a mid-season spot is possible only where a route still has room. Ask and we will tell you straight.",
     },
     {
       q: "What if it's a mild winter?",
@@ -291,7 +291,7 @@ export const serviceFaqs: Record<string, FaqItem[]> = {
   "walkway-clearing": [
     {
       q: "Do I need walkway clearing if I already have a snow contract?",
-      a: "It's an add-on. Plowing handles the drive; walkway clearing covers steps, front walks, and entries, usually shoveled and salted on the same visit.",
+      a: "It's an add-on. Plowing handles the drive; walkway clearing covers steps, front walks, and entries, usually shovelled and salted on the same visit.",
     },
     {
       q: "Do you salt or sand?",
