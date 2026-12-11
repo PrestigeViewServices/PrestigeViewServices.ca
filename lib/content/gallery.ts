@@ -54,14 +54,6 @@ export const gallery: GalleryPhoto[] = [
     height: 2000,
   },
   {
-    id: "junk-renovation-debris",
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris on a haul-away run",
-    caption: "Junk removal · renovation debris",
-    width: 1500,
-    height: 2000,
-  },
-  {
     id: "interlock-walkway-after",
     src: "/images/gallery/landscaping/interlock-walkway-after-charcoal-border.webp",
     alt: "New interlock front walkway with charcoal paver border built by PVS in Petawawa",
@@ -92,14 +84,6 @@ export const gallery: GalleryPhoto[] = [
     caption: "Landscaping · poolside reclaim",
     width: 1200,
     height: 1600,
-  },
-  {
-    id: "snow-sunrise-clearing",
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a residential driveway at sunrise after an overnight storm",
-    caption: "Snow removal · sunrise clearing",
-    width: 1350,
-    height: 1800,
   },
   {
     id: "gutter-harnessed-flush",

@@ -29,32 +29,24 @@ import { QuoteCtaCard } from "@/components/home/quote-cta-card";
  */
 const HERO_PHOTOS = [
   {
-    src: "/images/fleet/full-fleet-crew-drone-shop.webp",
-    alt: "The Prestige View Services fleet and crew lined up outside the shop: trucks, tractors with snowblowers and a box plow, ready for winter",
-  },
-  {
     src: "/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp",
     alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
   },
   {
-    src: "/images/fleet/tractors-snowblowers-night-snowfall-beacons.webp",
-    alt: "Two PVS tractors with snowblowers staged at night in falling snow, amber beacons lit",
-  },
-  {
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise after an overnight storm",
+    src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
+    alt: "PVS operator in a tractor with a rear snowblower finishing a driveway on a bright winter day",
   },
   {
     src: "/images/gallery/snow-removal/tractor-night-street-snowblowing.webp",
     alt: "PVS tractor snow-blowing along a Pembroke street at night during a storm",
   },
   {
-    src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
-    alt: "PVS tractor snow-blowing a driveway at night under its own headlights mid-storm",
+    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
+    alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise after an overnight storm",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-    alt: "Driveway cleared edge to edge by a PVS tractor on a bright winter morning",
+    src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
+    alt: "PVS tractor snow-blowing a driveway at night under its own headlights mid-storm",
   },
 ];
 

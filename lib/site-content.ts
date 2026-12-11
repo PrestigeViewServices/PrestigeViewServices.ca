@@ -58,7 +58,7 @@ export type SiteContentData = {
 export const DEFAULT_SEASON_BANNER: SeasonBannerContent = {
   enabled: true,
   line1: "Snow routes are running. *Junk removal and cleanouts* booking now",
-  line2: "One insured crew · Pembroke & Petawawa · Free quotes in one business day",
+  line2: "Pembroke & Petawawa · Free quotes in one business day",
   ctaLabel: "See Winter Work",
   ctaHref: "/winter-work",
 };

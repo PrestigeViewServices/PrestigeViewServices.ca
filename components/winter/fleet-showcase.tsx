@@ -220,7 +220,7 @@ export function FleetShowcase({
         </div>
       ) : null}
 
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:mt-4 lg:grid-cols-4 lg:gap-4">
+      <ul className="mt-3 hidden gap-3 sm:grid sm:grid-cols-2 lg:mt-4 lg:grid-cols-4 lg:gap-4">
         {fleetFacts.map((fact) => {
           const Icon = fact.icon;
           return (

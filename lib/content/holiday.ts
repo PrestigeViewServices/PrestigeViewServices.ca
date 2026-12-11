@@ -51,7 +51,7 @@ const HOLIDAYS_COPY: HolidayGreeting = {
   message:
     "To our neighbours across Petawawa, Pembroke and the Ottawa Valley, thank you for trusting our crew with your homes this year. We hope your holidays are warm, safe and spent with the people who matter most. Our snow routes keep running right through the holidays, so your driveway is one thing you do not have to think about.",
   signoff: "The whole crew at Prestige View Services",
-  bannerLine: "*Happy Holidays*, neighbours. Our snow routes keep running.",
+  bannerLine: "*Happy Holidays* from the PVS crew",
   chip: "Happy Holidays from our crew",
 };
 
@@ -60,7 +60,7 @@ const NEW_YEAR_COPY: HolidayGreeting = {
   message:
     "To our neighbours across Petawawa, Pembroke and the Ottawa Valley, thank you for trusting our crew with your homes this past year. We wish you a safe, warm and happy start to the new one. Our snow routes are running as usual, so your driveway is still one thing you do not have to think about.",
   signoff: "The whole crew at Prestige View Services",
-  bannerLine: "*Happy New Year* from the PVS crew. Our snow routes keep running.",
+  bannerLine: "*Happy New Year* from the PVS crew",
   chip: "Happy New Year, neighbours",
 };
 

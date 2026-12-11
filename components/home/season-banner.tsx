@@ -61,7 +61,7 @@ export async function SeasonBanner({
         )}
         <Link
           href={seasonBanner.ctaHref}
-          className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-blue-950 transition-colors hover:bg-amber-300"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-400 px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-blue-950 transition-colors hover:bg-amber-300"
         >
           {seasonBanner.ctaLabel}
           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
