@@ -25,6 +25,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/support`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/careers`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
     { url: `${base}/winter-packages`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/winter-work`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/fall-winter`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/live-map`, lastModified: now, changeFrequency: "daily", priority: 0.85 },
     { url: `${base}/customer-portal`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },

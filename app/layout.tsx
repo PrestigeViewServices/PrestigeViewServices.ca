@@ -41,14 +41,17 @@ export const metadata: Metadata = {
   },
   description: siteConfig.description,
   keywords: [
+    "snow removal Pembroke",
+    "snow removal Ottawa Valley",
+    "junk removal Petawawa",
+    "junk removal Pembroke",
+    "property cleanouts Ottawa Valley",
     "lawn care Petawawa",
     "lawn mowing Pembroke",
     "window cleaning Petawawa",
     "window cleaning Pembroke",
     "gutter cleaning Ottawa Valley",
     "pressure washing Petawawa",
-    "snow removal Pembroke",
-    "snow removal Ottawa Valley",
     "property maintenance Petawawa",
   ],
   authors: [{ name: siteConfig.name }],
@@ -172,7 +175,7 @@ export default function RootLayout({
             shell (app/admin/layout.tsx), so all of this is skipped there. */}
         <HideOnAdmin>
           <ScrollProgress />
-          {/* Fall & winter drift behind every public page */}
+          {/* Winter snow drift behind every public page */}
           <SeasonAmbience />
           <Header />
           {/* Storm update strip, only while a snow event is active */}
