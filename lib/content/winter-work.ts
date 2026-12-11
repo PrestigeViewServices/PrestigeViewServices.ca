@@ -220,6 +220,6 @@ export const winterWorkFaqs: FaqItem[] = [
   },
   {
     q: "What if a storm hits on my booked day?",
-    a: "Snow routes come first for our contract customers. If a storm lands on your day, we reschedule your job to the next clear day and tell you right away.",
+    a: "Snow routes come first for our contract customers. If a storm lands on your day, we will contact you to reschedule.",
   },
 ];

@@ -41,9 +41,9 @@ type Reason = {
 const REASONS: Reason[] = [
   {
     icon: Zap,
-    kicker: "Fast",
-    title: "We roll when the snow does",
-    body: "Storms trigger your route automatically. You never call, never book, never wait in a queue for a callback.",
+    kicker: "Automatic",
+    title: "Storms dispatch us, not phone calls",
+    body: "Your route is triggered automatically at your plan's snowfall trigger. You never have to call to book a visit.",
   },
   {
     icon: Gauge,
@@ -71,7 +71,7 @@ const REASONS: Reason[] = [
     icon: Camera,
     kicker: "Proof",
     title: "A photo when your driveway is done",
-    body: "Seasonal customers get a cleared alert in their portal, with the photo that proves it.",
+    body: "On our Gold and Platinum plans you get a cleared alert in your portal, with a time-stamped photo that proves it.",
   },
   {
     icon: ShieldCheck,

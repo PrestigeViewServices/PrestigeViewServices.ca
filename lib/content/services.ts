@@ -312,7 +312,7 @@ export const services: Service[] = [
     name: "Walkway & Path Clearing",
     division: "snowland",
     shortDescription:
-      "Front walks, steps, and entries shoveled and salted to keep guests safe.",
+      "Front walks, steps, and entries shovelled and salted to keep guests safe.",
     features: [
       "Walkways, steps & entries",
       "Shovel-finish on paths",

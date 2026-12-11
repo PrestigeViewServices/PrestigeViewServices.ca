@@ -31,7 +31,7 @@ const PORTRAITS = [
   },
   {
     src: "/images/crew/crew-tractor-walk-behind-blowers.webp",
-    alt: "PVS crew member leaning on a tractor beside two walk-behind snowblowers used for walkways",
+    alt: "PVS crew member leaning on a tractor beside two walk-behind snowblowers",
   },
   {
     src: "/images/crew/crew-support-truck.webp",

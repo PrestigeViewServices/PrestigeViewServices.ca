@@ -78,8 +78,8 @@ const STEPS = [
   },
   {
     icon: FileCheck2,
-    title: "Get a firm quote within one business day",
-    body: "Free, with no obligation. You know the price before a day is booked.",
+    title: "Get a free quote within one business day",
+    body: "No obligation. You know the price before a day is booked.",
   },
   {
     icon: Truck,
@@ -316,8 +316,7 @@ export default function WinterWorkPage() {
             Real jobs, real loads.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-            No stock photos. Every photo here is our own crew and equipment on
-            a real job.
+            Our own crew and equipment, on real jobs.
           </p>
         </div>
         {/* The tall boxes set the row height; the wide one stretches to it. */}

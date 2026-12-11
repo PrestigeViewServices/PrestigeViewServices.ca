@@ -60,7 +60,7 @@ export type FleetPhoto = {
 export const fleetPhotos: FleetPhoto[] = [
   {
     src: "/images/fleet/full-fleet-crew-drone-shop.webp",
-    alt: "Drone view of the Prestige View Services fleet and crew lined up outside the shop: pickups, tractors with snowblowers and a tractor with a box plow",
+    alt: "Drone view of the Prestige View Services fleet and crew lined up outside the shop: pickups, one fitted with a front plow, tractors with snowblowers and a tractor with a box plow",
     caption: "The full fleet and the crew, lined up outside the shop.",
     tag: "Full fleet",
   },
@@ -78,7 +78,7 @@ export const fleetPhotos: FleetPhoto[] = [
   },
   {
     src: "/images/fleet/fleet-lineup-shop-dusk.webp",
-    alt: "PVS pickups, tractors and crew lined up in front of the shop at dusk",
+    alt: "PVS pickups, one fitted with a front plow, tractors and crew lined up in front of the shop at dusk",
     caption: "Trucks, tractors and crew at dusk.",
     tag: "Line-up",
   },
@@ -127,7 +127,7 @@ export const fleetFacts: FleetFact[] = [
   {
     icon: Tractor,
     title: "Tractors on every route",
-    body: "Every driveway route in Pembroke and Petawawa is cleared by tractor, with box plows and snowblowers matched to the route.",
+    body: "Every driveway route in Pembroke and Petawawa is cleared by tractor.",
   },
   {
     icon: Snowflake,

@@ -77,7 +77,7 @@ const HOW_IT_WORKS = [
   {
     icon: Radar,
     title: "We confirm your spot",
-    body: "We lock your place on the route and stake your markers before freeze-up. After that, storms trigger us automatically all winter.",
+    body: "We confirm your place on the route and stake your markers. After that, storms trigger us automatically all winter.",
   },
 ];
 
@@ -139,7 +139,7 @@ const WINTER_FAQS = [
   },
   {
     q: "How do I know when my driveway has been cleared?",
-    a: "Silver, Gold, and Platinum passes include an account in our customer portal, where you can watch the operator on a live map while the storm is on. Gold and Platinum also get a notification the moment each pass is finished, backed by a time-stamped photo saved to their season-long visit history. Check from work, from vacation, or from bed before the morning drive — you never have to wonder.",
+    a: "Silver, Gold, and Platinum passes include an account in our customer portal, where you can watch the operator on a live map while the storm is on. Gold and Platinum also get a notification the moment each pass is finished, backed by a time-stamped photo saved to their season-long visit history. Check from work, from vacation, or from bed before the morning drive. You never have to wonder.",
   },
   {
     q: "Do I need to be home?",

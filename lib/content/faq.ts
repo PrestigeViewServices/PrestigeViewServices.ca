@@ -291,7 +291,7 @@ export const serviceFaqs: Record<string, FaqItem[]> = {
   "walkway-clearing": [
     {
       q: "Do I need walkway clearing if I already have a snow contract?",
-      a: "It's an add-on. Plowing handles the drive; walkway clearing covers steps, front walks, and entries, usually shoveled and salted on the same visit.",
+      a: "It's an add-on. Plowing handles the drive; walkway clearing covers steps, front walks, and entries, usually shovelled and salted on the same visit.",
     },
     {
       q: "Do you salt or sand?",

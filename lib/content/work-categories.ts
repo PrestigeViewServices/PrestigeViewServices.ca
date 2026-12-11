@@ -518,7 +518,7 @@ export const workCategories: WorkCategory[] = [
       {
         src: "/images/gallery/snow-removal/cleared-driveway-night-holiday-lights.webp",
         alt: "Wide driveway cleared at night in front of a home with holiday lights and a double garage",
-        caption: "Cleared after dark · December",
+        caption: "Cleared after dark",
         width: 1500,
         height: 2000,
       },
@@ -567,14 +567,14 @@ export const workCategories: WorkCategory[] = [
       {
         src: "/images/gallery/snow-removal/cleared-driveway-night-stone-garage.webp",
         alt: "Driveway cleared at night in front of a stone-faced garage, snow markers along the edges",
-        caption: "Cleared before morning",
+        caption: "Cleared at night",
         width: 1500,
         height: 2000,
       },
       {
         src: "/images/gallery/snow-removal/tractor-headlights-night-fresh-tracks.webp",
         alt: "PVS tractor at the top of a driveway at night with fresh tire tracks in deep snow",
-        caption: "First pass · deep snow",
+        caption: "Fresh tracks at night",
         width: 1125,
         height: 2000,
       },
@@ -768,7 +768,7 @@ export const workCategories: WorkCategory[] = [
       {
         src: "/images/gallery/junk-removal/junk-job-05.jpg",
         alt: "Pickup loaded with appliances and furniture for a junk removal run",
-        caption: "Appliances & furniture · one trip",
+        caption: "Appliances & furniture",
         width: 1013,
         height: 1800,
       },
