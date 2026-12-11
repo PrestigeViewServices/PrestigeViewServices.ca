@@ -15,7 +15,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      # A throwaway database inside this run. Its name must end in _test.
+      # A throwaway database that lives only inside this run. Its name must end in _test.
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pvs_test
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      # Not a clean install: the lock file is behind package.json (an undici pin),
+      # and the live site is built the same way.
+      - run: npm install --no-audit --no-fund
       - name: Apply every migration to the throwaway database
         run: npx prisma migrate deploy
         env:
