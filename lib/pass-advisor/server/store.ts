@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG, cloneConfig } from "../defaults";
 import { learnedMinPerDriveway, reviewEvent, scorecard, shadowState } from "../learning";
 import {
   FEEDS, RUN_FIXED, cleanStormState, describeConfigChange, describeStateChange, feedHealth, groupSalt,
-  nextDispatchVersion, patchStormState, planPassCount, routeHistory,
+  nextDispatchVersion, patchStormState, planPassCount, routeHistory, seasonStartAt,
 } from "../run-shared";
 import type { FeedLast } from "../run-shared";
 import { dispatchSections, dispatchText } from "../text";
@@ -389,7 +389,7 @@ export async function approveStorm(stormId: string, runId: string, by: string, n
   const run = toRunRecord(newest);
   if (planPassCount(run.plan) === 0) return { ok: false, error: "This plan has no passes, so there is nothing to dispatch." };
 
-  const opts = { outlooks: run.outlooks, saltList: await saltList(), shadow: false };
+  const opts = { outlooks: run.outlooks, saltList: await saltList(now, config), shadow: false };
   const snapshot: DispatchSnapshot = {
     version: nextDispatchVersion(row.dispatch as unknown as { version?: unknown } | null),
     approvedAt: now,
@@ -554,20 +554,36 @@ export async function listAcks(stormId: string, version: number): Promise<AckRec
  * Scout reads customer data. It is read only, and it goes no further than the
  * signed-in admin page and the published crew sheet: never to the AI, never
  * into a log line.
+ *
+ * Only this winter's reservations count. The reservation table has no season
+ * column, so the season is told from when the reservation was made: on or
+ * after the most recent "Winter season starts" day in the settings, in the
+ * company time zone. Last winter's confirmed and completed reservations are
+ * left off. `now` says which winter is meant (the time of the run or of the
+ * approval); left out, it is the present moment.
  */
-export async function saltList(): Promise<Record<TownId, string[]>> {
+export async function saltList(now: number = Date.now(), config?: Config): Promise<Record<TownId, string[]>> {
   const db = getDb();
   if (!db) return groupSalt([]);
+  const settings = config ?? (await getConfig());
+  // Saved settings always carry a readable day (mergeConfig sees to that). The starting value is the backstop.
+  const since =
+    seasonStartAt(now, settings.rules.saltSeasonStart, settings.timezone) ??
+    seasonStartAt(now, DEFAULT_CONFIG.rules.saltSeasonStart, settings.timezone);
   const rows = await db.winterReservation.findMany({
-    where: { saltingAddOn: true, status: { in: LIVE_RESERVATION_STATUSES } },
+    where: {
+      saltingAddOn: true,
+      status: { in: LIVE_RESERVATION_STATUSES },
+      ...(since != null ? { createdAt: { gte: new Date(since) } } : {}),
+    },
     select: { streetAddress: true, city: true },
   });
   return groupSalt(rows);
 }
 
-/** How many salt add-on stops each town has. The engine only needs the count. */
-export async function saltCounts(): Promise<Record<TownId, number>> {
-  const list = await saltList();
+/** How many salt add-on stops each town has this winter. The engine only needs the count. */
+export async function saltCounts(now: number = Date.now(), config?: Config): Promise<Record<TownId, number>> {
+  const list = await saltList(now, config);
   const out = {} as Record<TownId, number>;
   for (const town of TOWNS) out[town] = list[town].length;
   return out;

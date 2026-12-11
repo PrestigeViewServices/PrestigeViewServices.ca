@@ -144,8 +144,8 @@ const HISTORY_NEEDED = 2;
 /**
  * Minutes per driveway learned from real route times (newest last). Takes the
  * median of the last five, takes off the road and yard travel the same way
- * `routeMinutes` adds them, and divides by the stops. It is a suggestion for
- * the owner to accept: it never writes to the settings.
+ * `routeMinutes` adds them, and divides by the stops. This function only works
+ * the number out; closing an event saves it to that route's settings.
  */
 export function learnedMinPerDriveway(route: RouteConfig, minutesHistory: number[], config: Config): { value: number | null; basis: string } {
   const real = (minutesHistory ?? []).filter((m) => typeof m === "number" && Number.isFinite(m) && m > 0).slice(-HISTORY_USED);

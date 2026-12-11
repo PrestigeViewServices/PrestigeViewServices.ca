@@ -90,7 +90,7 @@ async function runOnce(
   const plan: Plan = buildPlan({
     now, config, outlooks,
     down: state.down, donePassIds: state.donePassIds, onCall: state.onCall,
-    saltCustomers: await saltCounts(),
+    saltCustomers: await saltCounts(now, config),
   });
   const stormId = storm ? storm.id : null;
 
