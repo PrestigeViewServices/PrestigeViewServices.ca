@@ -54,7 +54,7 @@ export async function runScout(opts: {
     return await runOnce(db, { trigger: opts.trigger, by: opts.by, forcePull: opts.forcePull === true, now: opts.now ?? Date.now() });
   } catch (err) {
     // The log line carries the error only: no plan, no customer data.
-    console.error(`${SCOUT_NAME} run failed:`, err instanceof Error ? err.message : "unknown error");
+    console.error(`${SCOUT_NAME} run failed:`, err instanceof Error ? err.message.slice(0, 500) : "unknown error");
     return { ok: false, error: `${SCOUT_NAME} could not finish its check. Nothing was changed. Try again in a minute.` };
   }
 }
@@ -328,6 +328,6 @@ async function housekeeping(db: PrismaClient, now: number, newestRunId: string):
     }
     await db.snowPlanRun.deleteMany({ where: { material: false, createdAt: { lt: cutoff }, id: { notIn: [...keep] } } });
   } catch (err) {
-    console.error(`${SCOUT_NAME} housekeeping failed:`, err instanceof Error ? err.message : "unknown error");
+    console.error(`${SCOUT_NAME} housekeeping failed:`, err instanceof Error ? err.message.slice(0, 500) : "unknown error");
   }
 }

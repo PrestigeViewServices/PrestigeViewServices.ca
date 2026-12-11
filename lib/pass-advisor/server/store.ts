@@ -529,9 +529,10 @@ export async function ackDispatch(stormId: string, version: number, member: { id
     await db.snowDispatchAck.create({
       data: { ...key, memberName: member.name.slice(0, 120), crewName: member.crewName.slice(0, 120) },
     });
-  } catch {
-    // Two taps at the same moment: the first one counted.
-    return;
+  } catch (err) {
+    // Two taps at the same moment: the first one counted. Anything else is a real failure and is passed on.
+    if ((err as { code?: unknown } | null)?.code === "P2002") return;
+    throw err;
   }
   await logCrm(db, { name: member.name, kind: "crew" }, stormRef(stormId), "dispatch_read", `${member.name} (${member.crewName}) read dispatch version ${version}.`);
 }
