@@ -952,41 +952,55 @@ function rollsOf(town: TownPlan): Record<string, number> {
   return Object.fromEntries(town.passes.map((p) => [p.id, p.rollAt]));
 }
 
-/** When the top tier's trigger depth is first down, or null when the event never gets there. */
-function topTriggerReachedAt(input: PlanInput, event: SnowEvent): number | null {
-  const triggers = Object.values(input.config.tiers)
-    .filter((rule) => rule.nightPass && rule.towns.includes(event.town))
-    .map((rule) => rule.triggerCm);
-  const trigger = Math.min(...triggers);
+/** Snow down by a moment, from the event's own hour by hour numbers. */
+function snowDownBy(event: SnowEvent, t: number): number {
   let down = 0;
-  for (const hour of event.hourly) {
-    if (hour.cm > 0 && down + hour.cm >= trigger) return hour.t + ((trigger - down) / hour.cm) * HOUR;
-    down += hour.cm;
-  }
-  return null;
+  for (const hour of event.hourly) down += hour.cm * Math.min(1, Math.max(0, (t - hour.t) / HOUR));
+  return down;
 }
 
 /**
- * Every 7 a.m. counts. For each clear-by time still ahead that falls after the
- * top tier's trigger depth is down, up to the first one after the snow ends:
- * a pass is due clear by then and makes it, or the plan says no pass is needed
- * for that morning, or the plan carries the critical late flag.
+ * Every 7 a.m. counts. Worked out from the snow itself, not from the plan's own
+ * deadline fields: for each clear-by time still ahead with the top tier's
+ * trigger depth down, up to the first one after the snow ends, either a pass
+ * has the top tier routes finished by then with less than trigger depth falling
+ * after it starts them, or the plan carries a critical flag about that very 7 a.m.
+ * A morning inside the snowfall that needs no pass of its own must say why.
  */
 function assertEveryMorningCounts(input: PlanInput, town: TownPlan): void {
   const event = town.event;
   if (!event || town.passes.every((p) => p.done)) return;
-  const reachedAt = topTriggerReachedAt(input, event);
-  if (reachedAt === null) return;
-  const lateFlag = town.flags.some((f) => f.level === "critical" && f.code === "LATE_FOR_7AM");
+  const topTiers = town.tiers.filter((c) => c.serviced && input.config.tiers[c.tier].nightPass);
+  if (topTiers.length === 0) return;
+  const trigger = Math.min(...topTiers.map((c) => input.config.tiers[c.tier].triggerCm));
+  const allLegs = town.passes.flatMap((p) => p.units.flatMap((u) => u.routes));
+  const topSet = allLegs.some((r) => r.set === "gold_platinum") ? "gold_platinum" : "platinum";
+  const critical = (code: string) => town.flags.filter((f) => f.level === "critical" && f.code === code);
   let day = localYmd(event.startAt, TZ);
   for (;;) {
     const morning = atLocal(day, input.config.rules.clearBy, TZ);
     day = addDays(day, 1);
-    if (morning <= reachedAt || morning <= input.now) continue;
-    const when = fmtDayTime(morning, TZ);
-    const madeIt = town.passes.some((p) => p.deadlineAt === morning && !p.late);
-    const noneNeeded = town.flags.some((f) => f.code === "NO_7AM_PASS_NEEDED" && f.text.includes(when));
-    assert.ok(madeIt || noneNeeded || lateFlag, `${town.town}: nothing in the plan answers for ${when}`);
+    const downByThen = snowDownBy(event, morning);
+    if (morning > input.now && downByThen >= trigger - 1e-6) {
+      const when = fmtDayTime(morning, TZ);
+      const clearing = town.passes.filter((p) => {
+        const legs = p.units.flatMap((u) => u.routes).filter((r) => r.set === topSet);
+        if (legs.length === 0) return false;
+        const finishedBy = Math.max(...legs.map((r) => r.finishAt));
+        const startedAt = Math.min(...legs.map((r) => r.startAt));
+        return finishedBy <= morning && downByThen - snowDownBy(event, startedAt) < trigger - 1e-6;
+      });
+      const latePass = town.passes.some((p) => p.deadlineAt === morning && p.late);
+      const flaggedLate = critical("LATE_FOR_7AM").some((f) => latePass || f.text.includes(when));
+      const flaggedMoreSnow = critical("MORE_SNOW_BEFORE_7AM").some((f) => f.text.includes(when));
+      assert.ok(clearing.length > 0 || flaggedLate || flaggedMoreSnow, `${town.town}: nothing in the plan answers for ${when}`);
+      const insideTheSnow = morning < event.endAt;
+      const hasItsOwnPass = town.passes.some((p) => p.deadlineAt === morning);
+      if (insideTheSnow && clearing.length > 0 && !hasItsOwnPass) {
+        const saysWhy = town.flags.some((f) => f.code === "NO_7AM_PASS_NEEDED" && f.text.includes(when));
+        assert.ok(saysWhy, `${town.town}: no pass is timed for ${when} and the plan does not say why`);
+      }
+    }
     if (morning >= event.endAt) break;
   }
 }
@@ -1525,7 +1539,7 @@ test("a started pass whose pinned roll already put it past 7 a.m. is still late"
 test("a done pass keeps its pinned roll time, and the next pass is planned from now", () => {
   const first = pet({ now: EVENING, petawawa: [tenOvernight()] });
   const night = passOf(first, "night");
-  const now = at("2027-01-13", "06:45");
+  const now = at("2027-01-13", "05:30");
   const input = { ...makeInput({ now, petawawa: [tenOvernight({ now })], donePassIds: [night.id] }), pinnedRolls: rollsOf(first) };
   const t = buildPlan(input).towns.petawawa;
   const done = passOf(t, "night");
