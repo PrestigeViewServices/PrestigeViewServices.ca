@@ -77,9 +77,11 @@ export function ScoutForm({
         e.preventDefault();
         if (pending) return;
         const submitter = (e.nativeEvent as SubmitEvent).submitter;
-        const question = submitter instanceof HTMLElement ? submitter.dataset.confirm : undefined;
-        if (question && !window.confirm(question)) return;
         const fd = new FormData(e.currentTarget, submitter);
+        const question = submitter instanceof HTMLElement ? submitter.dataset.confirm : undefined;
+        // "Ask only when this box is ticked": a box that is not ticked is not in the form at all.
+        const onlyWhen = submitter instanceof HTMLElement ? submitter.dataset.confirmWhen : undefined;
+        if (question && (!onlyWhen || fd.has(onlyWhen)) && !window.confirm(question)) return;
         setPressed(submitter instanceof HTMLButtonElement ? submitter.value : "");
         start(() => send(fd));
       }}
@@ -125,18 +127,21 @@ function OutcomeLines({ result }: { result: NonNullable<FormState> }) {
 /**
  * A button that sends the form it sits in. `intent` tells the action which
  * button was pressed (left out for the plain Save button). `confirm` is the
- * question asked before the form is sent.
+ * question asked before the form is sent; with `confirmWhen` it is only asked
+ * when the tick box of that name is ticked.
  */
 export function ScoutSubmit({
   children,
   className,
   intent,
   confirm,
+  confirmWhen,
 }: {
   children: React.ReactNode;
   className?: string;
   intent?: string;
   confirm?: string;
+  confirmWhen?: string;
 }) {
   const busy = useContext(BusyContext);
   const mine = busy !== null && busy === (intent ?? "");
@@ -146,6 +151,7 @@ export function ScoutSubmit({
       name={intent ? "intent" : undefined}
       value={intent ?? ""}
       data-confirm={confirm}
+      data-confirm-when={confirmWhen}
       disabled={busy !== null}
       className={cn(className, busy !== null && "opacity-70")}
     >

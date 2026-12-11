@@ -391,7 +391,7 @@ export async function approveStorm(stormId: string, runId: string, by: string, n
 
   const opts = { outlooks: run.outlooks, saltList: await saltList(), shadow: false };
   const snapshot: DispatchSnapshot = {
-    version: nextDispatchVersion(row.dispatch as { version?: unknown } | null),
+    version: nextDispatchVersion(row.dispatch as unknown as { version?: unknown } | null),
     approvedAt: now,
     approvedBy: (by ?? "").trim() || SCOUT_NAME,
     runId: run.id,

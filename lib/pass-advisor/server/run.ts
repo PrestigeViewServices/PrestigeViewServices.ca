@@ -323,7 +323,7 @@ async function housekeeping(db: PrismaClient, now: number, newestRunId: string):
     const approved = await db.snowStorm.findMany({ where: { dispatch: { not: Prisma.DbNull } }, select: { dispatch: true } });
     const keep = new Set<string>([newestRunId]);
     for (const s of approved) {
-      const runId = (s.dispatch as { runId?: unknown } | null)?.runId;
+      const runId = (s.dispatch as unknown as { runId?: unknown } | null)?.runId;
       if (typeof runId === "string" && runId) keep.add(runId);
     }
     await db.snowPlanRun.deleteMany({ where: { material: false, createdAt: { lt: cutoff }, id: { notIn: [...keep] } } });
