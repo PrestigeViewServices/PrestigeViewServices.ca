@@ -340,6 +340,8 @@ type EventCtx = {
   ridgeForcedBy: string | null;
   /** The latest morning Gold + Platinum will not be clear for, if any. */
   missedMorningAt: number | null;
+  /** The "clear by" times a rule has already answered for: with a pass, a reason or a flag. */
+  morningsSpokenFor: Set<number>;
 };
 
 type Leg = { route: RouteConfig; extraStops: number; notBefore: number };
@@ -775,6 +777,8 @@ function reviewMornings(ctx: EventCtx, results: MorningResult[], passes: Planned
   for (const r of results) {
     const { ask, kept } = r;
     const { deadlineAt } = ask.morning;
+    // A pass that is done raises no late flag of its own, so a late one leaves its morning for the last check.
+    if (!(kept && kept.late && kept.done)) ctx.morningsSpokenFor.add(deadlineAt);
     const label = setLabel(ctx.config, ctx.town, ask.set);
     const morning = fmtDayTime(deadlineAt, ctx.tz);
     const trigger = `the ${cap(ask.trigger.tier)} trigger of ${cm(ask.trigger.cm)}`;
@@ -810,6 +814,41 @@ function reviewMornings(ctx: EventCtx, results: MorningResult[], passes: Planned
   }
 }
 
+/**
+ * The last word on the mornings. The rules above answer for the mornings they
+ * plan around. This looks at every "clear by" time still ahead, through to the
+ * first one after the last pass is finished, and asks the plain question: will
+ * the top tier driveways be clear then? If not, and nothing has said so yet,
+ * say it loudly and mark the first pass to reach them late.
+ */
+function answerForEveryMorning(ctx: EventCtx, passes: PlannedPass[]): void {
+  const set = (["gold_platinum", "platinum"] as RouteSet[]).find((s) => ctx.sets.includes(s));
+  if (set == null) return;
+  const trigger = triggerFor(ctx, set);
+  const label = setLabel(ctx.config, ctx.town, set);
+  const { clearBy } = ctx.config.rules;
+  const lastFinish = Math.max(ctx.event.endAt, ...passes.map((p) => p.finishAt));
+  const lastMorning = nextLocal(lastFinish, clearBy, ctx.tz);
+  const firstMorning = nextLocal(Math.max(ctx.now + MINUTE, trigger.reachedAt), clearBy, ctx.tz);
+  for (let deadlineAt = firstMorning; deadlineAt <= lastMorning; deadlineAt = nextLocal(deadlineAt + MINUTE, clearBy, ctx.tz)) {
+    if (ctx.morningsSpokenFor.has(deadlineAt)) continue;
+    const finishedInTime = passes.filter((p) => p.done || setDoneAt(p, set) <= deadlineAt);
+    const atDeadline = newSnowSince(ctx, set, finishedInTime, deadlineAt);
+    if (atDeadline.cm + EPS < trigger.cm) continue;
+    const morning = fmtDayTime(deadlineAt, ctx.tz);
+    const carrier = carryMissedMorning(ctx, set, deadlineAt, passes);
+    const next = carrier
+      ? `The first pass to finish ${label} after that rolls at ${fmtDayTime(carrier.rollAt, ctx.tz)} and is done with them at ${fmtDayTime(setDoneAt(carrier, set), ctx.tz)}.`
+      : `No pass in this plan reaches ${label} after that: plan one by hand.`;
+    ctx.morningsSpokenFor.add(deadlineAt);
+    ctx.flags.push({
+      level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
+      text: `LATE FOR ${fmtTime(deadlineAt, ctx.tz).toUpperCase()}: ${label} will not be clear by ${morning}.`,
+      why: `By ${morning} ${sayNewSnow(ctx, set, atDeadline)}, at or over the ${cap(trigger.tier)} trigger of ${cm(trigger.cm)}, and no pass is finished with them by then. ${next}`,
+    });
+  }
+}
+
 /** Pass 1 when the trigger is reached in the daytime: Gold + Platinum roll as soon as it is down. */
 function planPriorityPass(ctx: EventCtx, trigger: Trigger): PlannedPass {
   const id = passId(ctx, "priority", 1);
@@ -834,9 +873,10 @@ function planPriorityPass(ctx: EventCtx, trigger: Trigger): PlannedPass {
     }
   }
   const down = `${cm(trigger.cm)} (the ${cap(trigger.tier)} trigger) is down by ${fmtDayTime(trigger.reachedAt, ctx.tz)}`;
+  const backBeforeMorning = units.every((run) => run.finishAt <= morning);
   const reason = waitsForMorning(trigger, morning)
     ? `${down}, too late to work back from ${fmtTime(morning, ctx.tz)}: ${label} roll as soon as it is reached.`
-    : `${down}, a daytime trigger: ${label} roll as soon as it is reached. No ${fmtTime(morning, ctx.tz)} deadline applies.`;
+    : `${down}, a daytime trigger: ${label} roll as soon as it is reached.${backBeforeMorning ? ` No ${fmtTime(morning, ctx.tz)} deadline applies.` : ""}`;
   return makePass(ctx, {
     kind: "priority", seq: 1, title: `${label} priority pass`, reason, tiers: tiersOfSets(ctx, [set]), units,
     wantRollAt: Math.max(trigger.reachedAt, clock.floor), deadlineAt,
@@ -880,19 +920,22 @@ function planFirstPasses(ctx: EventCtx): WhileSnowing {
   const title = `${setLabel(ctx.config, ctx.town, set)} night pass`;
   const afterTrigger = morningAfterTrigger(ctx, trigger);
   const priorityId = passId(ctx, "priority", 1);
+  // Once the snow has ended, a first pass that never went out is not planned any more: the pass after the snow takes Gold + Platinum first.
+  const snowHasEnded = ctx.now >= ctx.event.endAt;
+  const mayPlanPriority = mayStillPlan(ctx, priorityId) && (!snowHasEnded || isUnderWay(ctx, priorityId));
   for (const morning of morningsToCheck(ctx, set, trigger)) {
     const notRolledYet = out.passes.length === 0 && morning.deadlineAt >= trigger.reachedAt;
     const waits = morning.deadlineAt === afterTrigger && waitsForMorning(trigger, morning.deadlineAt);
     const gone = morningIsGone(ctx, "night", morning);
     // A priority pass that is done or has rolled is the first pass, whatever the mornings would say now.
     const priorityFirst = !waits || gone || isUnderWay(ctx, priorityId);
-    if (notRolledYet && priorityFirst && mayStillPlan(ctx, priorityId)) out.passes.push(planPriorityPass(ctx, trigger));
+    if (notRolledYet && priorityFirst && mayPlanPriority) out.passes.push(planPriorityPass(ctx, trigger));
     if (gone || !mayStillPlan(ctx, passId(ctx, "night", morning.seq))) continue;
     const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger }), out.passes);
     out.mornings.push(result);
     if (result.kept) out.passes.push(result.kept);
   }
-  if (out.passes.length === 0 && mayStillPlan(ctx, priorityId)) out.passes.push(planPriorityPass(ctx, trigger));
+  if (out.passes.length === 0 && mayPlanPriority) out.passes.push(planPriorityPass(ctx, trigger));
   return out;
 }
 
@@ -1121,8 +1164,8 @@ function premiumDoneAt(run: UnitRun): number {
  * When at least their trigger depth has fallen on Gold + Platinum since they
  * were last rolled, that leg is owed by the next morning. It stops waiting for
  * the city if waiting would miss that morning, and goes first if it has to.
- * After a storm, or when a morning has been missed and not made good since,
- * it always goes first.
+ * After a storm, when a morning has been missed and not made good since, or
+ * when they have had no pass at all, it always goes first.
  */
 function callFinalPass(ctx: EventCtx, kind: "main" | "cleanup", clock: Clock, earlier: PlannedPass[]): FinalCall {
   const premium: RouteSet = "gold_platinum";
@@ -1136,7 +1179,8 @@ function callFinalPass(ctx: EventCtx, kind: "main" | "cleanup", clock: Clock, ea
   const deadlineAt = morningAfterTheSnow(ctx, premium);
   const missedAt = ctx.missedMorningAt;
   const overdue = missedAt != null && !earlier.some((p) => covers(ctx, p, premium) && setDoneAt(p, premium) > missedAt);
-  if (kind === "cleanup" || overdue) return { order: "premium_first", waited, trigger, deadlineAt };
+  const hadNoPass = waited.since == null && !isUnderWay(ctx, passId(ctx, kind, 1));
+  if (kind === "cleanup" || overdue || hadNoPass) return { order: "premium_first", waited, trigger, deadlineAt };
 
   const jobs = finalJobs(ctx);
   const stops = onCallByJob(ctx, jobs);
@@ -1160,6 +1204,7 @@ function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", earlier: Planned
   const jobs = finalJobs(ctx);
   const stops = onCallByJob(ctx, jobs);
   const { order, waited, trigger, deadlineAt } = callFinalPass(ctx, kind, clock, earlier);
+  if (deadlineAt != null) ctx.morningsSpokenFor.add(deadlineAt);
   const followUpAt = ctx.event.followUp.likely ? ctx.event.followUp.startAt : null;
 
   const units: UnitRun[] = [];
@@ -1427,7 +1472,7 @@ function slushNeedsOwnPass(ctx: EventCtx): boolean {
   if (ctx.slushFreezeAt == null) return false;
   if (isUnderWay(ctx, passId(ctx, "slush_clear", 1))) return true;
   if (ctx.slushFreezeAt <= ctx.now) return false;
-  const trial: EventCtx = { ...ctx, live: { ...ctx.live, cal: cloneCalendar(ctx.live.cal) }, flags: [], ridgeForcedBy: null, missedMorningAt: null };
+  const trial: EventCtx = { ...ctx, live: { ...ctx.live, cal: cloneCalendar(ctx.live.cal) }, flags: [], ridgeForcedBy: null, missedMorningAt: null, morningsSpokenFor: new Set() };
   const passes = planCorePasses(trial, false);
   return passes.length > 0 && Math.max(...passes.map((p) => p.finishAt)) > ctx.slushFreezeAt;
 }
@@ -1468,6 +1513,7 @@ function finishPasses(ctx: EventCtx, passes: PlannedPass[]): PlannedPass[] {
 function planPasses(ctx: EventCtx): PlannedPass[] {
   if (ctx.serviced.length === 0) return [];
   const passes = planCorePasses(ctx, slushNeedsOwnPass(ctx));
+  answerForEveryMorning(ctx, passes);
   const drift = planDriftPass(ctx, passes);
   if (drift) passes.push(drift);
   const ridge = planRidgeReturn(ctx);
@@ -1905,6 +1951,7 @@ function planEvent(a: TownArgs, event: SnowEvent | null, laterEvents: SnowEvent[
       slushFreezeAt: slushFreeze,
       ridgeForcedBy: null,
       missedMorningAt: null,
+      morningsSpokenFor: new Set(),
     };
     passes = planPasses(ctx);
 
