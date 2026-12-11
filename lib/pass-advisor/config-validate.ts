@@ -1,6 +1,6 @@
-import type { Config, RouteConfig, RouteSet, SnowType, Tier, TownId, UnitConfig, WalkwayRoute } from "./types";
+import type { Config, RouteConfig, RouteSet, SnowType, TownId, UnitConfig, WalkwayRoute } from "./types";
 import { TIERS, TOWNS } from "./types";
-import { DEFAULT_CONFIG, cloneConfig } from "./defaults";
+import { BREAKDOWN_SLOTS, DEFAULT_CONFIG, cloneConfig } from "./defaults";
 import { hhmm } from "./time";
 
 /**
@@ -14,8 +14,6 @@ import { hhmm } from "./time";
 
 const SNOW_TYPES: SnowType[] = ["dry", "average", "wet"];
 const ROUTE_SETS: RouteSet[] = ["platinum", "gold_platinum", "silver_bronze"];
-/** The slots of the breakdown route set: Petawawa on two tractors, Pembroke on one. */
-const BREAKDOWN_SLOTS = ["PET-A", "PET-B", "PEM-1"];
 const SIZES = ["one_car", "two_car", "three_plus", "long_rural"] as const;
 
 type Bag = Record<string, unknown>;
@@ -162,6 +160,7 @@ export function mergeConfig(saved: unknown): Config {
       materialStartShiftMin: num(rules.materialStartShiftMin, d.rules.materialStartShiftMin),
       shadowEvents: num(rules.shadowEvents, d.rules.shadowEvents),
       routeSpeedKph: num(rules.routeSpeedKph, d.rules.routeSpeedKph),
+      saltSeasonStart: filled(rules.saltSeasonStart, d.rules.saltSeasonStart),
     },
     units: list(saved.units, d.units, oneUnit),
     routes: list(saved.routes, d.routes, oneRoute),
@@ -225,6 +224,9 @@ const isClock = (s: unknown): boolean => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
   return m !== null && Number(m[1]) <= 23 && Number(m[2]) <= 59;
 };
+
+/** "MM-DD" for a day that exists in every year: "08-01" yes, "02-30" and "02-29" no. */
+const isMonthDay = (s: unknown): boolean => typeof s === "string" && parseMonthDay(s) !== null;
 
 function isTimeZone(tz: string): boolean {
   try {
@@ -353,6 +355,7 @@ export function validateConfig(config: Config): string[] {
   range(drift?.minCm, "The smallest snowfall that drifts", "cm", { min: 0 });
 
   range(rules.ice?.freezingRainMm, "The freezing rain amount that calls for salt", "mm", { min: 0 });
+  range(rules.ice?.minHourlyMm, "The smallest hourly amount that counts as freezing rain", "mm", { min: 0, max: 5 });
   range(rules.ice?.rainOnSnowMm, "The rain on snow amount that means slush", "mm", { min: 0 });
   range(rules.ice?.refreezeWithinHours, "The refreeze window", "hours", { min: 0 });
   range(rules.ice?.saltWorksDownToC, "The temperature salt works down to", "", {});
@@ -374,6 +377,7 @@ export function validateConfig(config: Config): string[] {
   range(rules.materialStartShiftMin, "The start time change that counts as a material change", "minutes", { min: 0 });
   range(rules.shadowEvents, "The number of shadow mode events", "", { min: 0, max: 20, whole: true });
   range(rules.routeSpeedKph, "The route road speed", "km/h", { over0: true });
+  if (!isMonthDay(rules.saltSeasonStart)) say("The winter season start must be a month and day like 08-01.");
 
   // Units
   const units = Array.isArray(config.units) ? config.units : [];
