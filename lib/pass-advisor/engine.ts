@@ -604,7 +604,8 @@ function morningAfterTheSnow(ctx: EventCtx, set: RouteSet): number {
 }
 
 type MorningAsk = { morning: Morning; set: RouteSet; kind: "night" | "platinum_only"; title: string; trigger: Trigger };
-type Pencilled = { ask: MorningAsk; pass: PlannedPass; clock: Clock; flags: Flag[] };
+/** A morning pass booked but not yet kept. `idealRollAt` is when it has to roll to be on time, which may already be past. */
+type Pencilled = { ask: MorningAsk; pass: PlannedPass; clock: Clock; flags: Flag[]; idealRollAt: number };
 /** How one morning came out: the pass that was kept (or none), when it would have had to roll, and the new snow at that moment. */
 type MorningResult = { ask: MorningAsk; kept: PlannedPass | null; wouldRollAt: number; atRoll: NewSnow };
 
@@ -642,12 +643,14 @@ function pencilMorningPass(ctx: EventCtx, ask: MorningAsk): Pencilled {
   const deadline = fmtTime(deadlineAt, ctx.tz);
   const units: UnitRun[] = [];
   const flags: Flag[] = [];
+  const ideals: number[] = [];
 
   for (const job of ctx.jobs) {
     const legs = legsOf(job, [ask.set]);
     if (legs.length === 0) continue;
     const { run, idealRollAt } = placeBackward(ctx, clock, job, legs, finishBy);
     units.push(run);
+    ideals.push(idealRollAt);
     if (ctx.done.has(id)) continue;
     const routeTime = `${run.routes[0].name} takes ${fmtDuration(run.minutes)}`;
     // With nothing else booked the tractor would roll here. An earlier answer means another run is in the way.
@@ -669,7 +672,7 @@ function pencilMorningPass(ctx: EventCtx, ask: MorningAsk): Pencilled {
     kind: ask.kind, seq: ask.morning.seq, title: ask.title, reason: "", tiers: tiersOfSets(ctx, [ask.set]), units,
     wantRollAt: Math.max(finishBy, clock.floor), deadlineAt,
   });
-  return { ask, pass, clock, flags };
+  return { ask, pass, clock, flags, idealRollAt: Math.min(pass.rollAt, ...ideals) };
 }
 
 function morningReason(ctx: EventCtx, ask: MorningAsk, atRoll: NewSnow): string {
@@ -685,19 +688,23 @@ function morningReason(ctx: EventCtx, ask: MorningAsk, atRoll: NewSnow): string 
 /**
  * Keep a pencilled morning pass only when it is needed: at least the trigger
  * depth of new snow has fallen on its routes since they were last rolled, by
- * the time it rolls. Otherwise it is rubbed out again. A pass that is done or
- * has already rolled always stays.
+ * the time it has to roll to be on time. Otherwise it is rubbed out again.
+ * A pass that is done or has already rolled always stays.
  */
 function settleMorningPass(ctx: EventCtx, p: Pencilled, earlier: PlannedPass[]): MorningResult {
   const { ask, pass } = p;
-  const atRoll = newSnowSince(ctx, ask.set, earlier, rolledAt(ctx, pass));
-  if (isUnderWay(ctx, pass.id) || atRoll.cm + EPS >= ask.trigger.cm) {
+  const wouldRollAt = Math.min(p.idealRollAt, rolledAt(ctx, pass));
+  const atRoll = newSnowSince(ctx, ask.set, earlier, wouldRollAt);
+  // A pass with this id that first rolled after this morning is not this morning's pass: it is the one at the end of the snow.
+  const pinnedRollAt = ctx.pinned.get(pass.id);
+  const rolledLater = pinnedRollAt != null && pinnedRollAt >= ask.morning.deadlineAt;
+  if (!rolledLater && (isUnderWay(ctx, pass.id) || atRoll.cm + EPS >= ask.trigger.cm)) {
     pass.reason = morningReason(ctx, ask, atRoll);
     ctx.flags.push(...p.flags);
-    return { ask, kept: pass, wouldRollAt: pass.rollAt, atRoll };
+    return { ask, kept: pass, wouldRollAt, atRoll };
   }
   for (const run of pass.units) unbook(p.clock.cal, run.unit, run.rollAt, run.finishAt);
-  return { ask, kept: null, wouldRollAt: pass.rollAt, atRoll };
+  return { ask, kept: null, wouldRollAt, atRoll };
 }
 
 /**
@@ -753,15 +760,30 @@ function planPriorityPass(ctx: EventCtx, trigger: Trigger): PlannedPass {
     if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, trigger.reachedAt));
   }
   const morning = morningAfterTrigger(ctx, trigger);
+  const deadlineAt = waitsForMorning(trigger, morning) ? morning : null;
+  // A morning still to come is spoken for when the mornings are reviewed. One already past is flagged here.
+  if (deadlineAt != null && deadlineAt <= ctx.now && !ctx.done.has(id)) {
+    for (const run of units) {
+      if (run.finishAt <= deadlineAt) continue;
+      ctx.flags.push(lateFlag(ctx, {
+        unit: run.unit, label, deadlineAt, run, doneAt: run.finishAt, neededRollAt: null,
+        routeTime: `${run.routes[0].name} takes ${fmtDuration(run.minutes)}`,
+      }));
+    }
+  }
   const down = `${cm(trigger.cm)} (the ${cap(trigger.tier)} trigger) is down by ${fmtDayTime(trigger.reachedAt, ctx.tz)}`;
   const reason = waitsForMorning(trigger, morning)
     ? `${down}, too late to work back from ${fmtTime(morning, ctx.tz)}: ${label} roll as soon as it is reached.`
     : `${down}, a daytime trigger: ${label} roll as soon as it is reached. No ${fmtTime(morning, ctx.tz)} deadline applies.`;
   return makePass(ctx, {
     kind: "priority", seq: 1, title: `${label} priority pass`, reason, tiers: tiersOfSets(ctx, [set]), units,
-    wantRollAt: Math.max(trigger.reachedAt, clock.floor),
-    deadlineAt: waitsForMorning(trigger, morning) ? morning : null,
+    wantRollAt: Math.max(trigger.reachedAt, clock.floor), deadlineAt,
   });
+}
+
+/** A morning already past gets no new pass: only one that is done or has rolled is still shown. */
+function morningIsGone(ctx: EventCtx, kind: PassKind, morning: Morning): boolean {
+  return morning.deadlineAt <= ctx.now && !isUnderWay(ctx, passId(ctx, kind, morning.seq));
 }
 
 type WhileSnowing = { passes: PlannedPass[]; mornings: MorningResult[] };
@@ -782,7 +804,9 @@ function planFirstPasses(ctx: EventCtx): WhileSnowing {
   for (const morning of morningsToCheck(ctx, set, trigger)) {
     const notRolledYet = out.passes.length === 0 && morning.deadlineAt >= trigger.reachedAt;
     const waits = morning.deadlineAt === afterTrigger && waitsForMorning(trigger, morning.deadlineAt);
-    if (notRolledYet && !waits) out.passes.push(planPriorityPass(ctx, trigger));
+    const gone = morningIsGone(ctx, "night", morning);
+    if (notRolledYet && (!waits || gone)) out.passes.push(planPriorityPass(ctx, trigger));
+    if (gone) continue;
     const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger }), out.passes);
     out.mornings.push(result);
     if (result.kept) out.passes.push(result.kept);
@@ -934,6 +958,7 @@ function planStormPasses(ctx: EventCtx): WhileSnowing {
     const trigger = triggerFor(ctx, set);
     const title = `${setLabel(ctx.config, ctx.town, set)} night pass`;
     for (const morning of morningsToCheck(ctx, set, trigger)) {
+      if (morningIsGone(ctx, "night", morning)) continue;
       const pencilled = pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger });
       out.passes.push(...stormPassesBefore(ctx, pace, pencilled.pass.rollAt));
       const result = settleMorningPass(ctx, pencilled, out.passes);
@@ -1107,7 +1132,8 @@ function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", earlier: Planned
   const title = kind === "cleanup" ? `full cleanup, ${labels.join(" then ")}` : labels.join(", then ");
   return makePass(ctx, {
     kind, seq: 1, title, reason: parts.join(" "), tiers: tiersOfSets(ctx, ctx.sets), units,
-    wantRollAt: Math.max(ctx.event.endAt, clock.floor), deadlineAt,
+    // With no tractor at all the pass still comes after the ones before it.
+    wantRollAt: Math.max(ctx.event.endAt, clock.floor, ...earlier.map(holdsUntil)), deadlineAt,
     deadlineWorkDoneAt: units.length > 0 ? Math.max(...units.map(premiumDoneAt)) : undefined,
   });
 }
@@ -1128,6 +1154,7 @@ function planLightEvent(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
   const results: MorningResult[] = [];
   const mornings = morningsToCheck(ctx, set, trigger);
   for (const morning of mornings) {
+    if (morningIsGone(ctx, "platinum_only", morning)) continue;
     const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "platinum_only", title, trigger }), passes);
     results.push(result);
     if (result.kept) passes.push(result.kept);

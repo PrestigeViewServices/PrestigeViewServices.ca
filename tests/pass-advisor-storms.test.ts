@@ -852,19 +852,49 @@ describe("Storm 3: a 24 cm all day storm", () => {
     }
   });
 
-  test("the cleanup pass covers every serviced tier, Silver + Bronze first, then Gold + Platinum", () => {
-    const { plan, config } = s.run();
+  /**
+   * The owner's rule for the cleanup after a heavy storm: when the trigger depth has fallen again on Gold and Platinum
+   * since they were last cleared, they go first and against the next 7 a.m.; the city's ridge is left to the ridge
+   * return pass. Otherwise Silver + Bronze go first and the Gold + Platinum leg waits for the city plow.
+   */
+  const goldFirst = (run: Run, town: TownId): boolean =>
+    onlyPass(run.plan.towns[town], "cleanup").depthAtRollCm >= goldPlatinumTriggerCm(run.config, town, theEvent(run, town).planCm);
+
+  test("the cleanup pass covers every serviced tier: Gold + Platinum first when trigger depth is waiting on them, else Silver + Bronze first", () => {
+    const run = s.run();
+    const { plan, config } = run;
     for (const town of TOWNS) {
       const cleanup = onlyPass(plan.towns[town], "cleanup");
       sameTiers(cleanup.tiers, tiersSold(config, town), `${town} cleanup tiers`);
       assert.ok(cleanup.units.length > 0, town);
-      for (const u of cleanup.units) assert.deepEqual(setsRun(u), [SILVER_BRONZE, GOLD_PLATINUM], u.unit);
+      const order: RouteSet[] = goldFirst(run, town) ? [GOLD_PLATINUM, SILVER_BRONZE] : [SILVER_BRONZE, GOLD_PLATINUM];
+      for (const u of cleanup.units) assert.deepEqual(setsRun(u), order, `${u.unit}: ${cleanup.depthAtRollCm} cm waiting at the cleanup`);
+    }
+    assert.ok(TOWNS.some((town) => goldFirst(run, town)), "this storm should leave trigger depth waiting on Gold + Platinum in at least one town");
+  });
+
+  test("with trigger depth waiting, the cleanup's Gold + Platinum leg rolls at once against 7 a.m. and does not wait for the city plow", () => {
+    const run = s.run();
+    for (const town of TOWNS) {
+      if (!goldFirst(run, town)) continue;
+      const tp = run.plan.towns[town];
+      const cleanup = onlyPass(tp, "cleanup");
+      const deadline = nextLocal(cleanup.rollAt, run.config.rules.clearBy, run.config.timezone);
+      assert.equal(cleanup.deadlineAt, deadline, `${town}: the cleanup's deadline is ${clock(deadline)}`);
+      for (const u of cleanup.units) {
+        const [gold] = u.routes;
+        assert.equal(gold.startAt, cleanup.rollAt, `${u.unit} starts its Gold + Platinum leg ${clock(gold.startAt)}`);
+        assert.ok(gold.finishAt <= deadline, `${u.unit} finishes Gold + Platinum ${clock(gold.finishAt)}`);
+      }
+      assert.equal(cleanup.late, false, town);
+      assert.equal(tp.ridge.returnPass, true, `${town}: the city's ridge is left to the ridge return pass`);
     }
   });
 
-  test("the cleanup pass's Gold + Platinum leg waits for the city plow", () => {
+  test("with no trigger depth waiting, the cleanup's Gold + Platinum leg waits for the city plow", () => {
     const run = s.run();
     for (const town of TOWNS) {
+      if (goldFirst(run, town)) continue;
       const tp = run.plan.towns[town];
       const cityAt = theEvent(run, town).endAt + run.config.rules.ridge.cityPlowHoursAfterEnd[town] * HOUR;
       assert.equal(tp.ridge.cityPlowExpectedAt, cityAt, town);
