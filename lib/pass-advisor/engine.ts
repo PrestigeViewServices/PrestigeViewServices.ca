@@ -184,7 +184,8 @@ type Calendar = Map<string, Busy[]>;
 type Clock = { cal: Calendar; floor: number };
 
 function book(cal: Calendar, unit: string, from: number, to: number): void {
-  if (to <= from) return;
+  // A run of no length (a route not set up yet) is still booked, so nothing is planned across it.
+  if (to < from) return;
   const list = cal.get(unit) ?? [];
   list.push({ from, to });
   list.sort((a, b) => a.from - b.from);

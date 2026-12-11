@@ -7,6 +7,11 @@ import {
   buildAiRequest, hasClockTime, mentionsMoney, parseAiReply, screenAiReply,
 } from "../lib/pass-advisor/ai-shared";
 import { SCOUT_SIGN_OFF } from "../lib/pass-advisor/brand";
+import { aiWords } from "../lib/pass-advisor/server/ai";
+import { aiFacts, checkAiText, customerDrafts, explainPlan } from "../lib/pass-advisor/text";
+import { HOUR, MINUTE } from "../lib/pass-advisor/time";
+import type { Plan, SaltCall, TierCall, TownId, TownOutlook, TownPlan } from "../lib/pass-advisor/types";
+import { at, makeConfig, makeEvent, makeOutlook } from "./fixtures/pass-advisor-config";
 
 // Everything here is made up. The real API is never called from these tests.
 const FACTS = [
@@ -424,4 +429,320 @@ test("the lines that say why something was dropped never quote the model's words
   const out = screen([notice(`${marker} at 7:00 a.m.`), notice(signed(marker), marker, marker)], GOOD.explanation);
   assert.equal(out.dropped.length, 2);
   assert.equal(out.dropped.join(" ").includes(marker), false);
+});
+
+// ---------------------------------------------------------------------------
+// aiWords: the one caller of the API, run here against a stand-in
+// ---------------------------------------------------------------------------
+// The real API is never called: every test below swaps `fetch` for a stand-in
+// first, and puts the real one back afterwards. The plan is made up.
+
+const KEY = "made-up-key-for-tests";
+const NOW = at("2027-01-12", "18:00");
+const ROLL = at("2027-01-13", "02:30");
+const scoutConfig = makeConfig();
+const snow = makeEvent({ town: "petawawa", startAt: at("2027-01-12", "21:00"), hourlyCm: [2, 3, 3, 2, 2], now: NOW });
+const noSalt: SaltCall = { recommended: false, causes: [], applyAt: null, customers: 0, reason: "No ice in the forecast.", slushClearBy: null };
+/** Petawawa services every package but Bronze. Pembroke services none. */
+const tierCalls = (going: boolean): TierCall[] =>
+  (["platinum", "gold", "silver", "bronze"] as const).map((tier) => {
+    const serviced = going && tier !== "bronze";
+    return { tier, serviced, passes: serviced ? 1 : 0, triggerCm: scoutConfig.tiers[tier].triggerCm, reason: serviced ? "Over the trigger." : "Under the trigger.", highCrossesOnly: false };
+  });
+const goTown: TownPlan = {
+  town: "petawawa", status: "GO", phase: "imminent", headline: "GO: 12 cm overnight", statusReason: "The plan number is over the trigger.",
+  event: snow, laterEvents: [], tiers: tierCalls(true),
+  passes: [{
+    id: "pass-1", town: "petawawa", eventId: snow.id, seq: 1, kind: "night", label: "Pass 1, night", reason: "Clear before the morning.",
+    tiers: ["platinum", "gold", "silver"], reportAt: ROLL - 30 * MINUTE, rollAt: ROLL, finishAt: ROLL + 3 * HOUR, deadlineAt: at("2027-01-13", "07:00"),
+    late: false, lateByMin: 0, depthAtRollCm: 12, snowStillFalling: false, done: false,
+    units: [{
+      unit: "TR1", slot: "TR1", town: "petawawa", rollAt: ROLL, finishAt: ROLL + 3 * HOUR, minutes: 180,
+      routes: [{ routeId: "made-up-route", name: "Made-up route", set: "gold_platinum", startAt: ROLL, finishAt: ROLL + 3 * HOUR, minutes: 180, stops: 42 }],
+    }],
+  }],
+  salt: noSalt, ridge: { cityPlowExpectedAt: null, returnPass: false, note: "No ridge return planned." }, walkways: [], onCallCapacity: 4,
+  flags: [{ level: "warn", code: "made_up", text: "A made-up flag.", why: "So the fact sheet has one.", town: "petawawa" }],
+  confidence: { score: 80, level: "high", reasons: ["Both test sources agree."] },
+};
+const quietTown: TownPlan = {
+  town: "pembroke", status: "STAND_DOWN", phase: "clear", headline: "STAND DOWN: no snow", statusReason: "Nothing in the forecast.",
+  event: null, laterEvents: [], tiers: tierCalls(false), passes: [], salt: noSalt,
+  ridge: { cityPlowExpectedAt: null, returnPass: false, note: "" }, walkways: [], onCallCapacity: 0, flags: [],
+  confidence: { score: 80, level: "high", reasons: [] },
+};
+const madeUpPlan: Plan = {
+  generatedAt: NOW, down: [], breakdown: false, towns: { petawawa: goTown, pembroke: quietTown },
+  crew: {
+    shifts: [{ who: "TR1", town: "petawawa", reportAt: ROLL - 30 * MINUTE, endAt: ROLL + 3 * HOUR, hours: 3.5, limitHours: 12, overLimit: false }],
+    secondCrew: { needed: false, reason: "One shift covers it." },
+  },
+  money: {
+    complete: true, missing: [], operatorHours: 3.5, operatorCostCents: 10500, fuelCostCents: 4000, walkwayCostCents: 0, saltCostCents: 0,
+    totalCostCents: 14500, contractDriveways: 42, costPerContractDrivewayCents: 345,
+    onCall: { openBookingAt: null, capacity: 4, booked: 0, bookedRevenueCents: { low: 0, high: 0 }, potentialRevenueCents: { low: 20000, high: 30000 }, advice: "Open booking in the evening." },
+    saltRevenueCents: 0, netCents: -14500, paysForItself: false, verdict: "Contract work: the season price covers it.",
+  },
+  assumptions: ["A made-up assumption."],
+  signature: {
+    towns: { petawawa: { status: "GO", passCount: 1, firstRollAt: ROLL, planCm: 12 }, pembroke: { status: "STAND_DOWN", passCount: 0, firstRollAt: null, planCm: 0 } },
+    breakdown: false,
+  },
+};
+const scoutOutlooks: Record<TownId, TownOutlook> = { petawawa: makeOutlook("petawawa", [snow]), pembroke: makeOutlook("pembroke") };
+const ASK = { plan: madeUpPlan, config: scoutConfig, outlooks: scoutOutlooks, now: NOW };
+
+/** The rule-written words for the made-up plan: a reply made of these is as faithful as a reply can be. */
+const ruleDrafts = customerDrafts(madeUpPlan, scoutConfig, NOW);
+const FAITHFUL = {
+  explanation: explainPlan(madeUpPlan, scoutConfig),
+  customer: ruleDrafts.map((d) => ({ town: d.town, tier: d.tier, text: d.text })),
+};
+const said = (payload: unknown, over: Record<string, unknown> = {}) => apiResponse(JSON.stringify(payload), { model: "claude-fable-5-2", ...over });
+const apiError = (status: number, kind: string, message = "made-up error message"): Step => ({ status, body: { type: "error", error: { type: kind, message } }, requestId: "req_made_up" });
+
+/** What the stand-in API does with each request in turn. The last step repeats. */
+type Step = { status?: number; body?: unknown; raw?: string; requestId?: string } | "network" | "hang";
+type Sent = { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown>; raw: string };
+type Seen = { sent: Sent[]; log: string[] };
+
+/** Run `run` with a stand-in API and a captured log, then put everything back as it was. */
+async function withApi<T>(steps: Step[], run: (seen: Seen) => Promise<T>, set: { key?: string; model?: string } = {}): Promise<T> {
+  const before = { fetch: globalThis.fetch, warn: console.warn, key: process.env.ANTHROPIC_API_KEY, model: process.env.SCOUT_AI_MODEL };
+  const seen: Seen = { sent: [], log: [] };
+  const put = (name: "ANTHROPIC_API_KEY" | "SCOUT_AI_MODEL", value: string | undefined) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+  put("ANTHROPIC_API_KEY", set.key ?? KEY);
+  put("SCOUT_AI_MODEL", set.model);
+  console.warn = (...parts: unknown[]) => void seen.log.push(parts.map(String).join(" "));
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    const raw = String(init?.body ?? "");
+    seen.sent.push({ url: String(url), method: String(init?.method), headers: { ...(init?.headers as Record<string, string>) }, body: JSON.parse(raw) as Record<string, unknown>, raw });
+    const step = steps[Math.min(seen.sent.length - 1, steps.length - 1)];
+    if (step === "network") throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    if (step === "hang") {
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("This operation was aborted"), { name: "AbortError" })));
+      });
+    }
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (step.requestId) headers["request-id"] = step.requestId;
+    return new Response(step.raw ?? JSON.stringify(step.body ?? {}), { status: step.status ?? 200, headers });
+  }) as typeof fetch;
+  try {
+    return await run(seen);
+  } finally {
+    globalThis.fetch = before.fetch;
+    console.warn = before.warn;
+    put("ANTHROPIC_API_KEY", before.key);
+    put("SCOUT_AI_MODEL", before.model);
+  }
+}
+const userMessage = (s: Sent) => (s.body.messages as { role: string; content: string }[])[0].content;
+
+test("the rule-written words for the made-up plan pass every check the AI words must pass", () => {
+  const facts = (text: string) => checkAiText(text, madeUpPlan, scoutConfig, scoutOutlooks);
+  assert.ok(ruleDrafts.length > 0);
+  const out = screenAiReply(FAITHFUL, ruleDrafts, facts);
+  assert.deepEqual({ problems: out.problems, dropped: out.dropped, kept: out.words?.customer.length }, { problems: [], dropped: [], kept: ruleDrafts.length });
+});
+
+test("with no API key there are no AI words and no request is made", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent, log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.deepEqual({ requests: sent.length, logLines: log.length }, { requests: 0, logLines: 0 });
+  }, { key: "" });
+});
+
+test("an API key that is only spaces counts as no key", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.equal(sent.length, 0);
+  }, { key: "   " });
+});
+
+test("a faithful reply comes back as the explanation and one notice for each rule-written draft", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent, log }) => {
+    const words = await aiWords(ASK);
+    assert.deepEqual(words, { explanation: FAITHFUL.explanation, customer: FAITHFUL.customer, model: "claude-fable-5-2" });
+    assert.deepEqual({ requests: sent.length, logLines: log.length }, { requests: 1, logLines: 0 });
+  });
+});
+
+test("the model named in the result is the one that wrote the words, not the one asked for", async () => {
+  await withApi([{ body: said(FAITHFUL, { model: "claude-opus-5-5" }) }], async ({ sent }) => {
+    const words = await aiWords(ASK);
+    assert.deepEqual({ asked: sent[0].body.model, wrote: words?.model }, { asked: "claude-fable-5-2", wrote: "claude-opus-5-5" });
+  });
+});
+
+test("the request is one POST to the Messages API", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.deepEqual({ url: sent[0].url, method: sent[0].method }, { url: "https://api.anthropic.com/v1/messages", method: "POST" });
+  });
+});
+
+test("the first request carries exactly four headers, with the API's own fallback switched on", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.deepEqual(sent[0].headers, {
+      "content-type": "application/json",
+      "x-api-key": KEY,
+      "anthropic-version": "2026-10-21",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+    });
+  });
+});
+
+test("the first request body is the built request plus the fallback setting, and nothing else", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    const built = buildAiRequest(aiFacts(madeUpPlan, scoutConfig, scoutOutlooks), ruleDrafts, "claude-fable-5-2").body;
+    assert.deepEqual(sent[0].body, { ...built, fallbacks: "default" });
+  });
+});
+
+test("the API key travels in its header and never in the body", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.equal(sent[0].raw.includes(KEY), false);
+  });
+});
+
+test("what is sent is the fact sheet, and the yard address is not in it", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.ok(scoutConfig.yard.address.length > 0);
+    assert.ok(userMessage(sent[0]).includes(aiFacts(madeUpPlan, scoutConfig, scoutOutlooks)));
+    assert.equal(sent[0].raw.includes(scoutConfig.yard.address), false);
+  });
+});
+
+test("it asks for a notice for each town and package the rules wrote a draft for", async () => {
+  await withApi([{ body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    for (const d of ruleDrafts) assert.ok(userMessage(sent[0]).includes(`- ${d.town}, ${d.tier}`), `${d.town} ${d.tier}`);
+    assert.equal(userMessage(sent[0]).includes("- pembroke,"), false);
+  });
+});
+
+test("SCOUT_AI_MODEL chooses the model that is asked", async () => {
+  await withApi([{ body: said(FAITHFUL, { model: "made-up-model-2" }) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.equal(sent[0].body.model, "made-up-model-2");
+  }, { model: " made-up-model-2 " });
+});
+
+test("when the API turns the request away, one more request goes to the backup model", async () => {
+  await withApi([apiError(529, "overloaded_error"), { body: said(FAITHFUL, { model: "claude-opus-5-5" }) }], async ({ sent }) => {
+    const words = await aiWords(ASK);
+    assert.deepEqual({ requests: sent.length, second: sent[1].body.model, wrote: words?.model }, { requests: 2, second: "claude-opus-5-5", wrote: "claude-opus-5-5" });
+  });
+});
+
+test("the backup request is a plain one: no fallback header and no fallback setting", async () => {
+  await withApi([apiError(400, "invalid_request_error"), { body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.deepEqual(Object.keys(sent[1].headers).sort(), ["anthropic-version", "content-type", "x-api-key"]);
+    assert.equal("fallbacks" in sent[1].body, false);
+  });
+});
+
+test("with SCOUT_AI_MODEL set, the second request stays on that model", async () => {
+  await withApi([apiError(500, "api_error"), { body: said(FAITHFUL) }], async ({ sent }) => {
+    await aiWords(ASK);
+    assert.deepEqual(sent.map((s) => s.body.model), ["made-up-model-2", "made-up-model-2"]);
+  }, { model: "made-up-model-2" });
+});
+
+test("when the API turns both requests away there are no AI words", async () => {
+  await withApi([apiError(500, "api_error")], async ({ sent, log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.deepEqual({ requests: sent.length, logLines: log.length }, { requests: 2, logLines: 2 });
+  });
+});
+
+test("a rejected key gives no AI words and is not tried again", async () => {
+  await withApi([apiError(401, "authentication_error")], async ({ sent }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.equal(sent.length, 1);
+  });
+});
+
+test("a request that does not get through gives no AI words and is not tried again", async () => {
+  await withApi(["network"], async ({ sent, log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(log, ["Scout AI: the request did not get through (ECONNRESET)"]);
+  });
+});
+
+test("no reply inside 20 seconds gives no AI words", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  await withApi(["hang"], async ({ log }) => {
+    const pending = aiWords(ASK);
+    await turn();
+    t.mock.timers.tick(19_999);
+    await turn();
+    assert.equal(log.length, 0);
+    t.mock.timers.tick(1);
+    assert.equal(await pending, null);
+    assert.deepEqual(log, ["Scout AI: no reply inside 20 seconds"]);
+  });
+});
+
+test("an explanation with a number that is not in the plan throws the whole reply away", async () => {
+  await withApi([{ body: said({ ...FAITHFUL, explanation: `${FAITHFUL.explanation} Expect 47 cm by the weekend.` }) }], async ({ sent, log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.deepEqual({ requests: sent.length, logLines: log.length }, { requests: 1, logLines: 1 });
+  });
+});
+
+test("a notice with a clock time is dropped and the other notices are kept", async () => {
+  const customer = FAITHFUL.customer.map((c, i) => (i === 0 ? { ...c, text: `We will be at your driveway by 6:15 a.m. ${SCOUT_SIGN_OFF}` } : c));
+  await withApi([{ body: said({ ...FAITHFUL, customer }) }], async ({ log }) => {
+    const words = await aiWords(ASK);
+    assert.deepEqual(words?.customer, FAITHFUL.customer.slice(1));
+    assert.equal(log.length, 1);
+  });
+});
+
+test("a reply the model declined gives no AI words", async () => {
+  await withApi([{ body: said("", { stop_reason: "refusal", content: [] }) }], async ({ log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.deepEqual(log, ["Scout AI: the model declined the request"]);
+  });
+});
+
+test("a reply cut off at the token limit gives no AI words", async () => {
+  const cut = apiResponse(JSON.stringify(FAITHFUL).slice(0, 60), { stop_reason: "max_tokens" });
+  await withApi([{ body: cut }], async ({ log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.deepEqual(log, ["Scout AI: the reply was cut off at the token limit"]);
+  });
+});
+
+test("a reply that is not JSON gives no AI words", async () => {
+  await withApi([{ raw: "<html>made-up gateway page</html>" }], async ({ log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.deepEqual(log, ["Scout AI: the reply could not be read"]);
+  });
+});
+
+test("the log never holds the key, the fact sheet or the model's words", async () => {
+  const lines: string[] = [];
+  const echo = `${KEY} SCOUT FACT SHEET zebra-made-up-phrase`;
+  const cases: Step[][] = [
+    [apiError(400, "invalid_request_error", echo)],
+    [{ body: said({ ...FAITHFUL, explanation: `zebra-made-up-phrase. Expect 47 cm.` }) }],
+    [{ body: said({ ...FAITHFUL, customer: [{ ...FAITHFUL.customer[0], text: "zebra-made-up-phrase at 6:15 a.m." }] }) }],
+    ["network"],
+  ];
+  for (const steps of cases) await withApi(steps, async ({ log }) => { await aiWords(ASK); lines.push(...log); });
+  assert.ok(lines.length >= 5);
+  for (const line of lines) assert.equal(/made-up-key|FACT SHEET|zebra|\n/.test(line), false, line);
 });

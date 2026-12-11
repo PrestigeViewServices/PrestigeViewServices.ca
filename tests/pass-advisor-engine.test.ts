@@ -285,8 +285,8 @@ test("on a daytime event Pass 2 rolls at the end of the snowfall", () => {
 });
 
 test("Platinum gets its own return pass when enough new snow falls in a long gap between Pass 1 and Pass 2", () => {
-  // 3 cm by 11 p.m., then a slow 0.6 cm an hour until 11 a.m.: 7.2 cm more after the night pass rolls.
-  const ev = makeEvent({ startAt: at("2027-01-12", "20:00"), hourlyCm: [1, 1, 1, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6] });
+  // 3 cm by 11 p.m., then a slow 0.6 cm an hour until 11 a.m.: 4.8 cm more after the night pass rolls at 3 a.m.
+  const ev = makeEvent({ startAt: at("2027-01-12", "20:00"), hourlyCm: [1, 1, 1, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6] });
   const config = makeConfig();
   config.rules.longEventHours = 24; // keep this one out of storm pacing
   const t = pet({ now: EVENING, config, petawawa: [ev] });
@@ -594,7 +594,9 @@ test("a shift over its limit is flagged with the unit and the hours, and calls f
   const p = plan({ now: BEFORE_DAWN, petawawa: [heavyAllDay()] });
   const tr3 = p.crew.shifts.find((s) => s.who === "TR3");
   assert.ok(tr3 && tr3.overLimit);
-  const f = flag(p.towns.petawawa, "SHIFT_OVER_LIMIT");
+  // Every unit over its limit gets a flag of its own: pick TR3's.
+  const f = p.towns.petawawa.flags.find((x) => x.code === "SHIFT_OVER_LIMIT" && x.text.includes("TR3"));
+  assert.ok(f, "expected a SHIFT_OVER_LIMIT flag naming TR3");
   assert.equal(f.level, "warn");
   assert.match(f.text + f.why, /TR3/);
   assert.match(f.text + f.why, new RegExp(String(tr3.hours).replace(".", "\\.")));
