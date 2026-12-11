@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/admin/crm/actions";
 import { requireRole } from "@/lib/auth";
 import { formReader, isEmptyActual, parseActualForm } from "@/lib/pass-advisor/actual-form";
-import { SCOUT_PATH } from "@/lib/pass-advisor/brand";
+import { SCOUT_NAME, SCOUT_PATH } from "@/lib/pass-advisor/brand";
 import { closeStorm, getConfig, getStorm, logActual, unpublishStorm } from "@/lib/pass-advisor/server/store";
 
 /**
@@ -14,14 +14,28 @@ import { closeStorm, getConfig, getStorm, logActual, unpublishStorm } from "@/li
  * under the form and never as an error page.
  */
 
+/** Thrown by actor() when nobody is signed in or the role is not allowed. */
+class SignInNeeded extends Error {}
+
+/**
+ * What the browser is told when an action threw. The error itself goes to the
+ * server log only, never to the page: its text can name tables or files.
+ */
 function fail(err: unknown): FormState {
-  return { ok: false, message: err instanceof Error ? err.message : "Something went wrong. Try again." };
+  if (err instanceof SignInNeeded) return { ok: false, message: "Please sign in again." };
+  // The log line carries the error only: no form values, no customer data.
+  console.error(`${SCOUT_NAME} event action failed:`, err instanceof Error ? err.message : "unknown error");
+  return { ok: false, message: "Something went wrong. Try again in a minute." };
 }
 
-/** The signed-in person's name for the activity log. Throws when the role is not allowed. */
+/** The signed-in person's name for the activity log. Throws SignInNeeded when the role is not allowed. */
 async function actor(): Promise<string> {
-  const session = await requireRole(["ultimate_admin", "admin", "manager"]);
-  return session.name;
+  try {
+    const session = await requireRole(["ultimate_admin", "admin", "manager"]);
+    return session.name;
+  } catch {
+    throw new SignInNeeded();
+  }
 }
 
 const stormIdOf = (fd: FormData) => String(fd.get("stormId") ?? "").trim();
