@@ -1,6 +1,7 @@
 import type { Config, RouteConfig, RouteSet, SnowType, TownId, UnitConfig, WalkwayRoute } from "./types";
 import { TIERS, TOWNS } from "./types";
 import { BREAKDOWN_SLOTS, DEFAULT_CONFIG, cloneConfig } from "./defaults";
+import { monthDayText, parseMonthDay } from "./run-shared";
 import { hhmm } from "./time";
 
 /**
@@ -24,6 +25,11 @@ const num = (v: unknown, fallback: number): number => (isNum(v) ? v : fallback);
 const str = (v: unknown, fallback: string): string => (typeof v === "string" ? v : fallback);
 const filled = (v: unknown, fallback: string): string => (typeof v === "string" && v.trim() !== "" ? v : fallback);
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback);
+/** A month and day kept as "MM-DD". Anything that is not a real day gives the fallback, so the salt list always has a season to go by. */
+const monthDay = (v: unknown, fallback: string): string => {
+  const md = typeof v === "string" ? parseMonthDay(v) : null;
+  return md ? monthDayText(md) : fallback;
+};
 /** A number the owner may leave blank. */
 const blankable = (v: unknown, fallback: number | null): number | null => (v === null ? null : isNum(v) ? v : fallback);
 const isTown = (v: unknown): v is TownId => typeof v === "string" && (TOWNS as string[]).includes(v);
@@ -160,7 +166,7 @@ export function mergeConfig(saved: unknown): Config {
       materialStartShiftMin: num(rules.materialStartShiftMin, d.rules.materialStartShiftMin),
       shadowEvents: num(rules.shadowEvents, d.rules.shadowEvents),
       routeSpeedKph: num(rules.routeSpeedKph, d.rules.routeSpeedKph),
-      saltSeasonStart: filled(rules.saltSeasonStart, d.rules.saltSeasonStart),
+      saltSeasonStart: monthDay(rules.saltSeasonStart, d.rules.saltSeasonStart),
     },
     units: list(saved.units, d.units, oneUnit),
     routes: list(saved.routes, d.routes, oneRoute),
@@ -226,7 +232,10 @@ const isClock = (s: unknown): boolean => {
 };
 
 /** "MM-DD" for a day that exists in every year: "08-01" yes, "02-30" and "02-29" no. */
-const isMonthDay = (s: unknown): boolean => typeof s === "string" && parseMonthDay(s) !== null;
+const isMonthDay = (s: unknown): boolean => {
+  const md = typeof s === "string" ? parseMonthDay(s) : null;
+  return md !== null && monthDayText(md) === s;
+};
 
 function isTimeZone(tz: string): boolean {
   try {
@@ -377,7 +386,7 @@ export function validateConfig(config: Config): string[] {
   range(rules.materialStartShiftMin, "The start time change that counts as a material change", "minutes", { min: 0 });
   range(rules.shadowEvents, "The number of shadow mode events", "", { min: 0, max: 20, whole: true });
   range(rules.routeSpeedKph, "The route road speed", "km/h", { over0: true });
-  if (!isMonthDay(rules.saltSeasonStart)) say("The winter season start must be a month and day like 08-01.");
+  if (!isMonthDay(rules.saltSeasonStart)) say("The winter season start must be a month and day like 08-01 (August 1), on a day every year has.");
 
   // Units
   const units = Array.isArray(config.units) ? config.units : [];

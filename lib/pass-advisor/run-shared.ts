@@ -341,16 +341,10 @@ function samePasses(a: PassMarks, b: PassMarks): boolean {
   const hasB = Array.isArray(b);
   if (!hasA || !hasB) return !hasA && !hasB;
   if (a.length !== b.length) return false;
-  const byId = new Map(a.map((p) => [p.id, p] as const));
-  if (byId.size !== a.length) return JSON.stringify(a) === JSON.stringify(b);
-  const seen = new Set<string>();
-  for (const p of b) {
-    const other = byId.get(p.id);
-    if (!other || seen.has(p.id)) return false;
-    seen.add(p.id);
-    if (other.rollAt !== p.rollAt || Boolean(other.done) !== Boolean(p.done)) return false;
-  }
-  return true;
+  const mark = (p: { id: string; rollAt: number; done: boolean }) => `${p.id}|${p.rollAt}|${p.done ? "done" : "to do"}`;
+  const x = a.map(mark).sort();
+  const y = b.map(mark).sort();
+  return x.every((line, i) => line === y[i]);
 }
 
 /**
