@@ -117,10 +117,10 @@ is listed with its line number.
     Gold or Platinum driveway was cleared, each pass, real minutes per route,
     missed stops, complaints, damage, salt, and on-call and salt revenue.
     Leave a field blank if you do not know it. You can save and come back.
-11. **Close.** Tap "Close event". This cannot be undone. The event leaves the
-    crew app, the log is locked, and the review appears: forecast against
-    measured, whether Gold and Platinum made the deadline, and the list of
-    differences between the plan and what you did.
+11. **Close.** Tap "Close event and show the review". This cannot be undone.
+    The event leaves the crew app, the log is locked, and the review appears:
+    forecast against measured, whether Gold and Platinum made the deadline,
+    and the list of differences between the plan and what you did.
 12. **Scorecard.** The Scorecard tab adds up the closed events: how often Gold
     and Platinum were clear by the deadline, how far off the forecast was, and
     the cost and revenue per event.

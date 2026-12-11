@@ -176,7 +176,7 @@ function guide(config: Config, aiOn: boolean): Section[] {
             },
             {
               lead: "Close.",
-              text: "Tap Close event. This cannot be undone. The event leaves the crew app, the log is locked, and the review appears: forecast against measured, whether Gold and Platinum made the deadline, and the list of differences between the plan and what you did.",
+              text: "Tap Close event and show the review. This cannot be undone. The event leaves the crew app, the log is locked, and the review appears: forecast against measured, whether Gold and Platinum made the deadline, and the list of differences between the plan and what you did.",
             },
             {
               lead: "Scorecard.",

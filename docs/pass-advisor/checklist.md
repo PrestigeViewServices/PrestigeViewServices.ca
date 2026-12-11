@@ -77,8 +77,9 @@ Do these on the first event after shadow mode ends, not today.
     Dispatch shows on the home screen. Open it and tap "I read it".
 19. **Tally.** Back on Today, that person shows as having read it.
 20. **Log and close.** After the storm, fill in "What was actually done" on
-    the event, save, and tap "Close event". The review appears and the
-    dispatch is gone from the crew phone. Closing cannot be undone.
+    the event, save, and tap "Close event and show the review". The review
+    appears and the dispatch is gone from the crew phone. Closing cannot be
+    undone.
 
 ## Still working
 

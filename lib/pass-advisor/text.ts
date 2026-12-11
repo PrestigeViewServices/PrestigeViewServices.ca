@@ -105,10 +105,17 @@ const openPasses = (tp: TownPlan): PlannedPass[] => tp.passes.filter((p) => !p.d
 /** Towns with a salt call. Ice without snow can call for salt in a town that is on STAND DOWN for plowing. */
 const saltTowns = (plan: Plan): TownId[] => TOWNS.filter((t) => plan.towns[t] && plan.towns[t].salt.recommended);
 
-/** The engine's headline may open with the status word. The dispatch already prints the status, so say it once. */
-function stripStatus(headline: string): string {
-  const rest = tidy(headline).replace(/^(GO|STANDBY|STAND[ _]DOWN)\b\s*[:.,]?\s*/i, "");
-  return cap(rest);
+/**
+ * The engine's headline may open with the town and the status word ("Petawawa
+ * GO: 6 cm."). The dispatch already prints both, so say them once.
+ */
+function stripStatus(headline: string, town = ""): string {
+  let rest = tidy(headline);
+  if (town !== "" && rest.toLowerCase().startsWith(`${town.toLowerCase()} `)) {
+    const afterTown = rest.slice(town.length + 1);
+    if (/^(GO|STANDBY|STAND[ _]DOWN)\b/i.test(afterTown)) rest = afterTown;
+  }
+  return cap(rest.replace(/^(GO|STANDBY|STAND[ _]DOWN)\b\s*[:.,]?\s*/i, ""));
 }
 
 function snowRange(r: Range): string {
@@ -290,7 +297,7 @@ function statusBlocks(plan: Plan, config: Config): Block[] {
     const tp = plan.towns[town];
     if (!tp) continue;
     const name = townName(town, config);
-    const head = sentence(stripStatus(tp.headline));
+    const head = sentence(stripStatus(tp.headline, name));
     if (tp.status === "STAND_DOWN") blocks.push([`${name}: STAND DOWN. ${head}`.trim(), ...(tp.salt.recommended ? ["Salt call: see the Salting list."] : [])]);
     else blocks.push([`${name}: ${STATUS_WORD[tp.status]}, ${PHASE_WORD[tp.phase]}`, head]);
   }
@@ -325,8 +332,11 @@ function eventLines(e: SnowEvent, tp: TownPlan, tz: string): string[] {
 
   lines.push(`Confidence: ${tp.confidence.level} (${whole(tp.confidence.score)} out of 100)`);
   for (const r of tp.confidence.reasons) lines.push(sentence(r));
-  if (e.sources.length > 1) for (const s of e.sources) lines.push(`${tidy(s.label)}: ${cm(s.totalCm)}`);
-  if (e.disagree) lines.push(`The forecast sources are ${cm(e.spreadCm)} apart.`);
+  // The sources are only worth a line each when they do not agree.
+  if (e.disagree) {
+    for (const s of e.sources) lines.push(`${tidy(s.label)}: ${cm(s.totalCm)}`);
+    lines.push(`The forecast sources are ${cm(e.spreadCm)} apart.`);
+  }
   if (e.followUp.likely) lines.push(followUpLine(e, tz));
   return lines;
 }
@@ -388,7 +398,7 @@ function passPlanBlocks(plan: Plan, config: Config): Block[] {
     const tp = plan.towns[town];
     const head: string[] = [`${townName(town, config)}:`, ...tp.tiers.map(tierLine)];
     if (tp.passes.length === 0) {
-      blocks.push([...head, "No passes planned.", sentence(tp.statusReason)]);
+      blocks.push([...head, "No passes planned.", sentence(stripStatus(tp.statusReason, townName(town, config)))]);
       continue;
     }
     blocks.push(head);
@@ -608,7 +618,7 @@ function whySentence(tp: TownPlan, config: Config): string {
   const tz = config.timezone;
   const name = townName(tp.town, config);
   const e = tp.event;
-  const fallback = sentence(tp.statusReason) || sentence(stripStatus(tp.headline)) || `Nothing in the forecast for ${name} reaches a trigger.`;
+  const fallback = sentence(stripStatus(tp.statusReason, name)) || sentence(stripStatus(tp.headline, name)) || `Nothing in the forecast for ${name} reaches a trigger.`;
   if (!e || tp.status === "STAND_DOWN") return fallback;
   const serviced = tp.tiers.filter((c) => c.serviced);
   const when = e.ongoing ? `by ${dayTime(e.endAt, tz)}` : `from ${dayTime(e.startAt, tz)} to ${dayTime(e.endAt, tz)}`;
@@ -633,9 +643,9 @@ function planSentence(tp: TownPlan, config: Config): string {
   const promise = open.filter((p) => p.deadlineAt != null).sort((a, b) => (a.deadlineAt ?? 0) - (b.deadlineAt ?? 0))[0];
   const finish = `the last pass should finish about ${dayTime(last.finishAt, tz)}`;
   if (promise && promise.deadlineAt != null) {
-    const who = tierNames(promise.tiers);
-    if (promise.late) return sentence(`${lead}, but ${who} are planned to finish ${fmtDuration(promise.lateByMin)} after the ${dayTime(promise.deadlineAt, tz)} deadline, and ${finish}`);
-    return sentence(`${lead}: wheels roll ${dayTime(first.rollAt, tz)} so ${who} are clear by ${dayTime(promise.deadlineAt, tz)}, and ${finish}`);
+    const who = `${tierNames(promise.tiers)} ${promise.tiers.length === 1 ? "is" : "are"}`;
+    if (promise.late) return sentence(`${lead}, but ${who} planned to finish ${fmtDuration(promise.lateByMin)} after the ${dayTime(promise.deadlineAt, tz)} deadline, and ${finish}`);
+    return sentence(`${lead}: wheels roll ${dayTime(first.rollAt, tz)} so ${who} clear by ${dayTime(promise.deadlineAt, tz)}, and ${finish}`);
   }
   return sentence(`${lead}: wheels roll ${dayTime(first.rollAt, tz)}, and ${finish}`);
 }
