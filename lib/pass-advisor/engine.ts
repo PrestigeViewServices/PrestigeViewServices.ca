@@ -607,7 +607,15 @@ type MorningAsk = { morning: Morning; set: RouteSet; kind: "night" | "platinum_o
 /** A morning pass booked but not yet kept. `idealRollAt` is when it has to roll to be on time, which may already be past. */
 type Pencilled = { ask: MorningAsk; pass: PlannedPass; clock: Clock; flags: Flag[]; idealRollAt: number };
 /** How one morning came out: the pass that was kept (or none), when it would have had to roll, and the new snow at that moment. */
-type MorningResult = { ask: MorningAsk; kept: PlannedPass | null; wouldRollAt: number; atRoll: NewSnow; flags: Flag[] };
+type MorningResult = {
+  ask: MorningAsk;
+  kept: PlannedPass | null;
+  wouldRollAt: number;
+  atRoll: NewSnow;
+  /** The trigger depth was waiting when the pass should have rolled, so snow is not the reason it was left out. */
+  snowWasThere: boolean;
+  flags: Flag[];
+};
 
 /** One tractor will miss a morning deadline: the loud flag, with fixes. */
 function lateFlag(ctx: EventCtx, a: { unit: string; label: string; deadlineAt: number; run: UnitRun; doneAt: number; neededRollAt: number | null; routeTime: string }): Flag {
@@ -694,17 +702,20 @@ function morningReason(ctx: EventCtx, ask: MorningAsk, atRoll: NewSnow): string 
 function settleMorningPass(ctx: EventCtx, p: Pencilled, earlier: PlannedPass[]): MorningResult {
   const { ask, pass } = p;
   const wouldRollAt = Math.min(p.idealRollAt, rolledAt(ctx, pass));
-  const atRoll = newSnowSince(ctx, ask.set, earlier, wouldRollAt);
+  const whenItShould = newSnowSince(ctx, ask.set, earlier, wouldRollAt);
+  const snowWasThere = whenItShould.cm + EPS >= ask.trigger.cm;
+  // A pass that cannot roll when it should may find another pass has been through in the meantime: then look at when it really rolls.
+  const atRoll = snowWasThere ? newSnowSince(ctx, ask.set, earlier, rolledAt(ctx, pass)) : whenItShould;
   // A pass with this id that first rolled after this morning is not this morning's pass: it is the one at the end of the snow.
   const pinnedRollAt = ctx.pinned.get(pass.id);
   const rolledLater = pinnedRollAt != null && pinnedRollAt >= ask.morning.deadlineAt;
   if (!rolledLater && (isUnderWay(ctx, pass.id) || atRoll.cm + EPS >= ask.trigger.cm)) {
     pass.reason = morningReason(ctx, ask, atRoll);
     ctx.flags.push(...p.flags);
-    return { ask, kept: pass, wouldRollAt, atRoll, flags: p.flags };
+    return { ask, kept: pass, wouldRollAt, atRoll, snowWasThere, flags: p.flags };
   }
   for (const run of pass.units) unbook(p.clock.cal, run.unit, run.rollAt, run.finishAt);
-  return { ask, kept: null, wouldRollAt, atRoll, flags: [] };
+  return { ask, kept: null, wouldRollAt, atRoll, snowWasThere, flags: [] };
 }
 
 /**
@@ -746,10 +757,11 @@ function carryMissedMorning(ctx: EventCtx, set: RouteSet, deadlineAt: number, pa
   return carrier;
 }
 
-/** Why no pass could be timed backwards from a morning: the snow had not started, or too little was down. */
+/** Why no pass could be timed backwards from a morning: the snow had not started, too little was down, or no tractor was free. */
 function tooLateToWorkBack(ctx: EventCtx, r: MorningResult): string {
   const wouldRoll = `A pass would have to roll at ${fmtDayTime(r.wouldRollAt, ctx.tz)} to finish in time`;
   if (r.wouldRollAt <= ctx.event.startAt) return `${wouldRoll}, but the snow does not start until ${fmtDayTime(ctx.event.startAt, ctx.tz)}.`;
+  if (r.snowWasThere) return `${wouldRoll}, and no tractor is free for it.`;
   return `${wouldRoll}, and by then only ${sayNewSnow(ctx, r.ask.set, r.atRoll)}.`;
 }
 
@@ -785,7 +797,7 @@ function reviewMornings(ctx: EventCtx, results: MorningResult[], passes: Planned
         : `The next pass takes ${label} first, as soon as the tractors are free.`;
       ctx.flags.push({
         level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
-        text: `LATE FOR ${fmtTime(deadlineAt, ctx.tz).toUpperCase()}: ${label} will not be clear by ${morning}, the snow comes too late to work back from.`,
+        text: `LATE FOR ${fmtTime(deadlineAt, ctx.tz).toUpperCase()}: ${label} will not be clear by ${morning}, ${r.snowWasThere ? "no tractor is free in time" : "the snow comes too late to work back from"}.`,
         why: `By ${morning} ${sayNewSnow(ctx, ask.set, atDeadline)}, at or over ${trigger}. ${tooLateToWorkBack(ctx, r)} ${next}`,
       });
     } else if (!kept) {
