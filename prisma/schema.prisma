@@ -2440,3 +2440,121 @@ model CrmInstallment {
   @@index([status, dueDate])
   @@index([jobId, sort])
 }
+
+// -----------------------------------------------------------------------------
+// Scout, the snow event advisor (/admin/pass-advisor). Six tables of its own,
+// all named Snow*. None of them points at another table: links are plain ids
+// checked in code, and statuses are text checked in code. The JSON columns
+// hold the typed shapes in lib/pass-advisor/types.ts and
+// lib/pass-advisor/server/records.ts.
+// -----------------------------------------------------------------------------
+
+/// Scout settings, one row per key. Key "config" holds every rule the owner
+/// can edit (the Config in lib/pass-advisor/types.ts).
+model SnowSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+/// One request to one weather source for one town ("all" when the source
+/// covers both), whether it worked or not. `data` is the parsed result
+/// (series, alerts, official forecast, station reading), not the raw reply.
+model SnowWeatherPull {
+  id        String   @id @default(cuid())
+  /// "open-meteo" | "eccc-citypage" | "eccc-alerts" | "eccc-swob"
+  feed      String
+  /// "petawawa" | "pembroke" | "all"
+  town      String
+  ok        Boolean
+  /// The HTTP status, when there was one.
+  status    Int?
+  /// How long the request took, in milliseconds.
+  ms        Int
+  fetchedAt DateTime
+  error     String?
+  data      Json?
+
+  @@index([feed, town, fetchedAt])
+}
+
+/// A snow depth the dispatcher measured at the yard. Measured beats forecast.
+model SnowMeasurement {
+  id         String   @id @default(cuid())
+  /// "petawawa" | "pembroke"
+  town       String
+  cm         Float
+  measuredAt DateTime
+  note       String?
+  /// Who entered it, by name.
+  by         String?
+  createdAt  DateTime @default(now())
+
+  @@index([measuredAt])
+}
+
+/// One run of the rules engine: the plan, the weather it was built on, what
+/// changed since the run before, and the words that go with it.
+model SnowPlanRun {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  /// "cron" | "manual" | "view" | "breakdown" | "measured" | "state"
+  trigger     String
+  /// The SnowStorm this run belongs to, when there is one.
+  stormId     String?
+  plan        Json
+  outlooks    Json
+  change      Json
+  words       Json
+  official    Json
+  observation Json?
+  /// The few facts that decide whether the next plan is a material change.
+  signature   Json
+  material    Boolean
+
+  @@index([createdAt])
+  @@index([stormId])
+}
+
+/// One snow event from first flake to closing review: what the dispatcher
+/// told Scout, the approved dispatch the crews see, what was really done, and
+/// the review of plan against reality.
+model SnowStorm {
+  id          String    @id @default(cuid())
+  label       String
+  startAt     DateTime
+  endAt       DateTime
+  /// "open" | "closed"
+  status      String    @default("open")
+  /// Shadow mode: plan and compare only, nothing is published to the crews.
+  shadow      Boolean
+  /// Units down, passes marked done, on-call stops booked.
+  state       Json
+  /// The approved plan, frozen at approval. Kept when it is unpublished, so the version number carries on.
+  dispatch    Json?
+  /// Set while the dispatch is showing in the crew app.
+  publishedAt DateTime?
+  actual      Json?
+  review      Json?
+  costCents   Int?
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status])
+  @@index([startAt])
+}
+
+/// A crew member's "I read it" for one version of a storm's dispatch.
+model SnowDispatchAck {
+  id           String   @id @default(cuid())
+  stormId      String
+  version      Int
+  crewMemberId String
+  memberName   String
+  crewName     String
+  ackAt        DateTime @default(now())
+
+  @@unique([stormId, version, crewMemberId])
+}

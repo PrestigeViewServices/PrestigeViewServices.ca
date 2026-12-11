@@ -57,9 +57,11 @@ import {
   Globe,
   ExternalLink,
   Tractor,
+  Radar,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
+import { SCOUT_NAME } from "@/lib/pass-advisor/brand";
 
 export type NavItem = {
   href: string;
@@ -122,6 +124,7 @@ const groups: NavGroup[] = [
     title: "Operations",
     icon: Truck,
     items: [
+      { href: "/admin/pass-advisor", label: SCOUT_NAME, icon: Radar },
       // The job schedule now lives in the PVS Dispatch app (Schedule and To-do). /admin/crm/schedule still opens, for old links.
       { href: "/admin/crm/jobs", label: "Jobs", icon: Hammer },
       { href: "/admin/crm/routes", label: "Routes", icon: Route },

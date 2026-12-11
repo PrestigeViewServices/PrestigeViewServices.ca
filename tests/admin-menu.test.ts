@@ -16,7 +16,8 @@ test("admin menu: every page is listed once and points at a page that exists", (
   }
   // Regrouping must not lose a page: the menu had 50 before it was grouped. Tasks made it 51.
   // The job schedule moved to the PVS Dispatch app (Schedule and To-do), so it left the menu: 50.
-  assert.equal(hrefs.length, 50);
+  // Scout (the snow event advisor) joined Operations: 51.
+  assert.equal(hrefs.length, 51);
 });
 
 test("admin menu: the job schedule left the menu for PVS Dispatch, and its old address still opens", () => {
