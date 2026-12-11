@@ -983,7 +983,7 @@ function assertEveryMorningCounts(input: PlanInput, town: TownPlan): void {
     const downByThen = snowDownBy(event, morning);
     if (morning > input.now && downByThen >= trigger - 1e-6) {
       const when = fmtDayTime(morning, TZ);
-      const clearing = town.passes.filter((p) => {
+      const clearing: PlannedPass[] = town.passes.filter((p: PlannedPass): boolean => {
         const legs = p.units.flatMap((u) => u.routes).filter((r) => r.set === topSet);
         if (legs.length === 0) return false;
         const finishedBy = Math.max(...legs.map((r) => r.finishAt));
