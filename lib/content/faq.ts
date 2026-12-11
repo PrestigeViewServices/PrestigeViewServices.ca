@@ -281,7 +281,7 @@ export const serviceFaqs: Record<string, FaqItem[]> = {
     },
     {
       q: "When should I sign up?",
-      a: "Before the first snowfall, usually September or October in the Ottawa Valley. Routes fill up fast and signing late means we may not have a slot.",
+      a: "The best time is before the first snowfall, usually September or October in the Ottawa Valley. Routes are capped, so a mid-season spot is possible only where a route still has room. Ask and we will tell you straight.",
     },
     {
       q: "What if it's a mild winter?",

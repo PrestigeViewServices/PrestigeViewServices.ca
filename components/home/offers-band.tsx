@@ -22,7 +22,7 @@ export async function OffersBand() {
       <SectionHeading
         eyebrow="This Season"
         title="What to Book Right Now"
-        description="Late August is the window: clear the leaves, clear the gutters, and lock your driveway in before the routes close."
+        description="Snow routes are running, and the days between storms are open for hauling and cleanouts. Here is what is worth booking now."
       />
       <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {featured.map((o) => (

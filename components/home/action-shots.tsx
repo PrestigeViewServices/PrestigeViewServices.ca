@@ -13,21 +13,39 @@ import { SectionHeading } from "@/components/section-heading";
  */
 const SHOTS = [
   {
+    src: "/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp",
+    alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
+    caption: "Dawn route · snow thrown clear",
+    service: "Snow",
+  },
+  {
+    src: "/images/gallery/snow-removal/crew-shovelling-deck-snowfall.webp",
+    alt: "Two PVS crew members in high-visibility jackets shovelling snow off a backyard deck during a snowfall",
+    caption: "Shovel crew · deck cleared by hand",
+    service: "Snow",
+  },
+  {
+    src: "/images/gallery/junk-removal/dump-trailer-tipping-load-landfill.webp",
+    alt: "Dump trailer tipped up behind a pickup, unloading bagged renovation debris at the disposal site",
+    caption: "Dump trailer · load tipped and gone",
+    service: "Junk removal",
+  },
+  {
+    src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
+    alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
+    caption: "Two tractors · apartment lot at night",
+    service: "Snow",
+  },
+  {
     src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
     alt: "PVS tractor throwing a plume of snow off a driveway at night",
     caption: "Storm night · snow thrown clear",
     service: "Snow",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a residential driveway at sunrise",
-    caption: "Storm response · sunrise",
-    service: "Snow",
-  },
-  {
-    src: "/images/gallery/junk-removal/junk-job-02.jpg",
-    alt: "PVS dump trailer loaded with household junk and bagged debris on a winter cleanout",
-    caption: "Cleanout · loaded and gone",
+    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
+    alt: "Pickup and dump trailer loaded high with renovation debris and packaging on a haul-away run",
+    caption: "Renovation debris · hauled away",
     service: "Junk removal",
   },
   {

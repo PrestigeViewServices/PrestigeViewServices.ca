@@ -210,9 +210,6 @@ export function Footer() {
             <Link href="/winter-work" className="hover:text-foreground">
               Winter Work
             </Link>
-            <Link href="/fall-winter" className="hover:text-foreground">
-              Fall &amp; Winter
-            </Link>
             <Link href="/meet-sam" className="hover:text-foreground">
               Meet Sam
             </Link>

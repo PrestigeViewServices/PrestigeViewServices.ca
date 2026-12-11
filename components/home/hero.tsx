@@ -33,6 +33,14 @@ const HERO_PHOTOS = [
     alt: "The Prestige View Services fleet and crew lined up outside the shop: trucks, tractors with snowblowers and a box plow, ready for winter",
   },
   {
+    src: "/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp",
+    alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
+  },
+  {
+    src: "/images/fleet/tractors-snowblowers-night-snowfall-beacons.webp",
+    alt: "Two PVS tractors with snowblowers staged at night in falling snow, amber beacons lit",
+  },
+  {
     src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
     alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise after an overnight storm",
   },

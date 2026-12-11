@@ -126,7 +126,7 @@ const ACTION_PHOTOS = [
 const WINTER_FAQS = [
   {
     q: "When does service start?",
-    a: "Passes run for the whole winter season. We stake driveway markers before freeze-up, usually through late October and November, and coverage begins with the first snowfall that hits your package's trigger depth. Reserve early: routes are capped and they fill before the first storm.",
+    a: "Passes run for the whole winter season. We stake driveway markers before freeze-up, usually through late October and November, and coverage begins with the first snowfall that hits your package's trigger depth. Routes are capped and they fill before the first storm. Joining after the season has started? Ask us, and we will tell you straight whether your route still has room.",
   },
   {
     q: "What counts as a storm, and what triggers a visit?",

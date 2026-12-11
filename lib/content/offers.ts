@@ -41,7 +41,7 @@ export const offers: Offer[] = [
     id: "winter-cleanout",
     active: true,
     eyebrow: "Between the Storms",
-    headline: "Clear It Out Before the New Year",
+    headline: "Clear It Out This Winter",
     body: "The garage, so the car fits inside again. The basement, the estate, the renovation debris. The same insured crew loads it, sorts it, and hauls it away. Most single-family cleanouts are done in a day, and same-day junk pickup is often possible.",
     ctaLabel: "See Winter Work",
     ctaHref: "/winter-work",
