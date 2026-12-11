@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ClipboardCheck } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { Badge, PageHeader, Panel, td, th } from "@/components/admin/page-header";
 import { SCOUT_ROLES, Stat, TONE, clockWords, cm, money, townLabel } from "@/components/admin/pass-advisor/events-bits";
@@ -80,7 +80,7 @@ export default async function ScorecardPage() {
       {!card || scored.length === 0 ? (
         <Panel>
           <div className="flex flex-col items-center gap-2 py-8 text-center">
-            <ClipboardCheck className="h-6 w-6 text-slate-600" />
+            <BarChart3 className="h-6 w-6 text-slate-600" />
             <p className="text-[14px] text-slate-300">No closed events yet.</p>
             <p className="max-w-md text-[12.5px] leading-snug text-slate-500">
               After the first event is logged and closed, this page shows how often Gold and Platinum were clear by {deadline}, how close the
