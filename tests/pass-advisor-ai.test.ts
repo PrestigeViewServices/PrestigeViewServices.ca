@@ -73,7 +73,7 @@ const RULES: [string, string][] = [
   ["use only numbers and times from the fact sheet, exactly as written", "Use only numbers and times that appear in the fact sheet, exactly as written"],
   ["add no new numbers of any kind", "Add no new numbers, times, amounts, percentages or dollar figures of any kind"],
   ["do not change any decision", "Do not change any decision"],
-  ["say what would change the plan, from the watch-fors in the facts", "what would change the plan (the watch-fors already in the fact sheet)"],
+  ["say what would change the plan, from the watch-fors in the facts", "what would change the plan (only the watch-fors the fact sheet itself raises"],
   ["customer notices never promise or mention a clock time", "Customer notices never promise or mention a clock time"],
   ["customer notices never mention prices", "Customer notices never mention prices"],
   ["customer notices stay under the length limit", `under ${NOTICE_MAX_CHARS} characters`],

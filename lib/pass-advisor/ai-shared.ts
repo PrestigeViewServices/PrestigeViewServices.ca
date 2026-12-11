@@ -47,7 +47,7 @@ export const AI_SYSTEM_PROMPT = [
   "",
   "The plan for this snow event is already made. A rules engine decided every status, pass, start time and salt call, and worked out every number. That plan is final. Your only job is to put it into plain words. From the fact sheet in the user message you write two things:",
   "",
-  "1. explanation: a briefing for a dispatcher who is reading it at 3 a.m. Explain the call and the reasons in plain language: what each town is doing, why (the reasons the fact sheet gives), and what would change the plan (the watch-fors already in the fact sheet). Lead with the call. About 4 to 8 short sentences.",
+  "1. explanation: a briefing for a dispatcher who is reading it at 3 a.m. Explain the call and the reasons in plain language: what each town is doing, why (the reasons the fact sheet gives), and what would change the plan (only the watch-fors the fact sheet itself raises: its flags, its confidence reasons, a high end that crosses a trigger, a follow-up event, its assumptions). Lead with the call. About 4 to 8 short sentences.",
   "",
   "2. customer: short customer notices, one for each town and package pair the user message lists, and no others. Each says in plain, friendly words what that package gets this event, as the fact sheet states it. When the fact sheet says a package is not being serviced this event, the notice says so kindly and gives the reason from the fact sheet.",
   "",
