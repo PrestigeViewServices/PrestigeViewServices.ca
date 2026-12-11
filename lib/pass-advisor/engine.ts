@@ -607,7 +607,7 @@ type MorningAsk = { morning: Morning; set: RouteSet; kind: "night" | "platinum_o
 /** A morning pass booked but not yet kept. `idealRollAt` is when it has to roll to be on time, which may already be past. */
 type Pencilled = { ask: MorningAsk; pass: PlannedPass; clock: Clock; flags: Flag[]; idealRollAt: number };
 /** How one morning came out: the pass that was kept (or none), when it would have had to roll, and the new snow at that moment. */
-type MorningResult = { ask: MorningAsk; kept: PlannedPass | null; wouldRollAt: number; atRoll: NewSnow };
+type MorningResult = { ask: MorningAsk; kept: PlannedPass | null; wouldRollAt: number; atRoll: NewSnow; flags: Flag[] };
 
 /** One tractor will miss a morning deadline: the loud flag, with fixes. */
 function lateFlag(ctx: EventCtx, a: { unit: string; label: string; deadlineAt: number; run: UnitRun; doneAt: number; neededRollAt: number | null; routeTime: string }): Flag {
@@ -701,10 +701,33 @@ function settleMorningPass(ctx: EventCtx, p: Pencilled, earlier: PlannedPass[]):
   if (!rolledLater && (isUnderWay(ctx, pass.id) || atRoll.cm + EPS >= ask.trigger.cm)) {
     pass.reason = morningReason(ctx, ask, atRoll);
     ctx.flags.push(...p.flags);
-    return { ask, kept: pass, wouldRollAt, atRoll };
+    return { ask, kept: pass, wouldRollAt, atRoll, flags: p.flags };
   }
   for (const run of pass.units) unbook(p.clock.cal, run.unit, run.rollAt, run.finishAt);
-  return { ask, kept: null, wouldRollAt, atRoll };
+  return { ask, kept: null, wouldRollAt, atRoll, flags: [] };
+}
+
+/**
+ * A slush pass clears every serviced route. A morning pass that rolls after it
+ * and would find less than its trigger depth of new snow is not needed after
+ * all: it is rubbed out, with the flags it raised. Returns the passes that stay.
+ */
+function withoutMorningsTheSlushPassCovers(ctx: EventCtx, snowing: WhileSnowing, slush: PlannedPass): PlannedPass[] {
+  let passes = [...snowing.passes];
+  for (const r of snowing.mornings) {
+    const pass = r.kept;
+    if (!pass || isUnderWay(ctx, pass.id) || pass.rollAt < rolledAt(ctx, slush)) continue;
+    const others = [...passes.filter((p) => p !== pass), slush];
+    const atRoll = newSnowSince(ctx, r.ask.set, others, pass.rollAt);
+    if (atRoll.cm + EPS >= r.ask.trigger.cm) continue;
+    for (const run of pass.units) unbook(ctx.live.cal, run.unit, run.rollAt, run.finishAt);
+    for (const flag of r.flags) if (ctx.flags.includes(flag)) ctx.flags.splice(ctx.flags.indexOf(flag), 1);
+    passes = passes.filter((p) => p !== pass);
+    r.kept = null;
+    r.atRoll = atRoll;
+    r.flags = [];
+  }
+  return passes;
 }
 
 /**
@@ -850,7 +873,7 @@ function planFirstPasses(ctx: EventCtx): WhileSnowing {
  * this pass could roll no sooner than Pass 2, and not once Pass 2 is done or
  * has rolled: either would be the same driveways twice.
  */
-function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTakesPremiumFirst: boolean): PlannedPass | null {
+function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTakesPremiumFirst: boolean, passes: PlannedPass[]): PlannedPass | null {
   const set: RouteSet = "platinum";
   if (!first || !ctx.serviced.includes("platinum") || !ctx.jobs.some((j) => j.routes[set])) return null;
   const triggerCm = ctx.config.tiers.platinum.triggerCm;
@@ -865,7 +888,10 @@ function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTak
   if (newSnowCm + EPS < triggerCm || gapMs <= PLATINUM_RETURN_MIN_GAP_HOURS * HOUR) return null;
   const reachedAt = ctx.curve.whenNewSnowReaches(pass1RolledAt, triggerCm) ?? pass2RollAt;
   const wantRollAt = Math.max(reachedAt, holdsUntil(first));
-  if (passTwoTakesPremiumFirst && Math.max(wantRollAt, clock.floor) >= pass2RollAt && !isUnderWay(ctx, id)) return null;
+  const rollsAbout = Math.max(wantRollAt, clock.floor);
+  if (passTwoTakesPremiumFirst && rollsAbout >= pass2RollAt && !isUnderWay(ctx, id)) return null;
+  // Another pass (a slush clear) may have been over Platinum in the meantime: then too little is left for this one.
+  if (newSnowSince(ctx, set, passes, rollsAbout).cm + EPS < triggerCm && !isUnderWay(ctx, id)) return null;
   const units: UnitRun[] = [];
   for (const job of ctx.jobs) {
     const legs = legsOf(job, [set]);
@@ -875,7 +901,7 @@ function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTak
   const reason =
     `${cm(newSnowCm)} more falls between the ${firstName} rolling at ${fmtDayTime(pass1RolledAt, ctx.tz)} and the pass after the snow ends, at ${fmtDayTime(pass2RollAt, ctx.tz)}. `
     + `That is at or over the Platinum trigger of ${cm(triggerCm)}, and that pass rolls more than ${PLATINUM_RETURN_MIN_GAP_HOURS} hours after the ${firstName} finishes, so Platinum gets a return pass of its own.`;
-  return makePass(ctx, { kind: "platinum_only", seq: 1, title: "Platinum return pass", reason, tiers: ["platinum"], units, wantRollAt: Math.max(wantRollAt, clock.floor) });
+  return makePass(ctx, { kind: "platinum_only", seq: 1, title: "Platinum return pass", reason, tiers: ["platinum"], units, wantRollAt: rollsAbout });
 }
 
 // ---- Storm pacing ---------------------------------------------------------
@@ -1180,16 +1206,20 @@ function planLightEvent(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
   const set: RouteSet = "platinum";
   const trigger = triggerFor(ctx, set);
   const title = "Platinum only, light event";
-  const passes: PlannedPass[] = [];
-  const results: MorningResult[] = [];
+  const snowing: WhileSnowing = { passes: [], mornings: [] };
   const mornings = morningsToCheck(ctx, set, trigger);
   for (const morning of mornings) {
     if (morningIsGone(ctx, "platinum_only", morning)) continue;
-    const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "platinum_only", title, trigger }), passes);
-    results.push(result);
-    if (result.kept) passes.push(result.kept);
+    const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "platinum_only", title, trigger }), snowing.passes);
+    snowing.mornings.push(result);
+    if (result.kept) snowing.passes.push(result.kept);
   }
-  if (passes.length === 0) {
+  // No wasted pass: a slush pass after the snow has ended is the Platinum pass after the snow.
+  const slush = withSlushPass ? planSlushPass(ctx) : null;
+  const passes = slush ? withoutMorningsTheSlushPassCovers(ctx, snowing, slush) : snowing.passes;
+  const slushIsTheLastPass = slush != null && !slush.snowStillFalling;
+  if (slush && slushIsTheLastPass) slushStandsInFor(ctx, slush, "the Platinum pass after the snow");
+  if (passes.length === 0 && !slushIsTheLastPass) {
     const clock = clockFor(ctx, passId(ctx, "platinum_only", 1));
     const units: UnitRun[] = [];
     for (const job of ctx.jobs) {
@@ -1201,10 +1231,10 @@ function planLightEvent(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
       + `One Platinum pass when the snow ends about ${fmtDayTime(ctx.event.endAt, ctx.tz)}.`;
     passes.push(makePass(ctx, { kind: "platinum_only", seq: 1, title, reason, tiers: ["platinum"], units, wantRollAt: Math.max(ctx.event.endAt, clock.floor) }));
   }
-  reviewMornings(ctx, results, passes);
-  const last = passes[passes.length - 1];
-  if (withSlushPass) passes.push(planSlushPass(ctx));
+  if (slush) passes.push(slush);
+  reviewMornings(ctx, snowing.mornings, passes);
 
+  const last = [...passes].sort((a, b) => rolledAt(ctx, a) - rolledAt(ctx, b))[passes.length - 1];
   const againAt = ctx.curve.whenNewSnowReaches(rolledAt(ctx, last), trigger.cm);
   if (againAt != null) {
     const seq = Math.max(1, ...mornings.map((m) => m.seq)) + 1;
@@ -1256,13 +1286,13 @@ function planSlushPass(ctx: EventCtx): PlannedPass {
 
 /**
  * A slush pass that rolls after the snow has ended has every serviced route
- * under it at their final depth: it is Pass 2. Say so, and if it runs Gold +
+ * under it at their final depth: it is the pass after the snow. Say so, and if it runs Gold +
  * Platinum before the city plows, leave the ridge to a return pass.
  */
-function slushStandsInForPassTwo(ctx: EventCtx, slush: PlannedPass): void {
+function slushStandsInFor(ctx: EventCtx, slush: PlannedPass, what: string): void {
   const premium: RouteSet = "gold_platinum";
-  slush.label = `${slush.label}, in place of Pass 2`;
-  slush.reason += " It rolls after the snow has ended and covers every serviced tier, so it stands in for Pass 2: no second pass over the same routes is planned.";
+  slush.label = `${slush.label}, in place of ${what}`;
+  slush.reason += ` It rolls after the snow has ended and covers every serviced tier, so it stands in for ${what}: no second pass over the same routes is planned.`;
   const ranBeforeCity = slush.units.some((u) => u.routes.some((r) => r.set === premium && r.startAt < ctx.cityPlowAt));
   if (ranBeforeCity) ctx.ridgeForcedBy = "the slush had to be cleared before the freeze";
 }
@@ -1341,18 +1371,18 @@ function planCorePasses(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
   if (ctx.sets.length === 1 && ctx.sets[0] === "platinum") return planLightEvent(ctx, withSlushPass);
   const premium: RouteSet = "gold_platinum";
   const snowing = ctx.storm ? planStormPasses(ctx) : planFirstPasses(ctx);
-  const passes = [...snowing.passes];
-  const lastPremium = passes.filter((p) => covers(ctx, p, premium)).sort((a, b) => a.rollAt - b.rollAt).pop() ?? null;
   const slush = withSlushPass ? planSlushPass(ctx) : null;
+  const passes = slush ? withoutMorningsTheSlushPassCovers(ctx, snowing, slush) : [...snowing.passes];
+  const lastPremium = passes.filter((p) => covers(ctx, p, premium)).sort((a, b) => a.rollAt - b.rollAt).pop() ?? null;
   if (slush) passes.push(slush);
   reviewMornings(ctx, snowing.mornings, passes);
   if (!ctx.storm) {
     const passTwo = callFinalPass(ctx, "main", clockFor(ctx, passId(ctx, "main", 1)), passes);
-    const platinumReturn = planPlatinumReturn(ctx, lastPremium, passTwo.order === "premium_first");
+    const platinumReturn = planPlatinumReturn(ctx, lastPremium, passTwo.order === "premium_first", passes);
     if (platinumReturn) passes.push(platinumReturn);
   }
   // No wasted pass: a slush pass after the snow has ended is the pass after the snow.
-  if (slush && !slush.snowStillFalling) slushStandsInForPassTwo(ctx, slush);
+  if (slush && !slush.snowStillFalling) slushStandsInFor(ctx, slush, "Pass 2");
   else passes.push(planFinalPass(ctx, ctx.storm ? "cleanup" : "main", passes));
   return passes;
 }
