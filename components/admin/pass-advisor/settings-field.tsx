@@ -2,6 +2,7 @@ import { Badge } from "@/components/admin/page-header";
 import { hint as hintCls, input } from "@/components/admin/crm/styles";
 import type { FieldSpec } from "@/lib/pass-advisor/settings-form";
 import { cn } from "@/lib/utils";
+import { TONE } from "./events-bits";
 
 /**
  * The inputs of the Scout Settings and Routes screens. Plain server-drawn
@@ -9,10 +10,10 @@ import { cn } from "@/lib/utils";
  * easy to hit with a thumb, and nothing needs a hover.
  */
 
-/** The amber tone the rest of the admin uses for "needs attention". */
-export const TONE_TODO = "border-amber-400/30 bg-amber-400/10 text-amber-200";
-export const TONE_GOOD = "border-emerald-400/30 bg-emerald-400/10 text-emerald-200";
-export const TONE_CALM = "border-white/10 bg-white/[0.04] text-slate-300";
+/** The badge tones the other Scout screens use: amber for "needs attention", green for done, grey for plain. */
+export const TONE_TODO = TONE.standby;
+export const TONE_GOOD = TONE.good;
+export const TONE_CALM = TONE.calm;
 
 /** A text box, 44 px tall. */
 export const box = cn(input, "h-11 min-w-0");
@@ -137,7 +138,8 @@ function groupsOf(fields: FieldSpec[]): { name: string; fields: FieldSpec[] }[] 
   return out;
 }
 
-const grid = "grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3";
+/** One column on a phone and a tablet, two from the large breakpoint up. */
+const grid = "grid grid-cols-1 gap-x-5 gap-y-4 lg:grid-cols-2";
 
 /** Every input of one section, in a single column on a phone, under its sub-headings. */
 export function SettingsFields({ fields }: { fields: FieldSpec[] }) {

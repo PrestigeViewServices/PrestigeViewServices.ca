@@ -14,14 +14,16 @@ import { stampOf } from "./settings-section";
  * fewer boxes: a town, how many stops, and how long.
  */
 
+/** One box per line on a phone, more per row on a wider screen. */
 const formGrid = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4";
+const wide = "col-span-2 sm:col-span-1";
 
 function WalkwayBoxes({ prefix, values, config }: { prefix: string; values: Record<string, string>; config: Config }) {
   return (
     <div className={formGrid}>
       <RouteBox id={`${prefix}-name`} name="name" label="Route name" value={values.name ?? ""} placeholder="Named for you when left blank" className="col-span-2" />
-      <RouteSelect id={`${prefix}-town`} name="town" label="Town" value={values.town ?? TOWNS[0]} options={TOWNS.map((t) => ({ value: t, label: config.towns[t].name }))} />
-      <RouteBox id={`${prefix}-stops`} name="stops" label="Stops" value={values.stops ?? ""} mode="numeric" placeholder="0" />
+      <RouteSelect id={`${prefix}-town`} name="town" label="Town" value={values.town ?? TOWNS[0]} options={TOWNS.map((t) => ({ value: t, label: config.towns[t].name }))} className={wide} />
+      <RouteBox id={`${prefix}-stops`} name="stops" label="Stops" value={values.stops ?? ""} mode="numeric" placeholder="0" className={wide} />
       <RouteBox
         id={`${prefix}-pace`}
         name="minPerStop"
@@ -30,6 +32,7 @@ function WalkwayBoxes({ prefix, values, config }: { prefix: string; values: Reco
         mode="decimal"
         unit="min"
         placeholder={`Stand-in: ${STAND_INS.walkwayMinPerStop}`}
+        className={wide}
       />
       <RouteBox
         id={`${prefix}-total`}
@@ -40,7 +43,7 @@ function WalkwayBoxes({ prefix, values, config }: { prefix: string; values: Reco
         unit="min"
         placeholder="Not filled in"
         hint="When filled in, the plan uses it as it is."
-        className="col-span-2 sm:col-span-1"
+        className="col-span-2"
       />
     </div>
   );

@@ -21,6 +21,12 @@ export type DispatchOpts = {
   saltList?: Record<TownId, string[]>;
   /** "SHADOW MODE" banner when true. */
   shadow?: boolean;
+  /**
+   * Only for an office copy of `dispatchText`. The crews read the group chat,
+   * so by default that text carries no Money section and no dollar amounts.
+   * `dispatchSections` always returns Money as a section for the office screen.
+   */
+  includeMoney?: boolean;
 };
 
 // ---------------------------------------------------------------------------
@@ -566,7 +572,7 @@ function build(plan: Plan, config: Config, opts: DispatchOpts): Built[] {
   out.push({ title: "Safety notes", blocks: safety.length > 0 ? safety.map((s) => [s]) : [["Nothing special for this event."]] });
   out.push({ title: "Risks", blocks: riskBlocks(plan, config) });
   if (plan.assumptions.length > 0) out.push({ title: "Assumptions", blocks: [plan.assumptions.map((a) => sentence(a))] });
-  out.push({ title: "Money", blocks: moneyBlocks(plan) });
+  out.push({ title: MONEY_TITLE, blocks: moneyBlocks(plan) });
   return out.map((s) => ({ title: s.title, blocks: s.blocks.map(clean).filter((b) => b.length > 0) }));
 }
 
@@ -580,14 +586,39 @@ export function dispatchSections(plan: Plan, config: Config, opts: DispatchOpts)
   return build(plan, config, opts).map((s) => ({ title: s.title, lines: s.blocks.flat() }));
 }
 
+/** The section the office sees and the crews do not. */
+const MONEY_TITLE = "Money";
+const hasDollars = (line: string) => /\$\s?\d/.test(line);
+/** A setting that only matters to the event cost ("TR1 has no fuel cost per hour"). */
+const isMoneyTalk = (line: string) => hasDollars(line) || /\b(costs?|prices?|revenue|wages?)\b/i.test(line);
+
 /**
- * The same dispatch as plain text for a phone group chat: section titles in
+ * Take the money out of the sections for the crew group chat: no Money
+ * section, no assumption that is only about cost or price, and no line with a
+ * dollar amount anywhere else. A block whose first line names a dollar amount
+ * goes as a whole, so a "Why" is never left without its risk.
+ */
+function withoutMoney(sections: Built[]): Built[] {
+  const out: Built[] = [];
+  for (const s of sections) {
+    if (s.title === MONEY_TITLE) continue;
+    const drop = s.title === "Assumptions" ? isMoneyTalk : hasDollars;
+    const blocks = s.blocks.filter((b) => b.length > 0 && !drop(b[0])).map((b) => b.filter((l) => !drop(l))).filter((b) => b.length > 0);
+    if (blocks.length > 0) out.push({ title: s.title, blocks });
+  }
+  return out;
+}
+
+/**
+ * The same dispatch as plain text for the crew group chat: section titles in
  * capitals, one fact per short line, a blank line between blocks, no markdown
- * and no emoji. When every town is on STAND DOWN it is only the status lines
- * (and the salt call, when ice without snow calls for one).
+ * and no emoji. It carries no money: the Money section and every dollar
+ * amount are left out unless `opts.includeMoney` asks for an office copy. When
+ * every town is on STAND DOWN it is only the status lines (and the salt call,
+ * when ice without snow calls for one).
  */
 export function dispatchText(plan: Plan, config: Config, opts: DispatchOpts): string {
-  const sections = build(plan, config, opts);
+  const sections = opts.includeMoney === true ? build(plan, config, opts) : withoutMoney(build(plan, config, opts));
   // With every town on STAND DOWN there is nothing to plow: only the status lines, plus the salt call when ice alone calls for one.
   const quiet = activeTowns(plan).length === 0;
   const kept = ["Shadow mode", "Status", ...(saltTowns(plan).length > 0 ? ["Salting list", "Safety notes", "Risks"] : [])];

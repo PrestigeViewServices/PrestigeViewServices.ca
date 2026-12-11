@@ -325,6 +325,7 @@ const check = (text: string, s: Scenario) => checkAiText(text, s.plan, s.config,
 function everyLine(s: Scenario): string[] {
   const out: string[] = [];
   out.push(...dispatch(s, { shadow: true, saltList: SALT_LIST }).split("\n"));
+  out.push(...dispatch(s, { shadow: true, saltList: SALT_LIST, includeMoney: true }).split("\n"));
   for (const sec of sections(s, { shadow: true, saltList: SALT_LIST })) out.push(sec.title, ...sec.lines);
   out.push(...safetyNotes(s.plan, s.config));
   out.push(...explainSentences(s.plan, s.config), explainPlan(s.plan, s.config));
@@ -397,7 +398,7 @@ for (const [name, build] of SCENARIOS) {
   test(`Scout's own words pass its own number check: ${name}`, () => {
     const s = build();
     // The salt list is left out here: it holds street numbers, and it never goes to the AI.
-    const own = [dispatch(s, { shadow: true }), explainPlan(s.plan, s.config), ...safetyNotes(s.plan, s.config), ...drafts(s).map((d) => d.text)];
+    const own = [dispatch(s, { shadow: true }), dispatch(s, { shadow: true, includeMoney: true }), explainPlan(s.plan, s.config), ...safetyNotes(s.plan, s.config), ...drafts(s).map((d) => d.text)];
     for (const text of own) assert.deepEqual(check(text, s).problems, [], text);
   });
 
@@ -475,7 +476,7 @@ test("the dispatch text opens with its name and when it was made", () => {
 
 test("the dispatch text has every section title in capitals, in order", () => {
   const text = dispatch(normalNight());
-  const titles = ["STATUS", "WEATHER NEXT 24 AND 48 HOURS", "PASS PLAN", "TIMES", "CREW ASSIGNMENTS", "SALTING LIST", "SAFETY NOTES", "RISKS", "ASSUMPTIONS", "MONEY"];
+  const titles = ["STATUS", "WEATHER NEXT 24 AND 48 HOURS", "PASS PLAN", "TIMES", "CREW ASSIGNMENTS", "SALTING LIST", "SAFETY NOTES", "RISKS", "ASSUMPTIONS"];
   const places = titles.map((t) => text.indexOf(`\n\n${t}\n`));
   for (const place of places) assert.notEqual(place, -1);
   assert.deepEqual([...places].sort((a, b) => a - b), places);
@@ -690,13 +691,61 @@ test("a salt flag points to the salting list instead of repeating the whole salt
   assert.equal(dispatch(s).split(s.plan.towns.petawawa.salt.reason).length - 1, 1);
 });
 
+test("the group chat text never contains a dollar sign or the Money heading", () => {
+  for (const [name, build] of SCENARIOS) {
+    for (const over of [{}, { shadow: true }, { saltList: SALT_LIST }, { includeMoney: false }]) {
+      const text = dispatch(build(), over);
+      assert.doesNotMatch(text, /\$/, name);
+      assert.doesNotMatch(text, /^MONEY$/m, name);
+      assert.doesNotMatch(text, /Event cost|On-call:|per contract driveway|pay for itself/, name);
+    }
+  }
+});
+
+test("the office copy includes Money when asked", () => {
+  const text = dispatch(normalNight(), { includeMoney: true });
+  assert.match(text, /\n\nMONEY\nEvent cost: \$920 \(not everything is counted\)\nOperators \$645, fuel \$180\n/);
+  assert.match(text, /it does not pay for itself\. Contract revenue covers it at \$5 per driveway\.$/);
+  assert.ok(text.startsWith(dispatch(normalNight())));
+});
+
+test("the sections for the office screen always include Money", () => {
+  for (const over of [{}, { includeMoney: false }, { includeMoney: true }]) {
+    const titles = sections(normalNight(), over).map((x) => x.title);
+    assert.equal(titles[titles.length - 1], "Money");
+  }
+});
+
+test("a dollar amount in an engine sentence outside Money stays out of the group chat", () => {
+  const s = normalNight();
+  s.plan.assumptions = ["TR1 has no blower depth limit for wet snow: using 15 cm.", "TR1 has no operator cost per hour: left out of the event cost.", "Salt has no price per application: salt revenue is left out."];
+  s.plan.towns.petawawa.flags.push({ level: "warn", code: "MADE_UP", text: "On-call booking could bring in $300 tonight.", why: "6 stops still fit.", town: "petawawa" });
+  s.plan.towns.petawawa.flags.push({ level: "warn", code: "MADE_UP", text: "TR2 is close to its shift limit.", why: "Overtime would cost $45 an hour.", town: "petawawa" });
+  const text = dispatch(s);
+  assert.doesNotMatch(text, /\$/);
+  assert.doesNotMatch(text, /On-call booking could bring in|6 stops still fit|Overtime would cost|operator cost|price per application/);
+  assert.match(text, /WARNING, Petawawa: TR2 is close to its shift limit\.\n\nNOTE, Petawawa:/);
+  assert.match(text, /\n\nASSUMPTIONS\nTR1 has no blower depth limit for wet snow: using 15 cm\.$/);
+  const office = dispatch(s, { includeMoney: true });
+  for (const want of ["On-call booking could bring in $300 tonight.", "Why: Overtime would cost $45 an hour.", "TR1 has no operator cost per hour: left out of the event cost."]) assert.ok(office.includes(want), want);
+});
+
+test("the Assumptions heading is dropped from the group chat when every assumption is about money", () => {
+  const s = normalNight();
+  s.plan.assumptions = ["TR1 has no fuel cost per hour: left out of the event cost."];
+  assert.doesNotMatch(dispatch(s), /ASSUMPTIONS/);
+  assert.match(dispatch(s, { includeMoney: true }), /\n\nASSUMPTIONS\nTR1 has no fuel cost per hour: left out of the event cost\.\n\nMONEY\n/);
+});
+
 test("the group chat text and the sections carry the same lines", () => {
   for (const [, build] of SCENARIOS) {
     const s = build();
     if (s.plan.towns.petawawa.status === "STAND_DOWN" && s.plan.towns.pembroke.status === "STAND_DOWN") continue;
-    const fromSections = sections(s, { saltList: SALT_LIST }).flatMap((x) => [x.title.toUpperCase(), ...x.lines]);
-    const fromText = dispatch(s, { saltList: SALT_LIST }).split("\n").filter((l) => l !== "").slice(2);
-    assert.deepEqual(fromText, fromSections);
+    const all = sections(s, { saltList: SALT_LIST });
+    const lines = (list: typeof all) => list.flatMap((x) => [x.title.toUpperCase(), ...x.lines]);
+    const body = (text: string) => text.split("\n").filter((l) => l !== "").slice(2);
+    assert.deepEqual(body(dispatch(s, { saltList: SALT_LIST, includeMoney: true })), lines(all));
+    assert.deepEqual(body(dispatch(s, { saltList: SALT_LIST })), lines(all.filter((x) => x.title !== "Money")));
   }
 });
 

@@ -22,6 +22,9 @@ import { stampOf } from "./settings-section";
 const ROUTE_SETS: RouteSet[] = ["platinum", "gold_platinum", "silver_bronze"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** From the small breakpoint up the label keeps room for two lines, so the boxes in one row line up when one label wraps. */
+const labelCls = cn(fieldLabel, "mb-1 flex items-end sm:min-h-[34px]");
+
 const affix =
   "inline-flex h-11 shrink-0 items-center rounded-r-md border border-l-0 border-white/[0.09] bg-white/[0.03] px-2.5 text-[12.5px] text-slate-400";
 
@@ -50,7 +53,7 @@ export function RouteBox({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <label htmlFor={id} className={cn(fieldLabel, "mb-1 block")}>
+      <label htmlFor={id} className={labelCls}>
         {label}
       </label>
       <div className="flex items-stretch">
@@ -87,6 +90,7 @@ export function RouteSelect({
   value,
   options,
   hint,
+  className,
 }: {
   id: string;
   name: string;
@@ -94,10 +98,11 @@ export function RouteSelect({
   value: string;
   options: { value: string; label: string }[];
   hint?: string;
+  className?: string;
 }) {
   return (
-    <div className="min-w-0">
-      <label htmlFor={id} className={cn(fieldLabel, "mb-1 block")}>
+    <div className={cn("min-w-0", className)}>
+      <label htmlFor={id} className={labelCls}>
         {label}
       </label>
       <select id={id} name={name} defaultValue={value} aria-describedby={hint ? `${id}-note` : undefined} className={cn(box, "w-full")}>
@@ -153,7 +158,9 @@ export function TimingNote({ timing }: { timing: RouteTiming }) {
   );
 }
 
+/** A phone shows one box per line, except the four stop counts, two by two. Wider screens fit more per row. */
 const formGrid = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-6";
+const wide = "col-span-2 sm:col-span-1";
 
 /** The boxes of the route form, for a saved route or a new one. */
 function RouteBoxes({ prefix, values, config, breakdown }: { prefix: string; values: Record<string, string>; config: Config; breakdown: boolean }) {
@@ -165,13 +172,20 @@ function RouteBoxes({ prefix, values, config, breakdown }: { prefix: string; val
   return (
     <div className={formGrid}>
       <RouteBox id={`${prefix}-name`} name="name" label="Route name" value={values.name ?? ""} placeholder="Named for you when left blank" className="col-span-2 sm:col-span-4 lg:col-span-3" />
-      <RouteSelect id={`${prefix}-slot`} name="slot" label={breakdown ? "Breakdown slot" : "Unit"} value={slot} options={slotOptions} />
-      <RouteSelect id={`${prefix}-town`} name="town" label="Town" value={values.town ?? TOWNS[0]} options={TOWNS.map((t) => ({ value: t, label: config.towns[t].name }))} />
-      <RouteSelect id={`${prefix}-set`} name="set" label="Route set" value={values.set ?? ROUTE_SETS[0]} options={ROUTE_SETS.map((s) => ({ value: s, label: ROUTE_SET_LABEL[s] }))} />
+      <RouteSelect id={`${prefix}-slot`} name="slot" label={breakdown ? "Breakdown slot" : "Unit"} value={slot} options={slotOptions} className={wide} />
+      <RouteSelect id={`${prefix}-town`} name="town" label="Town" value={values.town ?? TOWNS[0]} options={TOWNS.map((t) => ({ value: t, label: config.towns[t].name }))} className={wide} />
+      <RouteSelect
+        id={`${prefix}-set`}
+        name="set"
+        label="Route set"
+        value={values.set ?? ROUTE_SETS[0]}
+        options={ROUTE_SETS.map((s) => ({ value: s, label: ROUTE_SET_LABEL[s] }))}
+        className="col-span-2 lg:col-span-1"
+      />
       {TIERS.map((tier) => (
         <RouteBox key={tier} id={`${prefix}-stops-${tier}`} name={`stops.${tier}`} label={`${cap(tier)} stops`} value={values[`stops.${tier}`] ?? ""} mode="numeric" placeholder="0" />
       ))}
-      <RouteBox id={`${prefix}-km`} name="km" label="Km" value={values.km ?? ""} mode="decimal" unit="km" placeholder="0" />
+      <RouteBox id={`${prefix}-km`} name="km" label="Km" value={values.km ?? ""} mode="decimal" unit="km" placeholder="0" className={wide} />
       <RouteBox
         id={`${prefix}-pace`}
         name="minPerDriveway"
@@ -180,6 +194,7 @@ function RouteBoxes({ prefix, values, config, breakdown }: { prefix: string; val
         mode="decimal"
         unit="min"
         placeholder={`Stand-in: ${STAND_INS.minPerDriveway}`}
+        className={wide}
       />
       <RouteBox
         id={`${prefix}-total`}
