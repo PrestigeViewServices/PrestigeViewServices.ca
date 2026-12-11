@@ -1,4 +1,5 @@
 import { Badge, Panel } from "@/components/admin/page-header";
+import { SCOUT_NAME } from "@/lib/pass-advisor/brand";
 import { fmtDayTime } from "@/lib/pass-advisor/time";
 import { TOWNS } from "@/lib/pass-advisor/types";
 import type { ActualLog, Config, EventReview } from "@/lib/pass-advisor/types";
@@ -24,7 +25,7 @@ export function EventsReview({
   const deadline = clockWords(config.rules.clearBy);
   const net = review.revenueCents - review.costCents;
   return (
-    <Panel title="Review" subtitle={shadow ? "Shadow mode: the plan Scout made against what was really done" : "The plan against what was really done"}>
+    <Panel title="Review" subtitle={shadow ? `Shadow mode: the plan ${SCOUT_NAME} made against what was really done` : "The plan against what was really done"}>
       <div className="grid gap-4 lg:grid-cols-2">
         {TOWNS.map((town) => {
           const forecast = review.forecastCm[town];

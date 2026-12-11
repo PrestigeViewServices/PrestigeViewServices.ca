@@ -72,6 +72,9 @@ export const ROUTE_SET_LABEL: Record<RouteSet, string> = {
 export const BREAKDOWN_SLOTS = ["PET-A", "PET-B", "PEM-1"];
 const BREAKDOWN_SLOT_TOWN: Record<string, TownId> = { "PET-A": "petawawa", "PET-B": "petawawa", "PEM-1": "pembroke" };
 
+/** A made-up row for the CSV help on the Routes page, in the column order of ROUTES_CSV_HEADER (routes-csv.ts). */
+export const ROUTES_CSV_EXAMPLE_ROW = "Made-up loop,TR1,Petawawa,Gold + Platinum,4,10,0,0,12.5,4,,no";
+
 /** The most water-to-snow bands the form will read. A form limit, not a rule. */
 export const BAND_ROWS_MAX = 24;
 

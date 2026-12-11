@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_CONFIG, STAND_INS, cloneConfig } from "../lib/pass-advisor/defaults";
 import { validateConfig } from "../lib/pass-advisor/config-validate";
-import { parseRoutesCsv, routesToCsv } from "../lib/pass-advisor/routes-csv";
+import { ROUTES_CSV_HEADER, parseRoutesCsv, routesToCsv } from "../lib/pass-advisor/routes-csv";
 import type { Config, RouteConfig, UnitConfig } from "../lib/pass-advisor/types";
 import {
-  BREAKDOWN_SLOTS, SECTION_IDS, SETTINGS_SECTIONS,
+  BREAKDOWN_SLOTS, ROUTES_CSV_EXAMPLE_ROW, SECTION_IDS, SETTINGS_SECTIONS,
   applyRouteForm, applyWalkwayForm, cleanNumber, isSectionId, mergeImportedRoutes, parseSection, problemMessage,
   removeRoute, removeWalkway, resetSection, routeFieldMap, routeTiming, sectionFieldMap, sectionFields, sectionToDo,
   slotChoices, walkwayFieldMap, walkwayTiming,
@@ -699,6 +699,17 @@ test("A downloaded route table that is imported back as a replacement is the sam
   const parsed = parseRoutesCsv(routesToCsv(filled.routes), filled);
   assert.deepEqual(parsed.errors, []);
   assert.deepEqual(mergeImportedRoutes(filled.routes, parsed.routes, true).routes, filled.routes);
+});
+
+test("The example row shown as CSV help imports cleanly as one made-up route", () => {
+  const parsed = parseRoutesCsv(`${ROUTES_CSV_HEADER}\n${ROUTES_CSV_EXAMPLE_ROW}\n`, DEFAULT_CONFIG);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.warnings, []);
+  assert.deepEqual(parsed.routes, [{
+    id: "tr1-gold_platinum", name: "Made-up loop", slot: "TR1", town: "petawawa", set: "gold_platinum", breakdown: false,
+    stops: { platinum: 4, gold: 10, silver: 0, bronze: 0 }, km: 12.5, minPerDriveway: 4, totalMinutes: null,
+  }]);
+  assert.equal(ROUTES_CSV_EXAMPLE_ROW.split(",").length, ROUTES_CSV_HEADER.split(",").length);
 });
 
 test("A route says where its minutes come from: the owner's total, the stops, or a stand-in", () => {

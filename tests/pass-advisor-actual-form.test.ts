@@ -274,7 +274,7 @@ test("no problem line contains an em dash or an en dash", () => {
     ...passRow(0, { [ACTUAL_FIELDS.passTown(0)]: "", [ACTUAL_FIELDS.passKind(0)]: "", [ACTUAL_FIELDS.passRoll(0)]: "x", [ACTUAL_FIELDS.passFinish(0)]: "x", [ACTUAL_FIELDS.passNote(0)]: "n".repeat(2001) }),
   });
   assert.ok(problems.length >= 10);
-  for (const line of [...problems, ...ACTUAL_PASS_KINDS.map((k) => k.label)]) assert.doesNotMatch(line, /[–—]/);
+  for (const line of [...problems, ...ACTUAL_PASS_KINDS.map((k) => k.label)]) assert.doesNotMatch(line, /[\u2013\u2014]/);
 });
 
 test("a problem line falls back to the town key when no town names are given", () => {

@@ -5,6 +5,7 @@ import { adminBtn } from "@/components/admin/page-header";
 import {
   ACTUAL_FIELDS, ACTUAL_PASS_KINDS, MAX_ACTUAL_PASSES, dollarsValue, localDateTimeValue,
 } from "@/lib/pass-advisor/actual-form";
+import { SCOUT_NAME } from "@/lib/pass-advisor/brand";
 import { fmtDayTime, fmtDuration } from "@/lib/pass-advisor/time";
 import { TOWNS } from "@/lib/pass-advisor/types";
 import type { ActualLog, Config, PassKind, Plan, TownId } from "@/lib/pass-advisor/types";
@@ -112,7 +113,7 @@ export function EventsActualForm({
         </div>
         {ref && !p && (
           <p className={hint}>
-            Scout planned: {ref.label}, roll {fmtDayTime(ref.rollAt, tz)}, finish {fmtDayTime(ref.finishAt, tz)}. Type what really happened.
+            {SCOUT_NAME} planned: {ref.label}, roll {fmtDayTime(ref.rollAt, tz)}, finish {fmtDayTime(ref.finishAt, tz)}. Type what really happened.
           </p>
         )}
       </fieldset>
@@ -182,12 +183,12 @@ export function EventsActualForm({
                     placeholder="minutes"
                     className={field}
                   />
-                  {r.plannedMinutes != null && <p className={hint}>Scout planned {fmtDuration(r.plannedMinutes)} ({r.plannedMinutes} minutes).</p>}
+                  {r.plannedMinutes != null && <p className={hint}>{SCOUT_NAME} planned {fmtDuration(r.plannedMinutes)} ({r.plannedMinutes} minutes).</p>}
                 </div>
               ))}
             </div>
             <p className={hint}>
-              Minutes for one full run of the route, yard to yard. Leave blank if it was not timed. These real times are what teach Scout the minutes per driveway.
+              Minutes for one full run of the route, yard to yard. Leave blank if it was not timed. These real times are what teach {SCOUT_NAME} the minutes per driveway.
             </p>
           </>
         )}
