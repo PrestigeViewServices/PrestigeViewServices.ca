@@ -97,6 +97,8 @@ const townName = (town: TownId, config: Config) => config.towns[town]?.name ?? c
 const tierNames = (tiers: Tier[]) => listOf(tiers.map(cap));
 const activeTowns = (plan: Plan): TownId[] => TOWNS.filter((t) => plan.towns[t] && plan.towns[t].status !== "STAND_DOWN");
 const openPasses = (tp: TownPlan): PlannedPass[] => tp.passes.filter((p) => !p.done);
+/** Towns with a salt call. Ice without snow can call for salt in a town that is on STAND DOWN for plowing. */
+const saltTowns = (plan: Plan): TownId[] => TOWNS.filter((t) => plan.towns[t] && plan.towns[t].salt.recommended);
 
 /** The engine's headline may open with the status word. The dispatch already prints the status, so say it once. */
 function stripStatus(headline: string): string {
@@ -174,7 +176,7 @@ const clean = (lines: string[]): string[] => lines.map((l) => noDashes(l)).filte
 export function safetyNotes(plan: Plan, config: Config): string[] {
   const tz = config.timezone;
   const working = TOWNS.filter((t) => plan.towns[t] && openPasses(plan.towns[t]).length > 0);
-  const salting = TOWNS.filter((t) => plan.towns[t] && plan.towns[t].status !== "STAND_DOWN" && plan.towns[t].salt.recommended);
+  const salting = saltTowns(plan);
   const out: string[] = [];
   if (working.length === 0 && salting.length === 0) return out;
 
@@ -284,7 +286,7 @@ function statusBlocks(plan: Plan, config: Config): Block[] {
     if (!tp) continue;
     const name = townName(town, config);
     const head = sentence(stripStatus(tp.headline));
-    if (tp.status === "STAND_DOWN") blocks.push([`${name}: STAND DOWN. ${head}`.trim()]);
+    if (tp.status === "STAND_DOWN") blocks.push([`${name}: STAND DOWN. ${head}`.trim(), ...(tp.salt.recommended ? ["Salt call: see the Salting list."] : [])]);
     else blocks.push([`${name}: ${STATUS_WORD[tp.status]}, ${PHASE_WORD[tp.phase]}`, head]);
   }
   return blocks;
@@ -487,8 +489,10 @@ function crewBlocks(plan: Plan, config: Config): Block[] {
 
 function saltBlocks(plan: Plan, config: Config, saltList: Record<TownId, string[]> | undefined): Block[] {
   const tz = config.timezone;
-  const towns = activeTowns(plan);
-  if (!towns.some((t) => plan.towns[t].salt.recommended)) return [["No salt call"]];
+  const salting = saltTowns(plan);
+  if (salting.length === 0) return [["No salt call"]];
+  const active = activeTowns(plan);
+  const towns = TOWNS.filter((t) => active.includes(t) || salting.includes(t));
   const blocks: Block[] = [];
   for (const town of towns) {
     const salt = plan.towns[town].salt;
@@ -561,14 +565,17 @@ export function dispatchSections(plan: Plan, config: Config, opts: DispatchOpts)
 /**
  * The same dispatch as plain text for a phone group chat: section titles in
  * capitals, one fact per short line, a blank line between blocks, no markdown
- * and no emoji. When every town is on STAND DOWN it is only the status lines.
+ * and no emoji. When every town is on STAND DOWN it is only the status lines
+ * (and the salt call, when ice without snow calls for one).
  */
 export function dispatchText(plan: Plan, config: Config, opts: DispatchOpts): string {
   const sections = build(plan, config, opts);
+  // With every town on STAND DOWN there is nothing to plow: only the status lines, plus the salt call when ice alone calls for one.
   const quiet = activeTowns(plan).length === 0;
+  const kept = ["Shadow mode", "Status", ...(saltTowns(plan).length > 0 ? ["Salting list", "Safety notes", "Risks"] : [])];
   const out: string[] = ["SNOW EVENT DISPATCH", `Made ${fmtDayTime(plan.generatedAt, config.timezone)}`];
   for (const s of sections) {
-    if (quiet && s.title !== "Status" && s.title !== "Shadow mode") continue;
+    if (quiet && !kept.includes(s.title)) continue;
     out.push("", s.title.toUpperCase());
     s.blocks.forEach((b, i) => {
       if (i > 0) out.push("");
@@ -617,7 +624,7 @@ function planSentence(tp: TownPlan, config: Config): string {
   if (open.length === 0) return tp.passes.length > 0 ? `Every planned pass for ${name} is done.` : `No passes are planned for ${name} yet.`;
   const first = open.reduce((a, b) => (b.rollAt < a.rollAt ? b : a));
   const last = open.reduce((a, b) => (b.finishAt > a.finishAt ? b : a));
-  const lead = `${name} gets ${plural(open.length, "pass", "passes")}`;
+  const lead = open.length < tp.passes.length ? `${name} has ${plural(open.length, "pass", "passes")} still to run` : `${name} gets ${plural(open.length, "pass", "passes")}`;
   const promise = open.filter((p) => p.deadlineAt != null).sort((a, b) => (a.deadlineAt ?? 0) - (b.deadlineAt ?? 0))[0];
   const finish = `the last pass should finish about ${dayTime(last.finishAt, tz)}`;
   if (promise && promise.deadlineAt != null) {
@@ -640,9 +647,19 @@ export function explainSentences(plan: Plan, config: Config): string[] {
   const extra = (order: number, priority: number, text: string) => parts.push({ order, priority, text });
 
   core(0, callSentence(plan, config));
+  const salting = saltTowns(plan);
+  const saltSentence = `Salt is called for in ${listOf(salting.map((t) => townName(t, config)))}.`;
   if (active.length === 0) {
-    TOWNS.filter((t) => plan.towns[t]).forEach((t, i) => core(10 + i, whySentence(plan.towns[t], config)));
-    core(20, "No passes are planned and no crews are called.");
+    const towns = TOWNS.filter((t) => plan.towns[t]);
+    const reasons = towns.map((t) => whySentence(plan.towns[t], config));
+    if (new Set(reasons).size === 1) core(10, reasons[0]);
+    else towns.forEach((t, i) => core(10 + i, `${townName(t, config)}: ${reasons[i]}`));
+    if (salting.length > 0) {
+      core(20, "No plow passes are planned.");
+      core(40, `${saltSentence} ${sentence(plan.towns[salting[0]].salt.reason)}`.trim());
+    } else {
+      core(20, "No passes are planned and no crews are called.");
+    }
   } else {
     active.forEach((t, i) => core(10 + i, whySentence(plan.towns[t], config)));
     active.forEach((t, i) => core(20 + i, planSentence(plan.towns[t], config)));
@@ -650,8 +667,7 @@ export function explainSentences(plan: Plan, config: Config): string[] {
     const top = shownFlags(plan).find((f) => f.level !== "info");
     if (top) extra(30, 1, `The main risk${top.town ? ` in ${townName(top.town, config)}` : ""}: ${sentence(top.text)}`);
 
-    const salting = active.filter((t) => plan.towns[t].salt.recommended);
-    if (salting.length > 0) extra(40, 3, `Salt is called for in ${listOf(salting.map((t) => townName(t, config)))}.`);
+    if (salting.length > 0) extra(40, 3, saltSentence);
     if (plan.crew.secondCrew.needed) extra(50, 4, `A second crew is needed. ${sentence(plan.crew.secondCrew.reason)}`.trim());
 
     const levels = active.map((t) => ({ t, level: plan.towns[t].confidence.level }));
@@ -660,7 +676,10 @@ export function explainSentences(plan: Plan, config: Config): string[] {
       ? `Forecast confidence is ${levels[0].level}.`
       : `Forecast confidence is ${listOf(levels.map((l) => `${l.level} for ${townName(l.t, config)}`))}.`);
 
-    const close = active.flatMap((t) => plan.towns[t].tiers.filter((c) => c.highCrossesOnly).map((c) => `${cap(c.tier)} in ${townName(t, config)}`));
+    const close = active.flatMap((t) => {
+      const tiers = plan.towns[t].tiers.filter((c) => c.highCrossesOnly).map((c) => c.tier);
+      return tiers.length > 0 ? [`${tierNames(tiers)} in ${townName(t, config)}`] : [];
+    });
     const disagree = active.find((t) => plan.towns[t].event?.disagree);
     if (close.length > 0) extra(70, 2, `If the snow comes in at the high end, ${listOf(close)} would be called as well.`);
     else if (disagree) extra(70, 2, `The forecast sources for ${townName(disagree, config)} are ${cm(plan.towns[disagree].event?.spreadCm ?? 0)} apart, so the total may move.`);
@@ -943,7 +962,7 @@ export function aiFacts(plan: Plan, config: Config, outlooks: Record<TownId, Tow
     L.push(`Salt call: ${tp.salt.recommended ? "yes" : "no"}; causes ${tp.salt.causes.length > 0 ? tp.salt.causes.map((c) => CAUSE_WORD[c] ?? c.replace(/_/g, " ")).join(", ") : "none"}; best time to apply ${t(tp.salt.applyAt)}; salt add-on customers ${tp.salt.customers}; clear the slush before ${t(tp.salt.slushClearBy)}`);
     L.push(`Salt reason: ${tidy(tp.salt.reason)}`);
     L.push(`City plow expected: ${t(tp.ridge.cityPlowExpectedAt)}; ridge return pass ${yesNo(tp.ridge.returnPass)}`);
-    L.push(`Ridge note: ${tidy(tp.ridge.note)}`);
+    if (tidy(tp.ridge.note) !== "") L.push(`Ridge note: ${tidy(tp.ridge.note)}`);
     for (const w of tp.walkways) {
       L.push(`Walkways ${tidy(w.name)}: ${w.serviced ? "going out" : "not going out"}; report ${t(w.reportAt)}; start ${t(w.startAt)}; finish ${t(w.finishAt)}; ${w.minutes == null ? "time not known" : `${whole(w.minutes)} minutes (${fmtDuration(w.minutes)})`}; ${plural(w.stops, "stop", "stops")}. ${tidy(w.reason)}`);
     }

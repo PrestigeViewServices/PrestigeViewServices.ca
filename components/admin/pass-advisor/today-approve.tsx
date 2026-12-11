@@ -56,7 +56,7 @@ function ReadTally({ acks, crewTotal, now, tz }: { acks: AckRecord[]; crewTotal:
  * Block 17: approve. Nothing reaches the crews until a person taps the
  * button here. Shows what is published, who has read it, and whether the plan
  * has moved since. In shadow mode there is no button, only the reason why.
- * The group chat copy and the print sheet are always the CURRENT plan.
+ * The group chat copy is always the CURRENT plan.
  */
 export function TodayApprove({
   storm,
@@ -92,7 +92,6 @@ export function TodayApprove({
 }) {
   const dispatch = storm?.dispatch ?? null;
   const published = Boolean(storm && dispatch && storm.publishedAt != null);
-  const canApprove = Boolean(storm && !shadow && runIsForStorm && passCount > 0);
   const printHref = storm ? `${SCOUT_PATH}/print?storm=${encodeURIComponent(storm.id)}` : `${SCOUT_PATH}/print`;
 
   return (
@@ -183,8 +182,9 @@ export function TodayApprove({
           </Link>
         </div>
         <p className="text-[12px] leading-snug text-slate-500">
-          The copy and the print sheet are the plan on this screen right now
-          {canApprove && published && changedSincePublish ? ", which is newer than what crews see" : ""}.
+          The copy is the plan on this screen right now
+          {published && changedSincePublish ? ", which is newer than what crews see" : ""}. The print sheet is the published
+          version when there is one, otherwise this plan marked as a draft.
         </p>
       </div>
     </Panel>
