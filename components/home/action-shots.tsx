@@ -13,6 +13,30 @@ import { SectionHeading } from "@/components/section-heading";
  */
 const SHOTS = [
   {
+    src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
+    alt: "PVS tractor throwing a plume of snow off a driveway at night",
+    caption: "Storm night · snow thrown clear",
+    service: "Snow",
+  },
+  {
+    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
+    alt: "PVS tractor snow-blowing a residential driveway at sunrise",
+    caption: "Storm response · sunrise",
+    service: "Snow",
+  },
+  {
+    src: "/images/gallery/junk-removal/junk-job-02.jpg",
+    alt: "PVS dump trailer loaded with household junk and bagged debris on a winter cleanout",
+    caption: "Cleanout · loaded and gone",
+    service: "Junk removal",
+  },
+  {
+    src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
+    alt: "View from inside a PVS tractor cab with the route tablet mounted beside the wheel",
+    caption: "In the cab · route tablet",
+    service: "Snow",
+  },
+  {
     src: "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp",
     alt: "PVS crew member setting interlock pavers by hand with a rubber mallet",
     caption: "Interlock · setting pavers",
@@ -35,12 +59,6 @@ const SHOTS = [
     alt: "Stand-on mower laying fresh stripes across a backyard lawn",
     caption: "Fresh stripes · weekly cut",
     service: "Lawn care",
-  },
-  {
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a residential driveway at sunrise",
-    caption: "Storm response · sunrise",
-    service: "Snow",
   },
   {
     src: "/images/gallery/window-cleaning/skylight-roof-crew.jpg",

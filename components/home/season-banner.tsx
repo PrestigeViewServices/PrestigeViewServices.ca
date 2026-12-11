@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Snowflake, ArrowRight } from "lucide-react";
+import { Snowflake, ArrowRight, Sparkles } from "lucide-react";
 import { getSiteContent, splitAccents } from "@/lib/site-content";
 
 /**
@@ -8,8 +8,15 @@ import { getSiteContent, splitAccents } from "@/lib/site-content";
  * Copy is owner-editable at /admin/site/content (season banner section) with
  * the code default as fallback. Words wrapped in *asterisks* render in the
  * amber accent. The whole band can be switched off from the editor.
+ *
+ * `holidayLine` (from lib/content/holiday.ts, December 1 to January 2 only)
+ * takes the place of the small second line while the holidays are on.
  */
-export async function SeasonBanner() {
+export async function SeasonBanner({
+  holidayLine,
+}: {
+  holidayLine?: string | null;
+} = {}) {
   const { seasonBanner } = await getSiteContent();
   if (!seasonBanner.enabled) return null;
 
@@ -30,10 +37,27 @@ export async function SeasonBanner() {
             )}
           </span>
         </p>
-        {seasonBanner.line2 && (
-          <p className="text-xs font-medium uppercase tracking-wider text-amber-100/80">
-            {seasonBanner.line2}
+        {holidayLine ? (
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-200">
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>
+              {splitAccents(holidayLine).map((seg, i) =>
+                seg.accent ? (
+                  <span key={i} className="text-white">
+                    {seg.text}
+                  </span>
+                ) : (
+                  <span key={i}>{seg.text}</span>
+                )
+              )}
+            </span>
           </p>
+        ) : (
+          seasonBanner.line2 && (
+            <p className="text-xs font-medium uppercase tracking-wider text-amber-100/80">
+              {seasonBanner.line2}
+            </p>
+          )
         )}
         <Link
           href={seasonBanner.ctaHref}
