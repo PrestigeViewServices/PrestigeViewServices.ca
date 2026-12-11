@@ -114,8 +114,8 @@ export function readNumber(raw: string | undefined, label: string, whole = false
   if (raw === undefined || isBlank(raw)) return { ok: false, problem: `${label} cannot be left blank.` };
   const clean = cleanNumber(raw);
   const n = clean === null ? Number.NaN : Number(clean);
-  if (!Number.isFinite(n)) return { ok: false, problem: `${label} must be a number. ${quote(raw)} is not one.` };
-  if (whole && !Number.isInteger(n)) return { ok: false, problem: `${label} must be a whole number. ${quote(raw)} is not one.` };
+  const kind = whole ? "a whole number" : "a number";
+  if (!Number.isFinite(n) || (whole && !Number.isInteger(n))) return { ok: false, problem: `${label} must be ${kind}. ${quote(raw)} is not one.` };
   return { ok: true, value: n === 0 ? 0 : n };
 }
 
