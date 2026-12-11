@@ -166,7 +166,7 @@ function guide(config: Config, aiOn: boolean): Section[] {
             },
             {
               lead: "Crews read it.",
-              text: "The crew app shows the Snow Event Dispatch on the home screen. Each person taps I read it. The Today tab shows who has and who has not. A new version asks everyone to read it again.",
+              text: "The crew app shows the Snow Event Dispatch on the home screen. Each person taps I read it. The Today tab shows how many have, out of the whole crew, and lists their names. A new version asks everyone to read it again.",
             },
             {
               lead: "Customer messages.",

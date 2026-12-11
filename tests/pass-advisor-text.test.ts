@@ -294,7 +294,7 @@ function daytime(): Scenario {
     run("TR1", "petawawa", [["TR1 Gold + Platinum", "gold_platinum", at("wed", "13:30"), at("wed", "16:30"), 48]]),
   ], { depthAtRollCm: 6, reason: "6 cm by 1:00 p.m. is over the 5 cm Gold trigger." });
   const petawawa = makeTown("petawawa", {
-    status: "GO", phase: "upcoming", headline: "GO: 6 cm likely by 1:00 p.m., Gold trigger is 5 cm.", statusReason: "6 cm is likely tomorrow.", event,
+    status: "GO", phase: "watch", headline: "GO: 6 cm likely by 1:00 p.m., Gold trigger is 5 cm.", statusReason: "6 cm is likely tomorrow.", event,
     tiers: [tierCall("platinum", true, 1, 3), tierCall("gold", true, 1, 5), tierCall("silver", true, 1, 5), tierCall("bronze", true, 1, 5)],
     passes: [main], confidence: event.confidence,
   });

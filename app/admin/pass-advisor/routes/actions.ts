@@ -23,7 +23,7 @@ import type { Config } from "@/lib/pass-advisor/types";
  */
 
 const SIGN_IN = "Your sign-in does not allow changing the routes. Sign in as an admin or a manager and try again.";
-const AFTER = "The next plan uses it. To plan again now, press Refresh on Today.";
+const AFTER = "The next plan uses the new table. To plan again now, press Refresh on Today.";
 
 /** A route table is a few kilobytes. Anything this big is the wrong file. A typing guard, not a service rule. */
 const MAX_CSV_BYTES = 200_000;
@@ -75,7 +75,7 @@ export async function saveRouteAction(_prev: FormState, fd: FormData): Promise<F
       if (result.problems.length > 0) return { ok: false, message: problemMessage(result.problems) };
       const refused = await store(result.config, by);
       if (refused) return refused;
-      return { ok: true, message: `Removed the route ${result.route?.name ?? ""}.`.replace(" .", ".") };
+      return { ok: true, message: `Removed: ${result.route ? result.route.name : "the route"}. ${AFTER}` };
     }
 
     const adding = (fields.id ?? "").trim() === "";
@@ -104,7 +104,7 @@ export async function saveWalkwayAction(_prev: FormState, fd: FormData): Promise
       if (result.problems.length > 0) return { ok: false, message: problemMessage(result.problems) };
       const refused = await store(result.config, by);
       if (refused) return refused;
-      return { ok: true, message: `Removed the walkway route ${result.route?.name ?? ""}.`.replace(" .", ".") };
+      return { ok: true, message: `Removed: ${result.route ? result.route.name : "the walkway route"}. ${AFTER}` };
     }
 
     const adding = (fields.id ?? "").trim() === "";
@@ -133,13 +133,14 @@ export async function importRoutesAction(_prev: FormState, fd: FormData): Promis
     if (by === null) return { ok: false, message: SIGN_IN };
 
     const pasted = String(fd.get("csv") ?? "");
-    const file = fd.get("file");
-    const hasFile = file !== null && typeof file !== "string" && file.size > 0;
-    if (hasFile && pasted.trim() !== "") {
+    const upload = fd.get("file");
+    // A file box left empty still posts an empty file.
+    const file = upload !== null && typeof upload !== "string" && upload.size > 0 ? upload : null;
+    if (file && pasted.trim() !== "") {
       return { ok: false, message: "Nothing was imported. Use the box or the file, not both: clear one of them and try again." };
     }
     let text = pasted;
-    if (file !== null && typeof file !== "string" && hasFile) {
+    if (file) {
       if (file.size > MAX_CSV_BYTES) {
         return { ok: false, message: `Nothing was imported. That file is ${Math.round(file.size / 1000)} KB, far bigger than a route table. Check that it is the right file.` };
       }

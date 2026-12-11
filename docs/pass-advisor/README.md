@@ -103,8 +103,9 @@ the file has errors, nothing is imported and the page lists them by line.
    risks. The money section is not printed. A sheet that was never approved is
    marked DRAFT.
 8. **Crews read it.** The crew app shows the Snow Event Dispatch on the home
-   screen. Each person taps "I read it". The Today tab shows who has and who
-   has not. A new version asks everyone to read it again.
+   screen. Each person taps "I read it". The Today tab shows how many have,
+   out of the whole crew, and lists their names. A new version asks everyone
+   to read it again.
 9. **Customer messages.** Under "Customer message drafts", copy the message
    for a town and package, check it, and send it your usual way. During quiet
    hours (11:00 p.m. to 7:00 a.m. unless you change them) the draft says not
