@@ -942,6 +942,11 @@ function tenOvernight(over: Partial<EventSpec> = {}): SnowEvent {
   return makeEvent({ startAt: at("2027-01-12", "21:00"), hourlyCm: [1, 1.5, 2, 2, 1.5, 1, 1], ...over });
 }
 
+/** 9 cm at 1 cm an hour from 10 a.m. to 7 p.m. */
+function dayIntoEvening(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "10:00"), hourlyCm: Array(9).fill(1), ...over });
+}
+
 /** That many one-car on-call stops booked ahead in a town. */
 function onCallStops(count: number, town: TownId = "petawawa"): PlanInput["onCall"] {
   return Array.from({ length: count }, () => ({ town, size: "one_car" as const, when: "pre" as const }));
@@ -1138,6 +1143,10 @@ const SCENARIOS: Record<string, () => PlanInput> = {
     const now = at("2027-01-13", "04:30");
     const pinnedRolls = { ...rollsOf(first.towns.petawawa), ...rollsOf(first.towns.pembroke) };
     return { ...makeInput({ now, ...both((town) => tenOvernight({ town, now })) }), pinnedRolls };
+  },
+  "plan first made after the snow has ended, nothing done": () => {
+    const now = at("2027-01-13", "04:00");
+    return makeInput({ now, ...both((town) => dayIntoEvening({ town, now })) });
   },
   "nothing in the forecast": () => makeInput({ now: EVENING }),
 };
@@ -1571,5 +1580,58 @@ test("once every pass of an event is ticked done after the snow, the town stands
     const t = pet({ now: later, petawawa: [makeEvent({ startAt: ev.startAt, hourlyCm: Array(6).fill(2), now: later })], donePassIds: open.passes.map((p) => p.id) });
     assert.equal(t.status, "STAND_DOWN", `${hoursLater} hours later`);
     assert.deepEqual(t.passes.filter((p) => !p.done), []);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The last word on the mornings
+// ---------------------------------------------------------------------------
+
+test("a plan first made after the snow has ended is one pass with Gold + Platinum first, and it answers for the next 7 a.m.", () => {
+  // 9 cm from 10 a.m. to 7 p.m. on Tuesday, nothing done, first seen at 4 a.m. on Wednesday.
+  const now = at("2027-01-13", "04:00");
+  const t = pet({ now, petawawa: [dayIntoEvening({ now })] });
+  assert.deepEqual(t.passes.map((p) => p.kind), ["main"], "no priority pass and then Pass 2 over the same driveways");
+  const main = passOf(t, "main");
+  for (const u of main.units) {
+    assert.deepEqual(u.routes.map((r) => r.set), ["gold_platinum", "silver_bronze"]);
+    assert.equal(u.rollAt, now);
+  }
+  assert.equal(main.deadlineAt, at("2027-01-13", "07:00"));
+  assert.equal(main.late, true);
+  assert.equal(main.lateByMin, 30);
+  assert.equal(flag(t, "LATE_FOR_7AM").level, "critical");
+  assert.match(main.reason, /9 cm is down, at or over the Platinum trigger of 3 cm/);
+  assert.equal(t.onCallCapacity, 0);
+});
+
+test("a plan first made an hour after the snow ended still has Gold + Platinum clear by 7 a.m., with a ridge return after the city", () => {
+  const now = at("2027-01-12", "20:00");
+  const t = pet({ now, petawawa: [dayIntoEvening({ now })] });
+  assert.deepEqual(t.passes.map((p) => p.kind), ["main", "ridge_return"]);
+  const main = passOf(t, "main");
+  assert.equal(main.deadlineAt, at("2027-01-13", "07:00"));
+  assert.equal(main.late, false);
+  assert.ok(main.units.every((u) => u.routes[0].set === "gold_platinum" && u.routes[0].startAt === now));
+  assert.ok(!flagCodes(t).includes("LATE_FOR_7AM"));
+  const city = t.ridge.cityPlowExpectedAt;
+  assert.ok(city !== null && passOf(t, "ridge_return").rollAt >= city);
+});
+
+test("a town left waiting through two mornings by a breakdown has both of them flagged by name", () => {
+  // 9 cm from midnight to 9 a.m. with every Petawawa tractor down: TR5M does Petawawa first and reaches Pembroke a day late.
+  const ev = (town: TownId) => makeEvent({ town, startAt: at("2027-01-12", "00:00"), hourlyCm: Array(9).fill(1) });
+  const t = plan({ now: at("2027-01-11", "18:00"), ...both(ev), down: ["TR1", "TR2", "TR3"] }).towns.pembroke;
+  const first = t.passes[0];
+  assert.ok(first.finishAt > at("2027-01-13", "07:00"), "Gold is not reached until after the second morning");
+  assert.equal(first.late, true);
+  const late = t.flags.filter((f) => f.code === "LATE_FOR_7AM" && f.level === "critical").map((f) => f.text).join(" | ");
+  assert.match(late, /Gold will not be clear by Tue Jan 12, 7:00 a\.m\./);
+  assert.match(late, /Gold will not be clear by Wed Jan 13, 7:00 a\.m\./);
+});
+
+test("a morning the plan can make is not flagged by the last check", () => {
+  for (const make of [() => makeInput({ now: EVENING, petawawa: [overnight()] }), () => makeInput({ now: EARLY, petawawa: [daytime()] })]) {
+    assert.ok(!flagCodes(buildPlan(make()).towns.petawawa).includes("LATE_FOR_7AM"));
   }
 });
