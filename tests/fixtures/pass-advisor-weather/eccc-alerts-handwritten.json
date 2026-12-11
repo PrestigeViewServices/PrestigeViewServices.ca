@@ -1,0 +1,350 @@
+{
+ "_note": "Hand-written sample, not a real reply. It uses the real field names of the Environment Canada weather-alerts feed with made-up alerts for the two towns.",
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "made-up-1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -77.6,
+       45.6
+      ],
+      [
+       -76.9,
+       45.6
+      ],
+      [
+       -76.9,
+       46.1
+      ],
+      [
+       -77.6,
+       46.1
+      ],
+      [
+       -77.6,
+       45.6
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "SFW",
+    "alert_type": "warning",
+    "alert_name_en": "snowfall warning",
+    "alert_name_fr": "(made up)",
+    "alert_short_name_en": "Snowfall",
+    "alert_short_name_fr": "(made up)",
+    "publication_datetime": "2027-01-12T15:30:00.000Z",
+    "expiration_datetime": "2027-01-13T07:30:00.000Z",
+    "validity_datetime": "2027-01-12T21:00:00.000Z",
+    "event_end_datetime": "2027-01-13T15:00:00.000Z",
+    "alert_text_en": "Made-up alert text for a test.",
+    "alert_text_fr": "(made up)",
+    "risk_colour_en": "yellow",
+    "risk_colour_fr": "yellow",
+    "confidence_en": "High",
+    "confidence_fr": null,
+    "impact_en": "Moderate",
+    "impact_fr": null,
+    "feature_name_en": "Petawawa - Pembroke - Cobden",
+    "feature_name_fr": "Petawawa - Pembroke - Cobden",
+    "province": "ON",
+    "status_en": "issued",
+    "status_fr": "(made up)",
+    "feature_id": "made-up-fea-1"
+   }
+  },
+  {
+   "id": "made-up-2",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -77.6,
+       45.6
+      ],
+      [
+       -76.9,
+       45.6
+      ],
+      [
+       -76.9,
+       46.1
+      ],
+      [
+       -77.6,
+       46.1
+      ],
+      [
+       -77.6,
+       45.6
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "FRW",
+    "alert_type": "warning",
+    "alert_name_en": "freezing rain warning",
+    "alert_name_fr": "(made up)",
+    "alert_short_name_en": "Freezing rain",
+    "alert_short_name_fr": "(made up)",
+    "publication_datetime": "2027-01-12T16:00:00.000Z",
+    "expiration_datetime": "2027-01-13T08:00:00.000Z",
+    "validity_datetime": "2027-01-13T02:00:00.000Z",
+    "event_end_datetime": "2027-01-13T12:00:00.000Z",
+    "alert_text_en": "Made-up alert text for a test.",
+    "alert_text_fr": "(made up)",
+    "risk_colour_en": "orange",
+    "risk_colour_fr": "orange",
+    "confidence_en": "High",
+    "confidence_fr": null,
+    "impact_en": "Moderate",
+    "impact_fr": null,
+    "feature_name_en": "Pembroke and area (made up)",
+    "feature_name_fr": "Pembroke and area (made up)",
+    "province": "ON",
+    "status_en": "continued",
+    "status_fr": "(made up)",
+    "feature_id": "made-up-fea-2"
+   }
+  },
+  {
+   "id": "made-up-3",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -76.5,
+       45.2
+      ],
+      [
+       -76.0,
+       45.2
+      ],
+      [
+       -76.0,
+       45.6
+      ],
+      [
+       -76.5,
+       45.6
+      ],
+      [
+       -76.5,
+       45.2
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "SQW",
+    "alert_type": "watch",
+    "alert_name_en": "snow squall watch",
+    "alert_name_fr": "(made up)",
+    "alert_short_name_en": "Snow squall",
+    "alert_short_name_fr": "(made up)",
+    "publication_datetime": "2027-01-12T14:00:00.000Z",
+    "expiration_datetime": "2027-01-13T06:00:00.000Z",
+    "validity_datetime": "2027-01-12T18:00:00.000Z",
+    "event_end_datetime": "2027-01-13T06:00:00.000Z",
+    "alert_text_en": "Made-up alert text for a test.",
+    "alert_text_fr": "(made up)",
+    "risk_colour_en": "yellow",
+    "risk_colour_fr": "yellow",
+    "confidence_en": "High",
+    "confidence_fr": null,
+    "impact_en": "Moderate",
+    "impact_fr": null,
+    "feature_name_en": "Made-up neighbouring area",
+    "feature_name_fr": "Made-up neighbouring area",
+    "province": "ON",
+    "status_en": "issued",
+    "status_fr": "(made up)",
+    "feature_id": "made-up-fea-3"
+   }
+  },
+  {
+   "id": "made-up-4",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -77.4,
+       45.86
+      ],
+      [
+       -77.2,
+       45.86
+      ],
+      [
+       -77.2,
+       45.95
+      ],
+      [
+       -77.4,
+       45.95
+      ],
+      [
+       -77.4,
+       45.86
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "BSA",
+    "alert_type": "advisory",
+    "alert_name_en": "blowing snow advisory",
+    "alert_name_fr": "(made up)",
+    "alert_short_name_en": "Blowing snow (advisory)",
+    "alert_short_name_fr": "(made up)",
+    "publication_datetime": "2027-01-12T15:00:00.000Z",
+    "expiration_datetime": "2027-01-13T07:00:00.000Z",
+    "validity_datetime": "2027-01-13T00:00:00.000Z",
+    "event_end_datetime": "2027-01-13T18:00:00.000Z",
+    "alert_text_en": "Made-up alert text for a test.",
+    "alert_text_fr": "(made up)",
+    "risk_colour_en": "yellow",
+    "risk_colour_fr": "yellow",
+    "confidence_en": "High",
+    "confidence_fr": null,
+    "impact_en": "Moderate",
+    "impact_fr": null,
+    "feature_name_en": "Made-up area around one town",
+    "feature_name_fr": "Made-up area around one town",
+    "province": "ON",
+    "status_en": "issued",
+    "status_fr": "(made up)",
+    "feature_id": "made-up-fea-4"
+   }
+  },
+  {
+   "id": "made-up-5",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -77.6,
+       45.6
+      ],
+      [
+       -76.9,
+       45.6
+      ],
+      [
+       -76.9,
+       46.1
+      ],
+      [
+       -77.6,
+       46.1
+      ],
+      [
+       -77.6,
+       45.6
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "ECW",
+    "alert_type": "warning",
+    "alert_name_en": "extreme cold warning",
+    "alert_name_fr": "(made up)",
+    "alert_short_name_en": "Extreme cold",
+    "alert_short_name_fr": "(made up)",
+    "publication_datetime": "2027-01-12T14:05:00.000Z",
+    "expiration_datetime": "2027-01-13T06:05:00.000Z",
+    "validity_datetime": "2027-01-11T05:00:00.000Z",
+    "event_end_datetime": "2027-01-12T14:00:00.000Z",
+    "alert_text_en": "Made-up alert text for a test.",
+    "alert_text_fr": "(made up)",
+    "risk_colour_en": "yellow",
+    "risk_colour_fr": "yellow",
+    "confidence_en": "High",
+    "confidence_fr": null,
+    "impact_en": "Moderate",
+    "impact_fr": null,
+    "feature_name_en": "Petawawa - Pembroke - Cobden",
+    "feature_name_fr": "Petawawa - Pembroke - Cobden",
+    "province": "ON",
+    "status_en": "ended",
+    "status_fr": "(made up)",
+    "feature_id": "made-up-fea-5"
+   }
+  },
+  {
+   "id": "made-up-6",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -77.6,
+       45.6
+      ],
+      [
+       -76.9,
+       45.6
+      ],
+      [
+       -76.9,
+       46.1
+      ],
+      [
+       -77.6,
+       46.1
+      ],
+      [
+       -77.6,
+       45.6
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "SPS",
+    "alert_type": "statement",
+    "alert_name_en": "special weather statement",
+    "alert_name_fr": "(made up)",
+    "alert_short_name_en": "Special weather",
+    "alert_short_name_fr": "(made up)",
+    "publication_datetime": "2027-01-11T10:00:00.000Z",
+    "expiration_datetime": "2027-01-12T02:00:00.000Z",
+    "validity_datetime": "2027-01-11T10:00:00.000Z",
+    "event_end_datetime": "2027-01-12T10:00:00.000Z",
+    "alert_text_en": "Made-up alert text for a test.",
+    "alert_text_fr": "(made up)",
+    "risk_colour_en": null,
+    "risk_colour_fr": null,
+    "confidence_en": null,
+    "confidence_fr": null,
+    "impact_en": null,
+    "impact_fr": null,
+    "feature_name_en": "Petawawa - Pembroke - Cobden",
+    "feature_name_fr": "Petawawa - Pembroke - Cobden",
+    "province": "ON",
+    "status_en": "issued",
+    "status_fr": "(made up)",
+    "feature_id": "made-up-fea-6"
+   }
+  }
+ ],
+ "numberMatched": 6,
+ "numberReturned": 6
+}

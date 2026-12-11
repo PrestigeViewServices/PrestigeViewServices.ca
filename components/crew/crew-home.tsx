@@ -20,6 +20,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { shrinkImage } from "./photo-utils";
+import { DispatchCard } from "./dispatch-card";
 
 type Check = { label: string; done: boolean; byId?: string | null };
 type Stop = {
@@ -165,6 +166,7 @@ export function CrewHome() {
       </header>
 
       {err && <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{err}</p>}
+      <DispatchCard />
 
       {/* Header: crew, date, weather */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0E1322] p-5">
