@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPlan } from "../lib/pass-advisor/engine";
 import { depthLimitCm, listAssumptions } from "../lib/pass-advisor/defaults";
-import { HOUR, MINUTE } from "../lib/pass-advisor/time";
+import { HOUR, MINUTE, addDays, atLocal, fmtDayTime, localYmd } from "../lib/pass-advisor/time";
 import type { Plan, PlanInput, PlannedPass, SnowEvent, TownId, TownPlan, UnitRun } from "../lib/pass-advisor/types";
-import { at, makeConfig, makeEvent, makeInput, makeOutlook } from "./fixtures/pass-advisor-config";
+import { TZ, at, makeConfig, makeEvent, makeInput, makeOutlook } from "./fixtures/pass-advisor-config";
 import type { EventSpec } from "./fixtures/pass-advisor-config";
 
 // ---------------------------------------------------------------------------
@@ -878,6 +878,123 @@ test("on-call capacity is zero for a town with no passes", () => {
 });
 
 // ---------------------------------------------------------------------------
+// More scenarios, used by the invariants and by the rule tests at the end. All made up.
+// ---------------------------------------------------------------------------
+
+const SLUSH = { changeover: true, rainOnSnowMm: 4 };
+const MONDAY_EVENING = at("2027-01-11", "21:00");
+const TUESDAY_8AM = at("2027-01-12", "08:00");
+const TUESDAY_9AM = at("2027-01-12", "09:00");
+
+/** 40 cm at 1 cm an hour for 40 hours from Tuesday noon: it snows through two mornings. */
+function fortyHours(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "12:00"), hourlyCm: Array(40).fill(1), ...over });
+}
+
+/** 6 cm of wet snow from 8 p.m. to 2 a.m. that turns to rain, with a flash freeze at 10 a.m. */
+function slushyNight(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({
+    startAt: at("2027-01-12", "20:00"), hourlyCm: Array(6).fill(1), snowType: "wet",
+    ice: SLUSH, temp: { flashFreezeAt: at("2027-01-13", "10:00") }, ...over,
+  });
+}
+
+/** 20.4 cm of wet snow from 8 a.m. to 8 p.m. that turns to rain, with a flash freeze at 10 p.m. */
+function slushyStorm(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({
+    startAt: at("2027-01-12", "08:00"), hourlyCm: Array(12).fill(1.7), snowType: "wet",
+    ice: SLUSH, temp: { flashFreezeAt: at("2027-01-12", "22:00") }, ...over,
+  });
+}
+
+/** 36 cm of wet snow at 3 cm an hour from 6 a.m. to 6 p.m. */
+function thirtySix(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "06:00"), hourlyCm: Array(12).fill(3), snowType: "wet", ...over });
+}
+
+/** 18 cm in six hours from 6 a.m., then seven hours of flurries: 1.4 cm more by 7 p.m. */
+function stormWithThinTail(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "06:00"), hourlyCm: [3, 3, 3, 3, 3, 3, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], ...over });
+}
+
+/** 22.4 cm at 1.6 cm an hour from 7 a.m. to 9 p.m. */
+function allDayIntoEvening(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "07:00"), hourlyCm: Array(14).fill(1.6), ...over });
+}
+
+/** 9.9 cm at 0.9 cm an hour from noon to 11 p.m. */
+function noonToLateEvening(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "12:00"), hourlyCm: Array(11).fill(0.9), ...over });
+}
+
+/** 12.8 cm at 1.6 cm an hour from midnight to 8 a.m. */
+function midnightToEight(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "00:00"), hourlyCm: Array(8).fill(1.6), ...over });
+}
+
+/** 20 cm at 2 cm an hour from 8 p.m. to 6 a.m. */
+function twentyOvernight(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "20:00"), hourlyCm: Array(10).fill(2), ...over });
+}
+
+/** 10 cm from 9 p.m. to 4 a.m. */
+function tenOvernight(over: Partial<EventSpec> = {}): SnowEvent {
+  return makeEvent({ startAt: at("2027-01-12", "21:00"), hourlyCm: [1, 1.5, 2, 2, 1.5, 1, 1], ...over });
+}
+
+/** That many one-car on-call stops booked ahead in a town. */
+function onCallStops(count: number, town: TownId = "petawawa"): PlanInput["onCall"] {
+  return Array.from({ length: count }, () => ({ town, size: "one_car" as const, when: "pre" as const }));
+}
+
+/** The roll time of every pass in a plan, the way the run loop pins them. */
+function rollsOf(town: TownPlan): Record<string, number> {
+  return Object.fromEntries(town.passes.map((p) => [p.id, p.rollAt]));
+}
+
+/** When the top tier's trigger depth is first down, or null when the event never gets there. */
+function topTriggerReachedAt(input: PlanInput, event: SnowEvent): number | null {
+  const triggers = Object.values(input.config.tiers)
+    .filter((rule) => rule.nightPass && rule.towns.includes(event.town))
+    .map((rule) => rule.triggerCm);
+  const trigger = Math.min(...triggers);
+  let down = 0;
+  for (const hour of event.hourly) {
+    if (hour.cm > 0 && down + hour.cm >= trigger) return hour.t + ((trigger - down) / hour.cm) * HOUR;
+    down += hour.cm;
+  }
+  return null;
+}
+
+/**
+ * Every 7 a.m. counts. For each clear-by time still ahead that falls after the
+ * top tier's trigger depth is down, up to the first one after the snow ends:
+ * a pass is due clear by then and makes it, or the plan says no pass is needed
+ * for that morning, or the plan carries the critical late flag.
+ */
+function assertEveryMorningCounts(input: PlanInput, town: TownPlan): void {
+  const event = town.event;
+  if (!event || town.passes.every((p) => p.done)) return;
+  const reachedAt = topTriggerReachedAt(input, event);
+  if (reachedAt === null) return;
+  const lateFlag = town.flags.some((f) => f.level === "critical" && f.code === "LATE_FOR_7AM");
+  let day = localYmd(event.startAt, TZ);
+  for (;;) {
+    const morning = atLocal(day, input.config.rules.clearBy, TZ);
+    day = addDays(day, 1);
+    if (morning <= reachedAt || morning <= input.now) continue;
+    const when = fmtDayTime(morning, TZ);
+    const madeIt = town.passes.some((p) => p.deadlineAt === morning && !p.late);
+    const noneNeeded = town.flags.some((f) => f.code === "NO_7AM_PASS_NEEDED" && f.text.includes(when));
+    assert.ok(madeIt || noneNeeded || lateFlag, `${town.town}: nothing in the plan answers for ${when}`);
+    if (morning >= event.endAt) break;
+  }
+}
+
+/** The passes that do not clear new snow, so may roll with none down. */
+const ROLLS_WITHOUT_NEW_SNOW: PlannedPass["kind"][] = ["ridge_return", "drift_touchup", "slush_clear"];
+
+// ---------------------------------------------------------------------------
 // Invariants over many scenarios
 // ---------------------------------------------------------------------------
 
@@ -993,6 +1110,21 @@ const SCENARIOS: Record<string, () => PlanInput> = {
     }
     return input;
   },
+  "40 hour storm through two mornings": () => makeInput({ now: TUESDAY_8AM, ...both((town) => fortyHours({ town })) }),
+  "slush clear after the snow has ended": () =>
+    makeInput({ now: EVENING, ...both((town) => slushyNight({ town })), saltCustomers: { petawawa: 14, pembroke: 3 } }),
+  "wet storm with slush before a freeze": () => makeInput({ now: EARLY, ...both((town) => slushyStorm({ town })) }),
+  "36 cm wet storm": () => makeInput({ now: BEFORE_DAWN, ...both((town) => thirtySix({ town })) }),
+  "snow that ends in the evening": () =>
+    makeInput({ now: TUESDAY_9AM, ...both((town) => noonToLateEvening({ town })), onCall: onCallStops(3) }),
+  "snow that falls through the morning deadline": () => makeInput({ now: MONDAY_EVENING, ...both((town) => midnightToEight({ town })) }),
+  "overnight storm with a short storm pass": () => makeInput({ now: EVENING, ...both((town) => twentyOvernight({ town })) }),
+  "re-plan with a started pass pinned": () => {
+    const first = buildPlan(makeInput({ now: EVENING, ...both((town) => tenOvernight({ town })) }));
+    const now = at("2027-01-13", "04:30");
+    const pinnedRolls = { ...rollsOf(first.towns.petawawa), ...rollsOf(first.towns.pembroke) };
+    return { ...makeInput({ now, ...both((town) => tenOvernight({ town, now })) }), pinnedRolls };
+  },
   "nothing in the forecast": () => makeInput({ now: EVENING }),
 };
 
@@ -1019,6 +1151,20 @@ for (const [name, make] of Object.entries(SCENARIOS)) {
       assert.ok(!/\.\.|  | ,| \./.test(s), `doubled period or stray space in: ${s}`);
     }
   });
+
+  test(`in the ${name} scenario every 7 a.m. the snow reaches has a pass that makes it, needs none and says why, or is flagged late`, () => {
+    const input = make();
+    for (const town of Object.values(buildPlan(input).towns)) assertEveryMorningCounts(input, town);
+  });
+
+  test(`in the ${name} scenario no pass rolls with no new snow down unless it is a ridge return, drift touch-up or slush clear`, () => {
+    for (const town of Object.values(buildPlan(make()).towns)) {
+      for (const pass of town.passes) {
+        if (ROLLS_WITHOUT_NEW_SNOW.includes(pass.kind)) continue;
+        assert.ok(pass.depthAtRollCm > 0, `${pass.id} rolls into ${pass.depthAtRollCm} cm`);
+      }
+    }
+  });
 }
 
 test("buildPlan does not change the input it is handed", () => {
@@ -1036,4 +1182,380 @@ test("the plan signature counts the passes still to do and the first roll in eac
   assert.equal(p.signature.towns.petawawa.firstRollAt, at("2027-01-13", "03:00"));
   assert.equal(p.signature.towns.petawawa.planCm, 9);
   assert.equal(p.signature.towns.pembroke.firstRollAt, null);
+});
+
+// ---------------------------------------------------------------------------
+// Every 7 a.m. counts
+// ---------------------------------------------------------------------------
+
+test("a storm that snows through two mornings gets a deadline pass for each of them, in both towns", () => {
+  const p = plan({ now: TUESDAY_8AM, ...both((town) => fortyHours({ town })) });
+  for (const town of [p.towns.petawawa, p.towns.pembroke]) {
+    const mornings = town.passes.filter((x) => x.kind === "night");
+    assert.deepEqual(mornings.map((x) => x.deadlineAt), [at("2027-01-13", "07:00"), at("2027-01-14", "07:00")]);
+    for (const pass of mornings) {
+      assert.equal(pass.late, false, `${pass.id} makes its 7 a.m.`);
+      assert.ok(pass.deadlineAt !== null && pass.finishAt <= pass.deadlineAt);
+      assert.ok(pass.units.every((u) => u.routes.every((r) => r.set === "gold_platinum")), "a morning pass is the top tier routes only");
+    }
+  }
+});
+
+test("a morning with less than trigger depth of new snow gets no extra pass, and the plan says so", () => {
+  // Pembroke, 5 cm from noon to 5 p.m.: the slush pass rolls at 2:05 p.m. and only 2.9 cm falls after it.
+  const ev = makeEvent({ town: "pembroke", startAt: at("2027-01-12", "12:00"), hourlyCm: [1, 1, 1, 1, 1], ice: SLUSH, temp: { flashFreezeAt: at("2027-01-12", "22:00") } });
+  const t = plan({ now: EARLY, pembroke: [ev] }).towns.pembroke;
+  assert.ok(!t.passes.some((p) => p.kind === "night"));
+  const f = flag(t, "NO_7AM_PASS_NEEDED");
+  assert.equal(f.level, "info");
+  assert.match(f.text, /No extra Gold pass is needed for Wed Jan 13, 7:00 a\.m\./);
+  assert.match(f.why, /only 2\.9 cm has fallen since the last Gold pass rolled at Tue Jan 12, 2:05 p\.m\., under the Gold trigger of 5 cm/);
+});
+
+// ---------------------------------------------------------------------------
+// No wasted pass after a slush clear
+// ---------------------------------------------------------------------------
+
+test("a slush clear pass that rolls after the snow has ended stands in for Pass 2, and the ridge return stays", () => {
+  const t = pet({ now: EVENING, petawawa: [slushyNight()] });
+  assert.deepEqual(t.passes.map((p) => p.kind), ["night", "slush_clear", "ridge_return"]);
+  const slush = passOf(t, "slush_clear");
+  assert.equal(slush.snowStillFalling, false);
+  assert.deepEqual(slush.tiers, ["platinum", "gold", "silver", "bronze"]);
+  assert.match(slush.label, /in place of Pass 2/);
+  assert.match(slush.reason, /stands in for Pass 2: no second pass over the same routes is planned/);
+  const ridge = passOf(t, "ridge_return");
+  assert.ok(ridge.rollAt >= slush.finishAt - 60 * MINUTE, "the ridge return follows the slush pass");
+  assert.match(ridge.reason, /the slush had to be cleared before the freeze/);
+});
+
+test("a slush clear pass that rolls while the snow is still falling does not replace Pass 2", () => {
+  const ev = makeEvent({ town: "pembroke", startAt: at("2027-01-12", "12:00"), hourlyCm: [1, 1, 1, 1, 1], ice: SLUSH, temp: { flashFreezeAt: at("2027-01-12", "22:00") } });
+  const t = plan({ now: EARLY, pembroke: [ev] }).towns.pembroke;
+  const slush = passOf(t, "slush_clear");
+  assert.equal(slush.snowStillFalling, true);
+  assert.equal(slush.late, false);
+  assert.doesNotMatch(slush.label, /in place of/);
+  const main = passOf(t, "main");
+  assert.ok(main.rollAt >= slush.finishAt);
+  assert.equal(main.depthAtRollCm, 2.9);
+});
+
+test("in a wet storm the slush clear pass comes after the storm passes, not instead of them, and stands in for the cleanup", () => {
+  const ev = slushyStorm();
+  const t = pet({ now: EARLY, petawawa: [ev] });
+  assert.deepEqual(t.passes.map((p) => p.kind), ["storm", "storm", "slush_clear", "ridge_return"]);
+  const lastStorm = passOf(t, "storm", 2);
+  const slush = passOf(t, "slush_clear");
+  assert.ok(slush.rollAt >= ev.endAt, "it rolls after the snow has ended");
+  for (const u of slush.units) assert.ok(u.rollAt >= unitRun(lastStorm, u.unit).finishAt, `${u.unit} finishes its storm pass first`);
+  assert.match(slush.label, /in place of the full cleanup/);
+  assert.match(flag(t, "HEAVY_EVENT").text, /2 storm passes while it snows and a slush clear pass in place of the cleanup/);
+});
+
+test("no slush clear pass is planned once the freeze is behind us, and the plan says the slush froze", () => {
+  const now = at("2027-01-13", "05:00");
+  const t = pet({ now, petawawa: [slushyNight({ now, temp: { flashFreezeAt: at("2027-01-13", "04:00") } })] });
+  assert.ok(!t.passes.some((p) => p.kind === "slush_clear"));
+  const f = flag(t, "SLUSH_BEFORE_FREEZE");
+  assert.equal(f.level, "warn");
+  assert.match(f.text, /Slush in Petawawa froze about Wed Jan 13, 4:00 a\.m\./);
+  assert.match(f.why, /no slush pass is planned/);
+});
+
+test("a slush clear pass that cannot finish before the freeze is a critical flag, and one that can is a warning", () => {
+  const tooLate = pet({ now: EVENING, petawawa: [slushyNight()] });
+  const slush = passOf(tooLate, "slush_clear");
+  assert.equal(slush.late, true);
+  assert.equal(slush.lateByMin, 170);
+  const critical = flag(tooLate, "SLUSH_BEFORE_FREEZE");
+  assert.equal(critical.level, "critical");
+  assert.match(critical.text, /cannot be cleared before it freezes about Wed Jan 13, 10:00 a\.m\./);
+  assert.match(critical.why, /cannot finish until Wed Jan 13, 12:50 p\.m\., 2 h 50 min after the freeze/);
+
+  const inTime = pet({ now: EVENING, petawawa: [overnight({ ice: { changeover: true }, temp: { flashFreezeAt: at("2027-01-13", "14:00") } })] });
+  assert.equal(passOf(inTime, "slush_clear").late, false);
+  assert.equal(flag(inTime, "SLUSH_BEFORE_FREEZE").level, "warn");
+});
+
+// ---------------------------------------------------------------------------
+// Storm cleanup: Gold + Platinum first when they have waited
+// ---------------------------------------------------------------------------
+
+test("after a 36 cm storm the cleanup takes Gold + Platinum first and does not wait for the city, with a ridge return after", () => {
+  const t = pet({ now: BEFORE_DAWN, petawawa: [thirtySix()] });
+  const cleanup = passOf(t, "cleanup");
+  const city = t.ridge.cityPlowExpectedAt;
+  assert.ok(city !== null);
+  for (const u of cleanup.units) {
+    assert.deepEqual(u.routes.map((r) => r.set), ["gold_platinum", "silver_bronze"]);
+    assert.equal(u.routes[0].startAt, u.rollAt, `${u.unit} starts on Gold + Platinum, so they do not sit under the snow while Silver + Bronze are cleared`);
+    assert.ok(u.routes[0].startAt < city, `${u.unit} does not wait for the city plows`);
+  }
+  assert.match(cleanup.reason, /Order changed: Gold \+ Platinum first, then Silver \+ Bronze/);
+  assert.match(cleanup.reason, /14 cm has fallen since the last Gold \+ Platinum pass rolled at Tue Jan 12, 1:20 p\.m\., at or over the Platinum trigger of 3 cm/);
+  const ridge = passOf(t, "ridge_return");
+  assert.ok(ridge.rollAt >= cleanup.finishAt);
+});
+
+test("the storm cleanup keeps the usual order when less than trigger depth is waiting on Gold + Platinum", () => {
+  const t = pet({ now: BEFORE_DAWN, petawawa: [stormWithThinTail()] });
+  const cleanup = passOf(t, "cleanup");
+  const city = t.ridge.cityPlowExpectedAt;
+  assert.ok(city !== null);
+  assert.equal(cleanup.depthAtRollCm, 1.1);
+  for (const u of cleanup.units) {
+    assert.deepEqual(u.routes.map((r) => r.set), ["silver_bronze", "gold_platinum"]);
+    assert.ok(u.routes[1].startAt >= city, `${u.unit} holds Gold + Platinum for the city plows`);
+  }
+  assert.match(cleanup.reason, /Order: Silver \+ Bronze, then Gold \+ Platinum/);
+});
+
+// ---------------------------------------------------------------------------
+// On-call stops with no pass to ride
+// ---------------------------------------------------------------------------
+
+test("on-call stops booked on a Platinum-only event raise a warning instead of being dropped", () => {
+  const t = pet({ now: EVENING, petawawa: [light()], onCall: onCallStops(2) });
+  const f = flag(t, "ON_CALL_NO_PASS");
+  assert.equal(f.level, "warn");
+  assert.match(f.text, /2 on-call stops are booked in Petawawa and no pass in this plan can take them/);
+  assert.equal(t.onCallCapacity, 0);
+});
+
+test("on-call stops do not ride a slush clear pass that stands in for Pass 2: the plan warns and says why", () => {
+  const base = pet({ now: EVENING, petawawa: [slushyNight()] });
+  const t = pet({ now: EVENING, petawawa: [slushyNight()], onCall: onCallStops(1) });
+  const f = flag(t, "ON_CALL_NO_PASS");
+  assert.equal(f.level, "warn");
+  assert.match(f.text, /1 on-call stop is booked in Petawawa and no pass in this plan can take them/);
+  assert.match(f.why, /has to beat the freeze, so it takes no extra stops/);
+  assert.equal(t.onCallCapacity, 0);
+  assert.deepEqual(t.passes, base.passes);
+});
+
+test("with no on-call stops booked there is no on-call flag", () => {
+  const t = pet({ now: EVENING, petawawa: [light()] });
+  assert.ok(!flagCodes(t).includes("ON_CALL_NO_PASS"));
+  assert.ok(!flagCodes(t).includes("ON_CALL_OVER_CAPACITY"));
+});
+
+// ---------------------------------------------------------------------------
+// Review findings: Gold + Platinum under snow at 7 a.m.
+// ---------------------------------------------------------------------------
+
+test("after an all-day storm that ends in the evening, the cleanup has Gold + Platinum clear by the next 7 a.m.", () => {
+  const t = pet({ now: BEFORE_DAWN, petawawa: [allDayIntoEvening()] });
+  const morning = at("2027-01-13", "07:00");
+  const cleanup = passOf(t, "cleanup");
+  assert.equal(cleanup.deadlineAt, morning);
+  assert.equal(cleanup.late, false);
+  for (const u of cleanup.units) {
+    assert.equal(u.routes[0].set, "gold_platinum");
+    assert.ok(u.routes[0].finishAt <= morning, `${u.unit} has Gold + Platinum done before 7 a.m.`);
+  }
+  assert.ok(!flagCodes(t).includes("LATE_FOR_7AM"));
+  passOf(t, "ridge_return");
+});
+
+test("snow that ends in the evening: Pass 2 does not hold Gold + Platinum for the city plows when waiting would miss 7 a.m.", () => {
+  const t = pet({ now: TUESDAY_9AM, petawawa: [noonToLateEvening()] });
+  const morning = at("2027-01-13", "07:00");
+  // The city is expected 8 hours after the snow ends at 11 p.m.: 7 a.m. itself.
+  assert.equal(t.ridge.cityPlowExpectedAt, morning);
+  const main = passOf(t, "main");
+  assert.equal(main.deadlineAt, morning);
+  assert.equal(main.late, false);
+  for (const u of main.units) {
+    const leg = u.routes.find((r) => r.set === "gold_platinum");
+    assert.ok(leg && leg.finishAt <= morning, `${u.unit} has Gold + Platinum done before 7 a.m.`);
+  }
+  assert.match(main.reason, /6\.9 cm has fallen since the last Gold \+ Platinum pass rolled at Tue Jan 12, 3:20 p\.m\./);
+  assert.match(main.reason, /they do not wait for the city plows, because waiting would miss it/);
+  assert.ok(!flagCodes(t).includes("LATE_FOR_7AM"));
+  const ridge = passOf(t, "ridge_return");
+  assert.ok(ridge.rollAt >= morning, "the ridge return comes once the city has been through");
+});
+
+test("when even an early Gold + Platinum leg cannot make the next 7 a.m., the pass is late and flagged critical", () => {
+  const t = pet({ now: TUESDAY_9AM, petawawa: [noonToLateEvening()], down: ["TR1", "TR2", "TR3"] });
+  const main = passOf(t, "main");
+  assert.equal(main.deadlineAt, at("2027-01-13", "07:00"));
+  assert.equal(main.late, true);
+  assert.equal(flag(t, "LATE_FOR_7AM").level, "critical");
+});
+
+test("snow that keeps falling after the night pass rolls is flagged critical, and the next pass takes Gold + Platinum first without waiting for the city", () => {
+  const t = pet({ now: MONDAY_EVENING, petawawa: [midnightToEight()] });
+  const night = passOf(t, "night");
+  assert.equal(night.rollAt, at("2027-01-12", "03:00"));
+  assert.equal(night.late, false);
+  const f = flag(t, "MORE_SNOW_BEFORE_7AM");
+  assert.equal(f.level, "critical");
+  assert.match(f.text, /6\.4 cm more falls on Gold \+ Platinum between the pass rolling and Tue Jan 12, 7:00 a\.m\./);
+  assert.match(f.why, /at or over the Platinum trigger of 3 cm/);
+  const city = t.ridge.cityPlowExpectedAt;
+  assert.ok(city !== null);
+  const main = passOf(t, "main");
+  for (const u of main.units) {
+    assert.equal(u.routes[0].set, "gold_platinum");
+    assert.equal(u.routes[0].startAt, at("2027-01-12", "08:00"), `${u.unit} goes when the snow ends, not when the city has been`);
+    assert.ok(u.routes[0].startAt < city);
+  }
+  passOf(t, "ridge_return");
+});
+
+test("a night pass with less than trigger depth falling after it rolls raises no more-snow flag", () => {
+  const t = pet({ now: EVENING, petawawa: [overnight()] });
+  assert.ok(!flagCodes(t).includes("MORE_SNOW_BEFORE_7AM"));
+});
+
+test("in an overnight storm a Gold + Platinum only storm pass goes out when a pass over every tier would not be back for the morning pass", () => {
+  const p = plan({ now: EVENING, ...both((town) => twentyOvernight({ town })) });
+  const t = p.towns.petawawa;
+  const storm = passOf(t, "storm");
+  assert.deepEqual(storm.tiers, ["platinum", "gold"]);
+  assert.match(storm.label, /storm pass, Gold \+ Platinum only/);
+  assert.ok(storm.units.every((u) => u.routes.length === 1 && u.routes[0].set === "gold_platinum"));
+  assert.match(storm.reason, /a pass over every tier would not be back in time for the morning pass/);
+  const night = passOf(t, "night");
+  assert.ok(storm.finishAt <= night.rollAt, "the storm pass is back before the night pass rolls");
+  assert.equal(night.deadlineAt, at("2027-01-13", "07:00"));
+  assert.equal(night.late, false);
+  assert.ok(!flagCodes(t).includes("DEPTH_OVER_LIMIT"));
+  assert.match(flag(t, "HEAVY_EVENT").text, /1 storm pass while it snows \(1 for Gold \+ Platinum only\), 1 morning deadline pass and a full cleanup after the snow/);
+  assert.match(passOf(p.towns.pembroke, "storm").label, /storm pass, Gold only/);
+});
+
+// ---------------------------------------------------------------------------
+// Review findings: on-call room and routes that are not set up
+// ---------------------------------------------------------------------------
+
+test("a town with a route that is not set up takes no on-call stops", () => {
+  const config = makeConfig();
+  const r = config.routes.find((x) => x.id === "tr2-silver_bronze");
+  assert.ok(r);
+  r.totalMinutes = null;
+  r.stops = { platinum: 0, gold: 0, silver: 0, bronze: 0 };
+  const t = pet({ now: EVENING, config, petawawa: [overnight()] });
+  assert.equal(flag(t, "ROUTES_NOT_SET").level, "critical");
+  assert.equal(t.onCallCapacity, 0);
+});
+
+test("on-call stops go to the unit with the most room first and never past a unit's room", () => {
+  const base = pet({ now: EVENING, petawawa: [overnight()] });
+  const t = pet({ now: EVENING, petawawa: [overnight()], onCall: onCallStops(30) });
+  const added = passOf(t, "main").units.map((u, i) => u.routes[0].minutes - passOf(base, "main").units[i].routes[0].minutes);
+  // Room is 25 stops on TR1, 17 on TR2 and 12 on TR3, at 6 minutes a stop: TR1 fills first, TR2 takes the other 5.
+  assert.deepEqual(added, [25 * 6, 5 * 6, 0]);
+  assert.equal(t.onCallCapacity, 54 - 30);
+  assert.ok(!flagCodes(t).includes("ON_CALL_OVER_CAPACITY"));
+  const premiumStarts = (town: TownPlan) => passOf(town, "main").units.map((u) => u.routes[1].startAt);
+  assert.deepEqual(premiumStarts(t), premiumStarts(base), "no Gold + Platinum leg starts later");
+  assert.deepEqual(passOf(t, "night"), passOf(base, "night"));
+});
+
+test("more on-call stops than the plan has room for raise a warning with the count, and each unit is filled only to its room", () => {
+  const base = pet({ now: EVENING, petawawa: [overnight()] });
+  const t = pet({ now: EVENING, petawawa: [overnight()], onCall: onCallStops(55) });
+  const f = flag(t, "ON_CALL_OVER_CAPACITY");
+  assert.equal(f.level, "warn");
+  assert.match(f.text, /55 on-call stops are booked in Petawawa, 1 more than the plan can take/);
+  assert.match(f.why, /TR1 takes 25, TR2 takes 17 and TR3 takes 12/);
+  const added = passOf(t, "main").units.map((u, i) => u.routes[0].minutes - passOf(base, "main").units[i].routes[0].minutes);
+  assert.deepEqual(added, [25 * 6, 17 * 6, 12 * 6]);
+  assert.equal(t.onCallCapacity, 0);
+});
+
+test("no on-call stop is taken when it would push a Gold + Platinum leg that has a 7 a.m. to make", () => {
+  const base = pet({ now: TUESDAY_9AM, petawawa: [noonToLateEvening()] });
+  const t = pet({ now: TUESDAY_9AM, petawawa: [noonToLateEvening()], onCall: onCallStops(1) });
+  assert.equal(base.onCallCapacity, 0);
+  assert.equal(t.onCallCapacity, 0);
+  assert.deepEqual(t.passes, base.passes, "every pass, the return legs too, is where it was");
+  assert.match(flag(t, "ON_CALL_OVER_CAPACITY").text, /1 on-call stop is booked in Petawawa, 1 more than the plan can take/);
+});
+
+// ---------------------------------------------------------------------------
+// Pinned roll times: a pass that has started stays where it started
+// ---------------------------------------------------------------------------
+
+test("re-planning each hour with the first plan's roll times pinned keeps the night pass where it was and raises no late flag", () => {
+  const first = pet({ now: EVENING, petawawa: [tenOvernight()] });
+  const night = passOf(first, "night");
+  assert.equal(night.rollAt, at("2027-01-13", "03:00"));
+  assert.equal(night.late, false);
+  const pinnedRolls = rollsOf(first);
+  for (const clock of ["03:30", "04:30", "05:30"]) {
+    const now = at("2027-01-13", clock);
+    const again = buildPlan({ ...makeInput({ now, petawawa: [tenOvernight({ now })] }), pinnedRolls }).towns.petawawa;
+    const same = passOf(again, "night");
+    assert.deepEqual(same.units.map((u) => [u.unit, u.rollAt, u.finishAt]), night.units.map((u) => [u.unit, u.rollAt, u.finishAt]), `at ${clock} every unit keeps its roll and finish`);
+    assert.equal(same.rollAt, night.rollAt);
+    assert.equal(same.late, false);
+    assert.ok(!flagCodes(again).includes("LATE_FOR_7AM"), `no late flag at ${clock}`);
+    for (const later of again.passes.filter((x) => x.id !== same.id)) {
+      assert.ok(later.rollAt >= now, `${later.id} is planned from now, not from the past`);
+      for (const u of later.units) assert.ok(u.rollAt >= unitRun(same, u.unit).finishAt, `${u.unit} finishes the night pass before ${later.id}`);
+    }
+  }
+});
+
+test("without pinned roll times the same re-plan moves the night pass to now and calls it late", () => {
+  const now = at("2027-01-13", "04:30");
+  const t = pet({ now, petawawa: [tenOvernight({ now })] });
+  const night = passOf(t, "night");
+  assert.equal(night.rollAt, now);
+  assert.equal(night.late, true);
+  assert.equal(night.lateByMin, 60);
+});
+
+test("a started pass whose pinned roll already put it past 7 a.m. is still late", () => {
+  const now = at("2027-01-13", "05:30");
+  const first = pet({ now: EVENING, petawawa: [tenOvernight()] });
+  const id = passOf(first, "night").id;
+  const t = buildPlan({ ...makeInput({ now, petawawa: [tenOvernight({ now })] }), pinnedRolls: { [id]: at("2027-01-13", "04:30") } }).towns.petawawa;
+  const night = passOf(t, "night");
+  assert.equal(night.rollAt, at("2027-01-13", "04:30"));
+  assert.equal(night.late, true);
+  assert.equal(night.lateByMin, 60);
+  assert.equal(flag(t, "LATE_FOR_7AM").level, "critical");
+});
+
+test("a done pass keeps its pinned roll time, and the next pass is planned from now", () => {
+  const first = pet({ now: EVENING, petawawa: [tenOvernight()] });
+  const night = passOf(first, "night");
+  const now = at("2027-01-13", "06:45");
+  const input = { ...makeInput({ now, petawawa: [tenOvernight({ now })], donePassIds: [night.id] }), pinnedRolls: rollsOf(first) };
+  const t = buildPlan(input).towns.petawawa;
+  const done = passOf(t, "night");
+  assert.equal(done.done, true);
+  assert.equal(done.rollAt, night.rollAt);
+  assert.equal(done.finishAt, night.finishAt);
+  assert.ok(passOf(t, "main").rollAt >= now);
+});
+
+test("a pinned roll time that is still ahead is ignored, and an empty set of pins changes nothing", () => {
+  const input = makeInput({ now: EVENING, petawawa: [tenOvernight()] });
+  const plain = buildPlan(input);
+  const id = passOf(plain.towns.petawawa, "night").id;
+  assert.deepEqual(buildPlan({ ...input, pinnedRolls: {} }), plain);
+  assert.deepEqual(buildPlan({ ...input, pinnedRolls: { [id]: at("2027-01-13", "05:00") } }), plain);
+});
+
+// ---------------------------------------------------------------------------
+// Everything done
+// ---------------------------------------------------------------------------
+
+test("once every pass of an event is ticked done after the snow, the town stands down and plans nothing new", () => {
+  const now = at("2027-01-13", "18:00");
+  const ev = makeEvent({ startAt: at("2027-01-12", "22:00"), hourlyCm: Array(6).fill(2), now });
+  const open = pet({ now, petawawa: [ev] });
+  assert.ok(open.passes.length > 0);
+  for (const hoursLater of [0, 4, 10]) {
+    const later = now + hoursLater * HOUR;
+    const t = pet({ now: later, petawawa: [makeEvent({ startAt: ev.startAt, hourlyCm: Array(6).fill(2), now: later })], donePassIds: open.passes.map((p) => p.id) });
+    assert.equal(t.status, "STAND_DOWN", `${hoursLater} hours later`);
+    assert.deepEqual(t.passes.filter((p) => !p.done), []);
+  }
 });

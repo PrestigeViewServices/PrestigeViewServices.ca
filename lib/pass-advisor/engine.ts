@@ -788,7 +788,7 @@ function reviewMornings(ctx: EventCtx, results: MorningResult[], passes: Planned
       ctx.flags.push({
         level: "critical", code: "MORE_SNOW_BEFORE_7AM", town: ctx.town,
         text: `${cm(atDeadline.cm)} more falls on ${label} between the pass rolling and ${morning}: the first driveways will not be clear then.`,
-        why: `The pass rolls at ${fmtDayTime(kept.rollAt, ctx.tz)} to finish by ${fmtTime(deadlineAt, ctx.tz)}. ${cm(atDeadline.cm)} falls after that and before ${fmtTime(deadlineAt, ctx.tz)}, at or over ${trigger}. The next pass takes ${label} first, as soon as the tractors are free.`,
+        why: `The pass rolls at ${fmtDayTime(kept.rollAt, ctx.tz)} to finish by ${fmtTime(deadlineAt, ctx.tz)}. ${cm(atDeadline.cm)} falls after that and before ${fmtTime(deadlineAt, ctx.tz)}, at or over ${trigger}. The next pass takes ${label} first and does not wait for the city plows.`,
       });
     } else if (!kept && !underTrigger) {
       const carrier = carryMissedMorning(ctx, ask.set, deadlineAt, passes);
