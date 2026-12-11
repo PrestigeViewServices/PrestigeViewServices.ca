@@ -661,7 +661,8 @@ export function explainSentences(plan: Plan, config: Config): string[] {
     else towns.forEach((t, i) => core(10 + i, `${townName(t, config)}: ${reasons[i]}`));
     if (salting.length > 0) {
       core(20, "No plow passes are planned.");
-      core(40, `${saltSentence} ${sentence(plan.towns[salting[0]].salt.reason)}`.trim());
+      const reason = tidy(plan.towns[salting[0]].salt.reason);
+      core(40, salting.length === 1 && reason !== "" ? `${saltSentence.slice(0, -1)}: ${reason}` : saltSentence);
     } else {
       core(20, "No passes are planned and no crews are called.");
     }
@@ -673,7 +674,7 @@ export function explainSentences(plan: Plan, config: Config): string[] {
     if (top) extra(30, 1, `The main risk${top.town ? ` in ${townName(top.town, config)}` : ""}: ${sentence(top.text)}`);
 
     if (salting.length > 0) extra(40, 3, saltSentence);
-    if (plan.crew.secondCrew.needed) extra(50, 4, `A second crew is needed. ${sentence(plan.crew.secondCrew.reason)}`.trim());
+    if (plan.crew.secondCrew.needed) extra(50, 4, tidy(plan.crew.secondCrew.reason) !== "" ? `A second crew is needed: ${tidy(plan.crew.secondCrew.reason)}` : "A second crew is needed.");
 
     const levels = active.map((t) => ({ t, level: plan.towns[t].confidence.level }));
     const sameLevel = levels.every((l) => l.level === levels[0].level);

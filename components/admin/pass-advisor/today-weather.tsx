@@ -32,7 +32,14 @@ const FEED_LABEL: Record<string, string> = {
 const small = "text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500";
 
 function temp(c: number | null): string {
-  return c == null ? "not given" : `${num(c)} C`;
+  return c == null ? "not given" : `${num(c)}\u00b0C`;
+}
+
+/** "-12\u00b0C to -4\u00b0C", one value when only one is known, null when neither is. */
+function tempRange(min: number | null, max: number | null): string | null {
+  if (min == null && max == null) return null;
+  if (min == null || max == null) return temp(min ?? max);
+  return min === max ? temp(min) : `${temp(min)} to ${temp(max)}`;
 }
 
 function kph(v: number | null): string {
@@ -64,7 +71,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function WindowCard({ w }: { w: Window }) {
-  const range = w.minC == null && w.maxC == null ? null : `${temp(w.minC)} to ${temp(w.maxC)}`;
+  const range = tempRange(w.minC, w.maxC);
   return (
     <div className="rounded-md border border-white/[0.07] bg-white/[0.02] p-3">
       <p className={small}>{WINDOW_LABEL[w.label]}</p>
@@ -128,11 +135,7 @@ function EventFacts({ event, now, tz }: { event: SnowEvent; now: number; tz: str
       </Fact>
       <Fact label="Temperature">
         {TREND[t.trend]}
-        {(t.minC != null || t.maxC != null) && (
-          <span className="block text-[12px] text-slate-500">
-            {temp(t.minC)} to {temp(t.maxC)}
-          </span>
-        )}
+        {tempRange(t.minC, t.maxC) && <span className="block text-[12px] text-slate-500">{tempRange(t.minC, t.maxC)}</span>}
         {t.flashFreezeAt != null && <span className="block text-[12px] text-amber-200">Flash freeze {when(t.flashFreezeAt, now, tz)}</span>}
         {t.refreezeAt != null && <span className="block text-[12px] text-amber-200">Refreeze {when(t.refreezeAt, now, tz)}</span>}
       </Fact>
@@ -185,9 +188,9 @@ function Official({ official, tz }: { official: OfficialForecast | null; tz: str
   }
   return (
     <details>
-      <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-medium text-slate-300 hover:text-white">
-        Environment Canada's own forecast
-        {official.issuedAt != null && <span className="ml-2 font-normal text-slate-500">issued {fmtDayTime(official.issuedAt, tz)}</span>}
+      <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center gap-x-2 text-[13px] font-medium text-slate-300 hover:text-white">
+        <span>Environment Canada's own forecast</span>
+        {official.issuedAt != null && <span className="font-normal text-slate-500">issued {fmtDayTime(official.issuedAt, tz)}</span>}
       </summary>
       <dl className="space-y-2 pb-1">
         {official.periods.map((p, i) => (
