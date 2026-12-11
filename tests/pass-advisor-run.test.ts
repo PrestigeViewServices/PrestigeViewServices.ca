@@ -7,8 +7,8 @@ import type {
 import {
   FEEDS, RUN_FIXED, anyTownActive, assembleWeather, carriedAiWords, cleanStormState, dedupeAlerts,
   describeConfigChange, describeStateChange, dropClosedEvents, duePulls, feedHealth, groupSalt, housekeepingDue,
-  lowestTrigger, matchStorm, mergeAiWords, nextDispatchVersion, nextEventStartAt, patchStormState, planPassCount,
-  plannedEvents, pullPayload, reachesTrigger, routeHistory, saltTown, sameSignature, shouldAlert, shouldStoreRun,
+  lowestTrigger, matchStorm, mergeAiWords, monthDayText, nextDispatchVersion, nextEventStartAt, parseMonthDay, patchStormState, planPassCount,
+  plannedEvents, pullPayload, reachesTrigger, routeHistory, saltTown, sameSignature, seasonStartAt, shouldAlert, shouldStoreRun,
   shouldTryAi, stormLabel,
 } from "../lib/pass-advisor/run-shared";
 import type { FeedLast, StoredPull, Words } from "../lib/pass-advisor/run-shared";
@@ -345,6 +345,56 @@ test("two signatures are the same only when every town's status, pass count, fir
   assert.equal(sameSignature(sig("GO", "GO"), null), false);
 });
 
+/** Petawawa's pass list the way the engine writes it into a signature: one made-up pass per mark, four hours apart. */
+const marks = (...done: boolean[]) => done.map((d, i) => ({ id: `petawawa:pass:${i + 1}`, rollAt: NOW + (8 + 4 * i) * HOUR, done: d }));
+
+test("ticking a pass done makes the signature different", () => {
+  const before = sig("GO", "GO", { passes: marks(false, false) });
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: marks(false, false) })), true);
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: marks(true, false) })), false);
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: marks(false, true) })), false);
+});
+
+test("ticking a pass done is stored as a new run even on a look at the page that pulled nothing", () => {
+  const previous = { createdAt: NOW - 20 * MINUTE, signature: sig("GO", "GO", { passes: marks(false, false) }), stormId: "storm-a" };
+  const look = { trigger: "view", pulled: false, now: NOW, stormId: "storm-a", previous };
+  assert.equal(shouldStoreRun({ ...look, signature: sig("GO", "GO", { passes: marks(false, false) }) }), false);
+  assert.equal(shouldStoreRun({ ...look, signature: sig("GO", "GO", { passes: marks(true, false) }) }), true);
+});
+
+test("a pass with a new start, a new id or a pass more or less makes the signature different", () => {
+  const before = sig("GO", "GO", { passes: marks(false, false) });
+  const moved = marks(false, false);
+  moved[1].rollAt += 30 * MINUTE;
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: moved })), false);
+  const renamed = marks(false, false);
+  renamed[1].id = "petawawa:pass:other";
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: renamed })), false);
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: marks(false, false, false) })), false);
+  assert.equal(sameSignature(before, sig("GO", "GO", { passes: marks(false) })), false);
+});
+
+test("the same passes in a different order are the same signature", () => {
+  const inOrder = sig("GO", "GO", { passes: marks(true, false, false) });
+  const shuffled = sig("GO", "GO", { passes: [marks(true, false, false)[2], marks(true, false, false)[0], marks(true, false, false)[1]] });
+  assert.equal(sameSignature(inOrder, shuffled), true);
+  assert.equal(sameSignature(shuffled, inOrder), true);
+});
+
+test("two old signatures without the pass list compare by the four old fields", () => {
+  assert.equal(sameSignature(sig("GO", "GO"), sig("GO", "GO")), true);
+  assert.equal(sameSignature(sig("GO", "GO"), sig("STANDBY", "GO")), false);
+  assert.equal(sameSignature(sig("GO", "GO"), sig("GO", "GO", { passCount: 3 })), false);
+  assert.equal(sameSignature(sig("GO", "GO"), sig("GO", "GO", { firstRollAt: NOW + 9 * HOUR })), false);
+  assert.equal(sameSignature(sig("GO", "GO"), sig("GO", "GO", { planCm: 10 })), false);
+});
+
+test("a signature with the pass list and an old one without it are different", () => {
+  assert.equal(sameSignature(sig("GO", "GO", { passes: marks(false, false) }), sig("GO", "GO")), false);
+  assert.equal(sameSignature(sig("GO", "GO"), sig("GO", "GO", { passes: marks(false, false) })), false);
+  assert.equal(sameSignature(sig("GO", "GO", { passes: [] }), sig("GO", "GO")), false);
+});
+
 const storeBase = { trigger: "view", pulled: false, now: NOW, signature: sig("GO", "GO"), stormId: "storm-a" };
 const previousRun = (minutesAgo: number) => ({ createdAt: NOW - minutesAgo * MINUTE, signature: sig("GO", "GO"), stormId: "storm-a" });
 
@@ -485,6 +535,58 @@ test("the salt list is street addresses by town, each once, in a steady order", 
     { streetAddress: "", city: "Pembroke" },
   ]);
   assert.deepEqual(list, { petawawa: ["3 Example Birch Cres", "12 Example Maple Dr"], pembroke: ["8 Example Pine St"] });
+});
+
+test("a month and day is read from MM-DD, with or without the leading zeros", () => {
+  assert.deepEqual(parseMonthDay("08-01"), { month: 8, day: 1 });
+  assert.deepEqual(parseMonthDay("8-1"), { month: 8, day: 1 });
+  assert.deepEqual(parseMonthDay(" 12-31 "), { month: 12, day: 31 });
+  assert.equal(monthDayText({ month: 8, day: 1 }), "08-01");
+  assert.equal(monthDayText({ month: 11, day: 15 }), "11-15");
+});
+
+test("a month and day that no year or not every year has is not read", () => {
+  for (const bad of ["", "August 1", "08/01", "13-01", "00-10", "04-31", "02-30", "02-29", "2026-08-01", "8"]) assert.equal(parseMonthDay(bad), null, bad);
+  assert.equal(parseMonthDay(801 as unknown as string), null);
+});
+
+test("before the start day the season is the one that began last year", () => {
+  assert.equal(seasonStartAt(at("2027-07-31", "23:59"), "08-01", TZ), at("2026-08-01", "00:00"));
+  assert.equal(seasonStartAt(at("2027-03-15", "12:00"), "08-01", TZ), at("2026-08-01", "00:00"));
+});
+
+test("on the start day the new season has begun, from local midnight", () => {
+  assert.equal(seasonStartAt(at("2027-08-01", "00:00"), "08-01", TZ), at("2027-08-01", "00:00"));
+  assert.equal(seasonStartAt(at("2027-08-01", "14:30"), "08-01", TZ), at("2027-08-01", "00:00"));
+  assert.equal(seasonStartAt(at("2027-08-01", "00:00") - MINUTE, "08-01", TZ), at("2026-08-01", "00:00"));
+});
+
+test("after the start day the season is the one that began this year", () => {
+  assert.equal(seasonStartAt(at("2027-08-02", "10:00"), "08-01", TZ), at("2027-08-01", "00:00"));
+  assert.equal(seasonStartAt(at("2027-12-24", "18:00"), "08-01", TZ), at("2027-08-01", "00:00"));
+});
+
+test("the season carries across New Year: a January storm belongs to the season that began in the fall", () => {
+  assert.equal(seasonStartAt(at("2026-12-31", "23:59"), "11-15", TZ), at("2026-11-15", "00:00"));
+  assert.equal(seasonStartAt(at("2027-01-01", "00:00"), "11-15", TZ), at("2026-11-15", "00:00"));
+  assert.equal(seasonStartAt(NOW, "08-01", TZ), at("2026-08-01", "00:00"));
+});
+
+test("a season that starts on January 1 turns over at New Year", () => {
+  assert.equal(seasonStartAt(at("2026-12-31", "23:59"), "01-01", TZ), at("2026-01-01", "00:00"));
+  assert.equal(seasonStartAt(at("2027-01-01", "00:00"), "01-01", TZ), at("2027-01-01", "00:00"));
+});
+
+test("the season start is midnight in the company time zone, not in UTC", () => {
+  // August 1 at midnight in Toronto is 4:00 a.m. UTC (daylight time).
+  assert.equal(seasonStartAt(Date.UTC(2027, 7, 1, 12), "08-01", TZ), Date.UTC(2027, 7, 1, 4));
+  // 2:00 a.m. UTC on August 1 is still July 31 in Toronto: last year's season.
+  assert.equal(seasonStartAt(Date.UTC(2027, 7, 1, 2), "08-01", TZ), Date.UTC(2026, 7, 1, 4));
+  assert.equal(seasonStartAt(Date.UTC(2027, 7, 1, 2), "08-01", "UTC"), Date.UTC(2027, 7, 1, 0));
+});
+
+test("a season start that cannot be read gives no season start", () => {
+  for (const bad of ["", "August 1", "13-01", "02-29"]) assert.equal(seasonStartAt(NOW, bad, TZ), null, bad);
 });
 
 // --- storm state, versions, learning ---------------------------------------

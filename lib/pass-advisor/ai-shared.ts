@@ -21,6 +21,27 @@ export const AI_EFFORT = "low";
 /** A customer notice must be shorter than this many characters. */
 export const NOTICE_MAX_CHARS = 320;
 
+/** The most times in one local day Scout asks the model. Past it, the rule-written words stand until the next day. */
+export const AI_DAILY_ATTEMPT_CAP = 40;
+
+/** How many times the model was asked on one local day ("YYYY-MM-DD"). */
+export type AiAttemptCounter = { day: string; count: number };
+
+/**
+ * The daily cap on asking the model. Given the stored counter (null when
+ * there is none, and anything unreadable counts as none) and today's local
+ * date, says whether one more try is allowed and what the counter is after
+ * it. A new day starts again from zero. A refused try does not count.
+ */
+export function aiAttemptGate(stored: AiAttemptCounter | null, today: string): { allowed: boolean; next: AiAttemptCounter } {
+  const readable =
+    typeof stored === "object" && stored !== null && typeof stored.day === "string" &&
+    typeof stored.count === "number" && Number.isFinite(stored.count);
+  const used = readable && stored.day === today ? Math.max(0, Math.floor(stored.count)) : 0;
+  const allowed = used < AI_DAILY_ATTEMPT_CAP;
+  return { allowed, next: { day: today, count: allowed ? used + 1 : used } };
+}
+
 /** One town and package that needs a customer notice. */
 export type NoticePair = { town: TownId; tier: Tier };
 

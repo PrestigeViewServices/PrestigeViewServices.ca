@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { getCrewSession } from "@/lib/crew-app";
 import { rateLimit, tooMany } from "@/lib/rate-limit";
 import { ackDispatch, listAcks, publishedDispatch } from "@/lib/pass-advisor/server/store";
+import { sectionsWithoutMoney } from "@/lib/pass-advisor/text";
 import type { CrewDispatchPayload, CrewDispatchSection } from "@/components/crew/dispatch-card";
 
 export const runtime = "nodejs";
@@ -33,7 +34,11 @@ function isMoneySection(title: string): boolean {
   return title.trim().toLowerCase().startsWith("money");
 }
 
-/** The stored sections cut down to a title and lines of text, without the money block. */
+/**
+ * The stored sections cut down to a title and lines of text, without the
+ * money: no money block, and no line with a dollar amount in any other
+ * section (the same rule as the group chat text).
+ */
 function crewSections(raw: unknown): CrewDispatchSection[] {
   if (!Array.isArray(raw)) return [];
   const out: CrewDispatchSection[] = [];
@@ -44,7 +49,7 @@ function crewSections(raw: unknown): CrewDispatchSection[] {
     if (isMoneySection(title)) continue;
     out.push({ title, lines: (lines as unknown[]).filter((l): l is string => typeof l === "string") });
   }
-  return out;
+  return sectionsWithoutMoney(out);
 }
 
 /** What one crew member is allowed to see right now. */

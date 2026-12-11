@@ -1,4 +1,4 @@
-import type { Config, Flag, Phase, PlannedPass, Plan, Range, SnowEvent, SnowType, Status, Tier, TierCall, TownId, TownOutlook, TownPlan } from "./types";
+import type { Config, Flag, Phase, PlannedPass, Plan, Range, RouteSet, SnowEvent, SnowType, Status, Tier, TierCall, TownId, TownOutlook, TownPlan } from "./types";
 import { TIERS, TOWNS } from "./types";
 import { addDays, fmtDay, fmtDayTime, fmtDuration, fmtTime, hhmm, inLocalWindow, localParts, localYmd, nextLocal } from "./time";
 
@@ -634,6 +634,63 @@ export function dispatchText(plan: Plan, config: Config, opts: DispatchOpts): st
   return noDashes(out.join("\n"));
 }
 
+/** The one section that can carry street addresses: the salt add-on stops. */
+const SALT_TITLE = "Salting list";
+const titleKey = (title: string) => (typeof title === "string" ? title.trim().toLowerCase() : "");
+
+/**
+ * The sections with the Salting list taken out. It is the only section that
+ * holds customer street addresses, so this is what is kept once a storm is
+ * closed: the record of the plan stays, the addresses do not.
+ */
+export function withoutSaltAddresses(sections: DispatchSection[]): DispatchSection[] {
+  return (Array.isArray(sections) ? sections : []).filter((s) => titleKey(s?.title) !== titleKey(SALT_TITLE));
+}
+
+/**
+ * The group chat text with its SALTING LIST part cut out, for text stored
+ * before the addresses were left out of it. A part starts at a title in
+ * capitals that follows a blank line and runs to the next such title.
+ */
+export function textWithoutSaltList(text: string): string {
+  const lines = (typeof text === "string" ? text : "").split("\n");
+  const isTitle = (i: number) => i > 0 && lines[i - 1].trim() === "" && /^[A-Z][A-Z0-9 ]*$/.test(lines[i]);
+  const out: string[] = [];
+  let skipping = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (isTitle(i)) skipping = lines[i] === SALT_TITLE.toUpperCase();
+    if (!skipping) out.push(lines[i]);
+  }
+  // The blank line that led into the part now leads into the next one. With no next one, it goes too.
+  if (skipping) while (out.length > 0 && out[out.length - 1].trim() === "") out.pop();
+  return out.join("\n");
+}
+
+/**
+ * The sections a crew phone is sent: the same money rule as the group chat
+ * text. No Money section, no assumption that is only about cost or price, and
+ * no line with a dollar amount anywhere else. A "Why" line straight after a
+ * dropped line goes with it, so a reason is never left without its risk. A
+ * section left with no lines is dropped.
+ */
+export function sectionsWithoutMoney(sections: DispatchSection[]): DispatchSection[] {
+  const out: DispatchSection[] = [];
+  for (const s of Array.isArray(sections) ? sections : []) {
+    if (!s || typeof s.title !== "string" || !Array.isArray(s.lines)) continue;
+    if (titleKey(s.title).startsWith(titleKey(MONEY_TITLE))) continue;
+    const drop = titleKey(s.title) === "assumptions" ? isMoneyTalk : hasDollars;
+    const lines: string[] = [];
+    let dropped = false;
+    for (const line of s.lines) {
+      if (typeof line !== "string") continue;
+      dropped = drop(line) || (dropped && /^why\b/i.test(line.trim()));
+      if (!dropped) lines.push(line);
+    }
+    if (lines.length > 0) out.push({ title: s.title, lines });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // The plan in a few plain sentences
 // ---------------------------------------------------------------------------
@@ -896,7 +953,91 @@ export function customerDrafts(plan: Plan, config: Config, now: number): { town:
 // The fact sheet for the AI, and the guard on what comes back
 // ---------------------------------------------------------------------------
 
-function eventFacts(label: string, e: SnowEvent, tz: string): string[] {
+/**
+ * Names on the fact sheet. Customer data stays in our database, and a route
+ * name is something a person typed: it can hold a street or a customer's
+ * name. So the sheet that goes to the AI provider never uses a typed name. A
+ * route is called by the slot that drives it (a unit id or a breakdown slot
+ * code) and its package set, and a walkway route by its town. The dispatch
+ * for the office and the crews keeps the typed names: that text stays with us.
+ */
+function aiSetWords(config: Config, town: TownId, set: RouteSet): string {
+  if (set === "platinum") return "Platinum only";
+  if (set === "silver_bronze") return "Silver + Bronze";
+  return config.tiers?.platinum?.towns?.includes(town) ? "Gold + Platinum" : "Gold";
+}
+
+/** "TR1 Gold + Platinum", "TR5M Silver + Bronze", "PET-A Gold + Platinum". */
+const aiRouteLabel = (config: Config, town: TownId, slot: string, set: RouteSet): string => tidy(`${slot} ${aiSetWords(config, town, set)}`);
+
+/** Walkway routes by id: "Petawawa walkways", or "Petawawa walkways 2" when a town has more than one. */
+function aiWalkwayLabels(plan: Plan, config: Config): Map<string, string> {
+  const byTown: Record<TownId, string[]> = { petawawa: [], pembroke: [] };
+  const seen = new Set<string>();
+  const add = (id: string, town: TownId) => {
+    if (seen.has(id) || !byTown[town]) return;
+    seen.add(id);
+    byTown[town].push(id);
+  };
+  for (const w of config.walkways?.routes ?? []) add(w.id, w.town);
+  for (const town of TOWNS) for (const w of plan.towns[town]?.walkways ?? []) add(w.routeId, w.town);
+  const labels = new Map<string, string>();
+  for (const town of TOWNS) {
+    byTown[town].forEach((id, i) => labels.set(id, `${townName(town, config)} walkways${byTown[town].length > 1 ? ` ${i + 1}` : ""}`));
+  }
+  return labels;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The engine writes typed names into some of its sentences ("Maple run takes
+ * 3 h 50 min", "the Main Street walkways crew"). This returns the function
+ * every engine sentence goes through on its way to the fact sheet: it swaps
+ * each typed route or walkway name for its generated label and tidies the
+ * line. All names are swapped in one sweep, longest first, so a label that was
+ * just put in is never matched again. A name that is an everyday word ("Gold")
+ * is swapped wherever that word stands alone: keeping the name in is the one
+ * thing this must never do.
+ */
+function aiNameScrubber(plan: Plan, config: Config, walkLabels: Map<string, string>): (text: string | null | undefined) => string {
+  const swaps = new Map<string, string>();
+  const labels = new Set<string>();
+  const add = (name: string | null | undefined, label: string) => {
+    labels.add(label);
+    // Engine text may already have had its long dashes replaced, so both spellings are looked for.
+    for (const typed of [tidy(name), tidy(noDashes(tidy(name)))]) {
+      const key = typed.toLowerCase();
+      if (key !== "" && key !== label.toLowerCase() && !swaps.has(key)) swaps.set(key, label);
+    }
+  };
+  // The plan first: its sentences were written with the names it carries. Then the settings as they are now.
+  for (const town of TOWNS) {
+    const tp = plan.towns[town];
+    for (const p of tp?.passes ?? []) for (const u of p.units) for (const r of u.routes) add(r.name, aiRouteLabel(config, u.town ?? town, u.slot, r.set));
+    for (const w of tp?.walkways ?? []) add(w.name, walkLabels.get(w.routeId) ?? `${townName(w.town ?? town, config)} walkways`);
+  }
+  for (const r of config.routes ?? []) add(r.name, aiRouteLabel(config, r.town, r.slot, r.set));
+  for (const w of config.walkways?.routes ?? []) add(w.name, walkLabels.get(w.id) ?? `${townName(w.town, config)} walkways`);
+  if (swaps.size === 0) return tidy;
+  // A generated label already in a sentence is read whole and left as it is, so a typed name that is the
+  // start of one ("TR1 Gold" inside "TR1 Gold + Platinum") cannot cut it in two. A typed name always wins.
+  for (const label of labels) if (!swaps.has(label.toLowerCase())) swaps.set(label.toLowerCase(), label);
+
+  const names = [...swaps.keys()].sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
+  const scan = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map((n) => escapeRe(n).replace(/ /g, "\\s+")).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  // A match with no label cannot happen, and if it ever did the name still must not go out.
+  return (text) => tidy((text ?? "").replace(scan, (found: string) => swaps.get(tidy(found).toLowerCase()) ?? "a route"));
+}
+
+/** Who a shift belongs to, without a typed name: a unit id, or "The Petawawa walkways shovelling crew". */
+function aiShiftWho(who: string, walkLabels: Map<string, string>): string {
+  if (!who.startsWith("shovel:")) return who;
+  const label = walkLabels.get(who.slice("shovel:".length));
+  return label ? `The ${label} shovelling crew` : "The shovelling crew";
+}
+
+function eventFacts(label: string, e: SnowEvent, tz: string, say: (text: string | null | undefined) => string): string[] {
   const t = (at: number | null) => (at == null ? "not known" : fmtDayTime(at, tz));
   const lines = [
     `${label} start: ${t(e.startAt)}`,
@@ -905,7 +1046,7 @@ function eventFacts(label: string, e: SnowEvent, tz: string): string[] {
     `${label} snow falling now: ${yesNo(e.ongoing)}`,
     `${label} total snow: low ${cm(e.totalCm.low)}, likely ${cm(e.totalCm.likely)}, high ${cm(e.totalCm.high)}`,
     `${label} plan number: ${cm(e.planCm)}`,
-    `${label} plan basis: ${tidy(e.planBasis)}`,
+    `${label} plan basis: ${say(e.planBasis)}`,
     `${label} fallen so far: ${cm(e.fallenCm)}`,
     `${label} still to come: ${cm(e.toGoCm)}`,
     `${label} peak rate: ${n1(e.peakRateCmH)} cm an hour, at ${t(e.peakAt)}`,
@@ -931,12 +1072,20 @@ function eventFacts(label: string, e: SnowEvent, tz: string): string[] {
  * The complete fact sheet handed to the AI: every number it may use, as
  * labelled lines, built only from the plan, the settings and the weather
  * outlook. It holds no customer data of any kind: no names, no addresses, no
- * salt list, no yard address. Same inputs, same sheet.
+ * salt list (only how many salt customers a town has), no yard address, and no
+ * note a person typed. Routes and walkway routes go by a generated label
+ * (unit or slot plus package set, or the town), never by the name typed for
+ * them, and typed names inside engine sentences are swapped for the same
+ * labels. Public alert text is public and stays as written. Same inputs, same
+ * sheet.
  */
 export function aiFacts(plan: Plan, config: Config, outlooks: Record<TownId, TownOutlook>): string {
   const tz = config.timezone;
   const r = config.rules;
   const t = (at: number | null) => (at == null ? "not known" : fmtDayTime(at, tz));
+  const walkLabels = aiWalkwayLabels(plan, config);
+  /** Every sentence the engine wrote goes through here: typed names out, one tidy line. */
+  const say = aiNameScrubber(plan, config, walkLabels);
   const L: string[] = [];
 
   L.push("SCOUT FACT SHEET");
@@ -974,10 +1123,10 @@ export function aiFacts(plan: Plan, config: Config, outlooks: Record<TownId, Tow
     L.push("", townName(town, config).toUpperCase());
     L.push(`Status: ${STATUS_WORD[tp.status]}`);
     L.push(`Phase: ${PHASE_WORD[tp.phase]}`);
-    L.push(`Headline: ${tidy(tp.headline)}`);
-    L.push(`Status reason: ${tidy(tp.statusReason)}`);
+    L.push(`Headline: ${say(tp.headline)}`);
+    L.push(`Status reason: ${say(tp.statusReason)}`);
     L.push(`Confidence: ${tp.confidence.level}, ${whole(tp.confidence.score)} out of 100`);
-    for (const reason of tp.confidence.reasons) L.push(`Confidence reason: ${tidy(reason)}`);
+    for (const reason of tp.confidence.reasons) L.push(`Confidence reason: ${say(reason)}`);
 
     for (const w of outlook?.windows ?? []) {
       L.push(`${w.label === "next24" ? "Next 24 hours" : "24 to 48 hours"}: snow low ${cm(w.snowCm.low)}, likely ${cm(w.snowCm.likely)}, high ${cm(w.snowCm.high)}; rain ${mm(w.rainMm)}; freezing rain ${mm(w.freezingRainMm)}; low ${w.minC == null ? "not known" : deg(w.minC)}; high ${w.maxC == null ? "not known" : deg(w.maxC)}; gusts ${w.maxGustKph == null ? "not known" : kph(w.maxGustKph)}`);
@@ -989,47 +1138,47 @@ export function aiFacts(plan: Plan, config: Config, outlooks: Record<TownId, Tow
       L.push(`Ice without snow: freezing rain ${mm(outlook.standaloneIce.freezingRainMm)}, starts ${t(outlook.standaloneIce.startAt)}, refreeze ${t(outlook.standaloneIce.refreezeAt)}`);
     }
 
-    if (tp.event) L.push(...eventFacts("Event", tp.event, tz));
+    if (tp.event) L.push(...eventFacts("Event", tp.event, tz, say));
     else L.push("Event: none");
-    tp.laterEvents.forEach((later, i) => L.push(...eventFacts(`Later event ${i + 1}`, later, tz)));
+    tp.laterEvents.forEach((later, i) => L.push(...eventFacts(`Later event ${i + 1}`, later, tz, say)));
 
     for (const c of tp.tiers) {
-      L.push(`${cap(c.tier)}: ${c.serviced ? "serviced" : "not serviced"}, ${plural(c.passes, "pass", "passes")} (${tp.passes.filter((p) => p.tiers.includes(c.tier)).length} in the pass list), trigger ${cm(c.triggerCm)}, high end crosses the trigger only: ${yesNo(c.highCrossesOnly)}. ${tidy(c.reason)}`);
+      L.push(`${cap(c.tier)}: ${c.serviced ? "serviced" : "not serviced"}, ${plural(c.passes, "pass", "passes")} (${tp.passes.filter((p) => p.tiers.includes(c.tier)).length} in the pass list), trigger ${cm(c.triggerCm)}, high end crosses the trigger only: ${yesNo(c.highCrossesOnly)}. ${say(c.reason)}`);
     }
 
     L.push(`Passes planned: ${tp.passes.length}, still to do: ${openPasses(tp).length}`);
     for (const p of tp.passes) {
-      L.push(`Pass: ${tidy(p.label)}; for ${tierNames(p.tiers)}; report ${t(p.reportAt)}; wheels roll ${t(p.rollAt)}; finish ${t(p.finishAt)}; clear by ${p.deadlineAt == null ? "no deadline" : t(p.deadlineAt)}; late ${p.late ? `yes, by ${whole(p.lateByMin)} minutes (${fmtDuration(p.lateByMin)})` : "no"}; snow down at roll ${cm(p.depthAtRollCm)}; snow still falling ${yesNo(p.snowStillFalling)}; done ${yesNo(p.done)}`);
-      L.push(`Pass reason: ${tidy(p.reason)}`);
+      L.push(`Pass: ${say(p.label)}; for ${tierNames(p.tiers)}; report ${t(p.reportAt)}; wheels roll ${t(p.rollAt)}; finish ${t(p.finishAt)}; clear by ${p.deadlineAt == null ? "no deadline" : t(p.deadlineAt)}; late ${p.late ? `yes, by ${whole(p.lateByMin)} minutes (${fmtDuration(p.lateByMin)})` : "no"}; snow down at roll ${cm(p.depthAtRollCm)}; snow still falling ${yesNo(p.snowStillFalling)}; done ${yesNo(p.done)}`);
+      L.push(`Pass reason: ${say(p.reason)}`);
       for (const u of p.units) {
         L.push(`Unit ${u.unit}${u.slot !== u.unit ? ` covering ${u.slot}` : ""}: rolls ${t(u.rollAt)}, finishes ${t(u.finishAt)}, ${whole(u.minutes)} minutes (${fmtDuration(u.minutes)})`);
         for (const route of u.routes) {
-          L.push(`Route ${tidy(route.name)}: ${t(route.startAt)} to ${t(route.finishAt)}, ${whole(route.minutes)} minutes (${fmtDuration(route.minutes)}), ${plural(route.stops, "driveway", "driveways")}`);
+          L.push(`Route ${aiRouteLabel(config, u.town ?? town, u.slot, route.set)}: ${t(route.startAt)} to ${t(route.finishAt)}, ${whole(route.minutes)} minutes (${fmtDuration(route.minutes)}), ${plural(route.stops, "driveway", "driveways")}`);
         }
       }
     }
 
     L.push(`Salt call: ${tp.salt.recommended ? "yes" : "no"}; causes ${tp.salt.causes.length > 0 ? tp.salt.causes.map((c) => CAUSE_WORD[c] ?? c.replace(/_/g, " ")).join(", ") : "none"}; best time to apply ${t(tp.salt.applyAt)}; salt add-on customers ${tp.salt.customers}; clear the slush before ${t(tp.salt.slushClearBy)}`);
-    L.push(`Salt reason: ${tidy(tp.salt.reason)}`);
+    L.push(`Salt reason: ${say(tp.salt.reason)}`);
     L.push(`City plow expected: ${t(tp.ridge.cityPlowExpectedAt)}; ridge return pass ${yesNo(tp.ridge.returnPass)}`);
-    if (tidy(tp.ridge.note) !== "") L.push(`Ridge note: ${tidy(tp.ridge.note)}`);
+    if (tidy(tp.ridge.note) !== "") L.push(`Ridge note: ${say(tp.ridge.note)}`);
     for (const w of tp.walkways) {
-      L.push(`Walkways ${tidy(w.name)}: ${w.serviced ? "going out" : "not going out"}; report ${t(w.reportAt)}; start ${t(w.startAt)}; finish ${t(w.finishAt)}; ${w.minutes == null ? "time not known" : `${whole(w.minutes)} minutes (${fmtDuration(w.minutes)})`}; ${plural(w.stops, "stop", "stops")}. ${tidy(w.reason)}`);
+      L.push(`Walkways ${walkLabels.get(w.routeId) ?? `${townName(w.town ?? town, config)} walkways`}: ${w.serviced ? "going out" : "not going out"}; report ${t(w.reportAt)}; start ${t(w.startAt)}; finish ${t(w.finishAt)}; ${w.minutes == null ? "time not known" : `${whole(w.minutes)} minutes (${fmtDuration(w.minutes)})`}; ${plural(w.stops, "stop", "stops")}. ${say(w.reason)}`);
     }
     L.push(`On-call stops that still fit: ${tp.onCallCapacity}`);
-    for (const f of tp.flags) L.push(`Flag (${LEVEL_WORD[f.level]}, ${f.code}): ${tidy(f.text)} Why: ${tidy(f.why)}`);
+    for (const f of tp.flags) L.push(`Flag (${LEVEL_WORD[f.level]}, ${f.code}): ${say(f.text)} Why: ${say(f.why)}`);
   }
 
   L.push("", "CREW");
   for (const s of plan.crew.shifts) {
-    L.push(`Shift ${shiftWho(s.who, plan, config)} (${townName(s.town, config)}): report ${t(s.reportAt)}, end ${t(s.endAt)}, ${hoursOf(s.hours)} planned, limit ${hoursOf(s.limitHours)}, over the limit ${yesNo(s.overLimit)}`);
+    L.push(`Shift ${aiShiftWho(s.who, walkLabels)} (${townName(s.town, config)}): report ${t(s.reportAt)}, end ${t(s.endAt)}, ${hoursOf(s.hours)} planned, limit ${hoursOf(s.limitHours)}, over the limit ${yesNo(s.overLimit)}`);
   }
-  L.push(`Second crew needed: ${yesNo(plan.crew.secondCrew.needed)}. ${tidy(plan.crew.secondCrew.reason)}`);
+  L.push(`Second crew needed: ${yesNo(plan.crew.secondCrew.needed)}. ${say(plan.crew.secondCrew.reason)}`);
 
   const m = plan.money;
   L.push("", "MONEY");
   L.push(`Every cost counted: ${yesNo(m.complete)}`);
-  for (const missing of m.missing) L.push(`Not counted: ${tidy(missing)}`);
+  for (const missing of m.missing) L.push(`Not counted: ${say(missing)}`);
   L.push(`Operator hours: ${n1(m.operatorHours)}`);
   L.push(`Operator cost: ${money(m.operatorCostCents)}`);
   L.push(`Fuel cost: ${money(m.fuelCostCents)}`);
@@ -1042,15 +1191,15 @@ export function aiFacts(plan: Plan, config: Config, outlooks: Record<TownId, Tow
   L.push(`On-call stops booked: ${m.onCall.booked}, room for ${m.onCall.capacity} more`);
   L.push(`On-call revenue booked: ${money(m.onCall.bookedRevenueCents.low)} to ${money(m.onCall.bookedRevenueCents.high)}`);
   L.push(`On-call revenue if every free slot sells: ${money(m.onCall.potentialRevenueCents.low)} to ${money(m.onCall.potentialRevenueCents.high)}`);
-  L.push(`On-call advice: ${tidy(m.onCall.advice)}`);
+  L.push(`On-call advice: ${say(m.onCall.advice)}`);
   L.push(`Salt revenue: ${money(m.saltRevenueCents)}`);
   L.push(`Net for the event: ${m.netCents < 0 ? `a loss of ${money(-m.netCents)}` : money(m.netCents)}`);
   L.push(`Pays for itself: ${yesNo(m.paysForItself)}`);
-  L.push(`Verdict: ${tidy(m.verdict)}`);
+  L.push(`Verdict: ${say(m.verdict)}`);
 
   if (plan.assumptions.length > 0) {
     L.push("", "ASSUMPTIONS");
-    for (const a of plan.assumptions) L.push(tidy(a));
+    for (const a of plan.assumptions) L.push(say(a));
   }
   return noDashes(L.join("\n"));
 }

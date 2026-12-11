@@ -4,6 +4,7 @@ import type { Config, RouteConfig } from "../lib/pass-advisor/types";
 import { DEFAULT_CONFIG, blankRoutes, cloneConfig } from "../lib/pass-advisor/defaults";
 import { mergeConfig, validateConfig } from "../lib/pass-advisor/config-validate";
 import { ROUTES_CSV_HEADER, parseRoutesCsv, routesToCsv } from "../lib/pass-advisor/routes-csv";
+import { makeConfig as makeFixtureConfig } from "./fixtures/pass-advisor-config";
 
 // Every route, unit and number below is made up for the tests.
 
@@ -463,6 +464,65 @@ test("an unknown time zone is refused", () => {
   assert.deepEqual(problemsAfter((c) => { c.timezone = "Mars/Olympus"; }), ['The time zone "Mars/Olympus" is not a time zone this server knows.']);
 });
 
+test("settings saved before the freezing drizzle minimum existed get the starting value", () => {
+  const saved = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+  delete saved.rules.ice.minHourlyMm;
+  saved.rules.ice.freezingRainMm = 0.4;
+  const merged = mergeConfig(saved);
+  assert.equal(merged.rules.ice.minHourlyMm, 0.1);
+  assert.equal(merged.rules.ice.freezingRainMm, 0.4);
+  assert.deepEqual(validateConfig(merged), []);
+});
+
+test("a saved freezing drizzle minimum is kept, including 0", () => {
+  for (const value of [0, 0.25, 5]) {
+    const saved = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+    saved.rules.ice.minHourlyMm = value;
+    assert.equal(mergeConfig(saved).rules.ice.minHourlyMm, value);
+    assert.deepEqual(validateConfig(mergeConfig(saved)), []);
+  }
+});
+
+test("the freezing drizzle minimum must be between 0 and 5 mm", () => {
+  assert.deepEqual(problemsAfter((c) => { c.rules.ice.minHourlyMm = -0.1; }), ["The smallest hourly amount that counts as freezing rain must be 0 mm or more."]);
+  assert.deepEqual(problemsAfter((c) => { c.rules.ice.minHourlyMm = 6; }), ["The smallest hourly amount that counts as freezing rain must be 5 mm or less."]);
+  assert.deepEqual(problemsAfter((c) => { c.rules.ice.minHourlyMm = Number.NaN; }), ["The smallest hourly amount that counts as freezing rain must be a number."]);
+});
+
+test("settings saved before the winter season start existed get the starting value", () => {
+  const saved = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+  delete saved.rules.saltSeasonStart;
+  const merged = mergeConfig(saved);
+  assert.equal(merged.rules.saltSeasonStart, "08-01");
+  assert.deepEqual(validateConfig(merged), []);
+});
+
+test("a saved winter season start is kept, written with two digits each", () => {
+  for (const [saved, kept] of [["10-15", "10-15"], ["9-5", "09-05"], [" 07-01 ", "07-01"]]) {
+    const raw = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+    raw.rules.saltSeasonStart = saved;
+    assert.equal(mergeConfig(raw).rules.saltSeasonStart, kept, saved);
+  }
+});
+
+test("a saved winter season start that cannot be read falls back to the starting value", () => {
+  for (const bad of ["August 1", "13-01", "02-30", "02-29", "00-10", "", 801, null]) {
+    const raw = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+    raw.rules.saltSeasonStart = bad;
+    assert.equal(mergeConfig(raw).rules.saltSeasonStart, "08-01", String(bad));
+  }
+});
+
+test("a winter season start that is not a month and day every year has is refused", () => {
+  const refused = ["The winter season start must be a month and day like 08-01 (August 1), on a day every year has."];
+  for (const bad of ["8-1", "August 1", "13-01", "04-31", "02-29", ""]) {
+    assert.deepEqual(problemsAfter((c) => { c.rules.saltSeasonStart = bad; }), refused, bad);
+  }
+  for (const good of ["08-01", "01-01", "12-31", "02-28"]) {
+    assert.deepEqual(problemsAfter((c) => { c.rules.saltSeasonStart = good; }), [], good);
+  }
+});
+
 test("several problems are all listed, one line each", () => {
   const problems = problemsAfter((c) => { c.tiers.gold.triggerCm = 0; c.rules.shadowEvents = 99; c.units[0].id = ""; });
   assert.ok(problems.length >= 3);
@@ -472,4 +532,224 @@ test("several problems are all listed, one line each", () => {
 
 test("merged garbage always passes the checks, because it is the defaults", () => {
   assert.deepEqual(validateConfig(mergeConfig("garbage")), []);
+});
+
+// ---------------------------------------------------------------------------
+// Routes CSV: text a spreadsheet would run as a formula, and the row limit
+// ---------------------------------------------------------------------------
+
+/** The first route of the starting table with another name and unit. All made up. */
+function oneRoute(name: string, slot = "TR1"): RouteConfig[] {
+  return [{ ...blankRoutes()[0], name, slot }];
+}
+
+test("a route name a spreadsheet would run as a formula is written with a single quote in front", () => {
+  for (const [name, cell] of [
+    ["=SUM(A1:A9)", "'=SUM(A1:A9)"],
+    ["+1 made-up route", "'+1 made-up route"],
+    ["-made-up route", "'-made-up route"],
+    ["@made-up", "'@made-up"],
+  ]) {
+    const line = routesToCsv(oneRoute(name)).split("\n")[1];
+    assert.ok(line.startsWith(`${cell},TR1,`), `${name} gave ${line}`);
+  }
+});
+
+test("a formula with a comma or a quote mark in it is guarded and then quoted", () => {
+  const line = routesToCsv(oneRoute('=HYPERLINK("made-up","x")')).split("\n")[1];
+  assert.ok(line.startsWith(`"'=HYPERLINK(""made-up"",""x"")",TR1,`), line);
+});
+
+test("a name that starts with a tab or a carriage return is guarded too", () => {
+  assert.ok(routesToCsv(oneRoute("\t=1+1")).split("\n")[1].startsWith(`"'\t=1+1",TR1,`));
+  assert.ok(routesToCsv(oneRoute("\r=1+1")).startsWith(`${HEADER}\n"'\r=1+1",TR1,`));
+});
+
+test("an ordinary name is written as it is, with no quote in front", () => {
+  for (const name of ["TR1 Gold + Platinum", "North loop - east side", "Route 7 = long one", "'Round the lake"]) {
+    const line = routesToCsv(oneRoute(name)).split("\n")[1];
+    assert.ok(line.startsWith(`${name},TR1,`), line);
+  }
+});
+
+test("numbers are never given a quote in front", () => {
+  const lines = routesToCsv(filledRoutes()).split("\n").slice(1).filter((l) => l !== "");
+  assert.ok(lines.length > 0);
+  for (const line of lines) assert.doesNotMatch(line, /'/);
+});
+
+test("a unit a spreadsheet would run as a formula is guarded as well", () => {
+  const line = routesToCsv(oneRoute("Made-up route", "=TR1")).split("\n")[1];
+  assert.ok(line.startsWith("Made-up route,'=TR1,"), line);
+});
+
+test("an export with guarded names reads back with the names it started with", () => {
+  const names = ["=SUM(A1:A9)", "+1 made-up route", "-made-up route", "@made-up", '=HYPERLINK("made-up","x")', "'Round the lake", "'=already quoted", "''=twice quoted", "Plain made-up route"];
+  const routes = names.map((name) => oneRoute(name)[0]);
+  const back = parseRoutesCsv(routesToCsv(routes));
+  assert.deepEqual(back.errors, []);
+  assert.deepEqual(back.routes.map((r) => r.name), names);
+});
+
+test("a guarded unit reads back as the unit it was", () => {
+  const back = parseRoutesCsv(routesToCsv(oneRoute("Made-up route", "-TR9")));
+  assert.deepEqual(back.errors, []);
+  assert.equal(back.routes[0].slot, "-TR9");
+});
+
+test("a typed name that only starts with an apostrophe keeps it on import", () => {
+  const csv = `${HEADER}\n'Round the lake,TR1,Petawawa,Gold + Platinum,0,5,0,0,3,,,no\n`;
+  assert.equal(parseRoutesCsv(csv).routes[0].name, "'Round the lake");
+});
+
+test("a file with more than 500 rows is refused whole, in plain words", () => {
+  const row = "Made-up route,TR1,Petawawa,Gold + Platinum,0,5,0,0,3,,,no";
+  const tooMany = parseRoutesCsv(`${HEADER}\n${Array(501).fill(row).join("\n")}\n`);
+  assert.deepEqual(tooMany.routes, []);
+  assert.deepEqual(tooMany.errors, ["The file has 501 rows under the column names, and a route table can have 500 at most. Check that it is the right file. Nothing was imported."]);
+  assert.deepEqual(tooMany.warnings, []);
+});
+
+test("a file with exactly 500 rows is read", () => {
+  const row = "Made-up route,TR1,Petawawa,Gold + Platinum,0,5,0,0,3,,,no";
+  const full = parseRoutesCsv(`${HEADER}\n${Array(500).fill(row).join("\n")}\n`);
+  assert.deepEqual(full.errors, []);
+  assert.equal(full.routes.length, 500);
+});
+
+// ---------------------------------------------------------------------------
+// validateConfig: upper limits
+// ---------------------------------------------------------------------------
+
+const LONG = "x".repeat(81);
+const JUST_FITS = "x".repeat(80);
+
+test("the made-up settings the other tests run on have no problems", () => {
+  assert.deepEqual(validateConfig(makeFixtureConfig()), []);
+});
+
+test("more than 200 routes is refused with one line, not one line per route", () => {
+  const problems = problemsAfter((c) => {
+    c.routes = Array.from({ length: 201 }, (_, i) => ({ ...c.routes[0], id: `made-up-${i}`, name: `Made-up route ${i}` }));
+  });
+  assert.deepEqual(problems, ["There are 201 routes. Scout can keep 200 at most."]);
+});
+
+test("exactly 200 routes is allowed", () => {
+  const problems = problemsAfter((c) => {
+    c.routes = Array.from({ length: 200 }, (_, i) => ({ ...c.routes[0], id: `made-up-${i}`, name: `Made-up route ${i}` }));
+  });
+  assert.deepEqual(problems, []);
+});
+
+test("a huge route table is refused quickly: routes past the limit are not looked at", () => {
+  const problems = problemsAfter((c) => {
+    c.routes = Array.from({ length: 5000 }, (_, i) => ({ ...c.routes[0], id: "", name: `Made-up route ${i}`, km: -1 }));
+  });
+  assert.equal(problems[0], "There are 5000 routes. Scout can keep 200 at most.");
+  assert.ok(problems.length <= 1 + 200 * 2, `${problems.length} lines`);
+});
+
+test("more than 50 units is refused", () => {
+  const problems = problemsAfter((c) => {
+    const first = c.units[0];
+    c.units = [...c.units, ...Array.from({ length: 51 - c.units.length }, (_, i) => ({ ...first, id: `MADE-UP-${i}` }))];
+  });
+  assert.deepEqual(problems, ["There are 51 units. Scout can keep 50 at most."]);
+});
+
+test("more than 50 walkway routes is refused", () => {
+  const problems = problemsAfter((c) => {
+    const first = c.walkways.routes[0];
+    c.walkways.routes = Array.from({ length: 51 }, (_, i) => ({ ...first, id: `made-up-walk-${i}`, name: `Made-up walkway ${i}` }));
+  });
+  assert.deepEqual(problems, ["There are 51 walkway routes. Scout can keep 50 at most."]);
+});
+
+test("a route name over 80 characters is refused without repeating it", () => {
+  const problems = problemsAfter((c) => { c.routes[0].name = LONG; });
+  assert.deepEqual(problems, ["Route 1 name must be 80 characters or fewer."]);
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].name = JUST_FITS; }), []);
+});
+
+test("a route id over 80 characters is refused", () => {
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].id = LONG; }), [`${DEFAULT_CONFIG.routes[0].name} id must be 80 characters or fewer.`]);
+});
+
+test("a unit name over 80 characters is refused without repeating it", () => {
+  const problems = problemsAfter((c) => { c.units[0].id = LONG; });
+  assert.ok(problems.includes("Unit 1 name must be 80 characters or fewer."));
+  for (const line of problems) assert.ok(line.length < 200, line);
+});
+
+test("a unit model over 80 characters is refused", () => {
+  assert.deepEqual(problemsAfter((c) => { c.units[0].model = LONG; }), [`${DEFAULT_CONFIG.units[0].id} model must be 80 characters or fewer.`]);
+});
+
+test("a route assigned to an overlong unit is named with the unit cut short", () => {
+  const problems = problemsAfter((c) => { c.routes[0].slot = "y".repeat(500); c.routes[0].breakdown = false; });
+  const name = DEFAULT_CONFIG.routes[0].name;
+  assert.deepEqual(problems, [`${name} unit must be 80 characters or fewer.`, `${name} is assigned to ${"y".repeat(80)}..., which is not one of the units.`]);
+});
+
+test("a walkway route name or id over 80 characters is refused", () => {
+  assert.deepEqual(problemsAfter((c) => { c.walkways.routes[0].name = LONG; }), ["Walkway route 1 name must be 80 characters or fewer."]);
+  assert.deepEqual(problemsAfter((c) => { c.walkways.routes[0].id = LONG; }), [`${DEFAULT_CONFIG.walkways.routes[0].name} id must be 80 characters or fewer.`]);
+});
+
+test("a town name over 80 characters is refused", () => {
+  assert.deepEqual(problemsAfter((c) => { c.towns.pembroke.name = LONG; }), ["The Pembroke town name must be 80 characters or fewer."]);
+});
+
+test("the yard address may be up to 200 characters and no more", () => {
+  assert.deepEqual(problemsAfter((c) => { c.yard.address = "x".repeat(200); }), []);
+  assert.deepEqual(problemsAfter((c) => { c.yard.address = "x".repeat(201); }), ["The yard address must be 200 characters or fewer."]);
+});
+
+test("an overlong time zone is refused without printing all of it", () => {
+  const problems = problemsAfter((c) => { c.timezone = "z".repeat(5000); });
+  assert.deepEqual(problems, [`The time zone "${"z".repeat(80)}..." is not a time zone this server knows.`]);
+});
+
+test("stops on a route are capped at 5000 for each package", () => {
+  const name = DEFAULT_CONFIG.routes[0].name;
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].stops.gold = 5001; }), [`${name} Gold stops must be 5000 or less.`]);
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].stops.gold = 5000; }), []);
+});
+
+test("stops on a walkway route are capped at 5000", () => {
+  const name = DEFAULT_CONFIG.walkways.routes[0].name;
+  assert.deepEqual(problemsAfter((c) => { c.walkways.routes[0].stops = 5001; }), [`${name} stops must be 5000 or less.`]);
+});
+
+test("a route distance is capped at 2000 km", () => {
+  const name = DEFAULT_CONFIG.routes[0].name;
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].km = 2000.5; }), [`${name} distance must be 2000 km or less.`]);
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].km = 2000; }), []);
+});
+
+test("every minutes setting is capped at 10000", () => {
+  const route = DEFAULT_CONFIG.routes[0].name;
+  const walk = DEFAULT_CONFIG.walkways.routes[0].name;
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].minPerDriveway = 10001; }), [`${route} minutes per driveway must be 10000 or less, or left blank.`]);
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].totalMinutes = 10001; }), [`${route} total route minutes must be 10000 or less, or left blank.`]);
+  assert.deepEqual(problemsAfter((c) => { c.walkways.routes[0].minPerStop = 10001; }), [`${walk} minutes per stop must be 10000 or less, or left blank.`]);
+  assert.deepEqual(problemsAfter((c) => { c.walkways.routes[0].totalMinutes = 10001; }), [`${walk} total minutes must be 10000 or less, or left blank.`]);
+  assert.deepEqual(problemsAfter((c) => { c.money.onCall.minPerStop = 10001; }), ["The minutes one on-call stop adds must be 10000 or less, or left blank."]);
+  assert.deepEqual(problemsAfter((c) => { c.rules.materialStartShiftMin = 10001; }), ["The start time change that counts as a material change must be 10000 minutes or less."]);
+  assert.deepEqual(problemsAfter((c) => { c.routes[0].totalMinutes = 10000; c.routes[0].minPerDriveway = 10000; c.rules.materialStartShiftMin = 10000; }), []);
+});
+
+test("an hourly cost is capped at $10,000 an hour", () => {
+  const unit = DEFAULT_CONFIG.units[0].id;
+  assert.deepEqual(problemsAfter((c) => { c.units[0].operatorCostCentsPerHour = 1_000_001; }), [`${unit} operator cost per hour must be $10,000 or less.`]);
+  assert.deepEqual(problemsAfter((c) => { c.units[0].fuelCostCentsPerHour = 1_000_001; }), [`${unit} fuel cost per hour must be $10,000 or less.`]);
+  assert.deepEqual(problemsAfter((c) => { c.walkways.costCentsPerHour = 1_000_001; }), ["The shovelling crew cost per hour must be $10,000 or less."]);
+  assert.deepEqual(problemsAfter((c) => { c.units[0].operatorCostCentsPerHour = 1_000_000; c.walkways.costCentsPerHour = 12_000; }), []);
+});
+
+test("an hourly cost may still be blank, and still cannot be negative", () => {
+  const unit = DEFAULT_CONFIG.units[0].id;
+  assert.deepEqual(problemsAfter((c) => { c.units[0].operatorCostCentsPerHour = null; }), []);
+  assert.deepEqual(problemsAfter((c) => { c.units[0].operatorCostCentsPerHour = -1; }), [`${unit} operator cost per hour cannot be negative.`]);
 });

@@ -293,6 +293,43 @@ test("A clock time that does not exist is refused in plain words", () => {
   assert.deepEqual(result.config, DEFAULT_CONFIG);
 });
 
+test("The winter season start is stored as MM-DD however the month and day were typed", () => {
+  for (const typed of ["09-15", "9-15", "09/15", " 9 / 15 "]) {
+    const result = one("ice", { "rules.saltSeasonStart": typed });
+    assert.deepEqual(result.problems, [], typed);
+    assert.equal(result.config.rules.saltSeasonStart, "09-15", typed);
+  }
+});
+
+test("A winter season start that is not a day every year has is refused in plain words", () => {
+  for (const typed of ["September", "13-01", "02-29", "31-12"]) {
+    const result = one("ice", { "rules.saltSeasonStart": typed });
+    assert.deepEqual(result.problems, [`Winter season starts must be a month and day like 08-01 (August 1), on a day every year has. "${typed}" is not one.`]);
+    assert.deepEqual(result.config, DEFAULT_CONFIG);
+  }
+  assert.deepEqual(one("ice", { "rules.saltSeasonStart": "  " }).problems, ["Winter season starts cannot be left blank."]);
+});
+
+test("The Ice and salt section has the freezing drizzle minimum and the winter season start, each with a hint", () => {
+  const fields = sectionFields("ice", DEFAULT_CONFIG);
+  const drizzle = fields.find((f) => f.name === "rules.ice.minHourlyMm");
+  assert.equal(drizzle?.label, "Smallest amount in one hour that counts as freezing rain");
+  assert.equal(drizzle?.value, "0.1");
+  assert.match(drizzle?.hint ?? "", /drizzle/);
+  const season = fields.find((f) => f.name === "rules.saltSeasonStart");
+  assert.equal(season?.label, "Winter season starts");
+  assert.equal(season?.value, "08-01");
+  assert.match(season?.hint ?? "", /Reservations made on or after this date count for this winter's salt list\./);
+});
+
+test("The freezing drizzle minimum can be set to 0 to count every trace, and cannot be left blank", () => {
+  const zero = one("ice", { "rules.ice.minHourlyMm": "0" });
+  assert.deepEqual(zero.problems, []);
+  assert.equal(zero.config.rules.ice.minHourlyMm, 0);
+  assert.deepEqual(validateConfig(zero.config), []);
+  assert.deepEqual(one("ice", { "rules.ice.minHourlyMm": "" }).problems, ["Smallest amount in one hour that counts as freezing rain cannot be left blank."]);
+});
+
 test("A share is typed as a percent and stored as a share from 0 to 1", () => {
   assert.equal(sectionFieldMap("forecast", DEFAULT_CONFIG)["rules.confidence.disagreeShare"], "30");
   const result = one("forecast", { "rules.confidence.disagreeShare": "40%", "rules.confidence.singleSourceBand": "12.5" });

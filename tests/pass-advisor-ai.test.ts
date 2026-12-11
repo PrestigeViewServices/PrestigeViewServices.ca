@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 
 import type { AiReply, NoticePair, TextCheck } from "../lib/pass-advisor/ai-shared";
 import {
-  AI_EFFORT, AI_MAX_TOKENS, AI_SYSTEM_PROMPT, NOTICE_MAX_CHARS,
-  buildAiRequest, hasClockTime, mentionsMoney, parseAiReply, screenAiReply,
+  AI_DAILY_ATTEMPT_CAP, AI_EFFORT, AI_MAX_TOKENS, AI_SYSTEM_PROMPT, NOTICE_MAX_CHARS,
+  aiAttemptGate, buildAiRequest, hasClockTime, mentionsMoney, parseAiReply, screenAiReply,
 } from "../lib/pass-advisor/ai-shared";
 import { SCOUT_SIGN_OFF } from "../lib/pass-advisor/brand";
 import { aiWords } from "../lib/pass-advisor/server/ai";
@@ -745,4 +745,69 @@ test("the log never holds the key, the fact sheet or the model's words", async (
   for (const steps of cases) await withApi(steps, async ({ log }) => { await aiWords(ASK); lines.push(...log); });
   assert.ok(lines.length >= 5);
   for (const line of lines) assert.equal(/made-up-key|FACT SHEET|zebra|\n/.test(line), false, line);
+});
+
+test("the log line for a failed number check gives the count of problems, never their text", async () => {
+  await withApi([{ body: said({ ...FAITHFUL, explanation: `${FAITHFUL.explanation} Expect 47 cm by the weekend.` }) }], async ({ log }) => {
+    assert.equal(await aiWords(ASK), null);
+    assert.equal(log.length, 1);
+    assert.match(log[0], /^Scout AI: the explanation failed the number check and was not used \(\d+ problems?\)$/);
+    assert.doesNotMatch(log[0], /47|weekend|not in the plan/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The daily cap on asking the model
+// ---------------------------------------------------------------------------
+
+test("the daily cap on asking the model is 40", () => {
+  assert.equal(AI_DAILY_ATTEMPT_CAP, 40);
+});
+
+test("the first try of the day is allowed and counted as one", () => {
+  assert.deepEqual(aiAttemptGate(null, "2027-01-12"), { allowed: true, next: { day: "2027-01-12", count: 1 } });
+});
+
+test("each allowed try adds one to today's count", () => {
+  assert.deepEqual(aiAttemptGate({ day: "2027-01-12", count: 7 }, "2027-01-12"), { allowed: true, next: { day: "2027-01-12", count: 8 } });
+});
+
+test("the last try under the cap is allowed and the next one is refused", () => {
+  const last = aiAttemptGate({ day: "2027-01-12", count: AI_DAILY_ATTEMPT_CAP - 1 }, "2027-01-12");
+  assert.deepEqual(last, { allowed: true, next: { day: "2027-01-12", count: AI_DAILY_ATTEMPT_CAP } });
+  assert.deepEqual(aiAttemptGate(last.next, "2027-01-12"), { allowed: false, next: { day: "2027-01-12", count: AI_DAILY_ATTEMPT_CAP } });
+});
+
+test("a refused try does not push the count up", () => {
+  const over = aiAttemptGate({ day: "2027-01-12", count: 500 }, "2027-01-12");
+  assert.deepEqual(over, { allowed: false, next: { day: "2027-01-12", count: 500 } });
+});
+
+test("a new day starts the count again", () => {
+  const full = { day: "2027-01-12", count: AI_DAILY_ATTEMPT_CAP };
+  assert.equal(aiAttemptGate(full, "2027-01-12").allowed, false);
+  assert.deepEqual(aiAttemptGate(full, "2027-01-13"), { allowed: true, next: { day: "2027-01-13", count: 1 } });
+});
+
+test("exactly the cap's number of tries is allowed in one day", () => {
+  let counter: { day: string; count: number } | null = null;
+  let allowed = 0;
+  for (let i = 0; i < AI_DAILY_ATTEMPT_CAP + 10; i++) {
+    const gate = aiAttemptGate(counter, "2027-01-12");
+    if (gate.allowed) allowed++;
+    counter = gate.next;
+  }
+  assert.equal(allowed, AI_DAILY_ATTEMPT_CAP);
+});
+
+test("a stored counter that cannot be read counts as no tries yet", () => {
+  const fresh = { allowed: true, next: { day: "2027-01-12", count: 1 } };
+  for (const bad of ["garbage", 12, [], {}, { day: "2027-01-12" }, { day: 5, count: 3 }, { day: "2027-01-12", count: "many" }, { day: "2027-01-12", count: Number.NaN }]) {
+    assert.deepEqual(aiAttemptGate(bad as unknown as null, "2027-01-12"), fresh, JSON.stringify(bad));
+  }
+});
+
+test("a stored count that is negative or a fraction is read as a whole number, 0 or more", () => {
+  assert.deepEqual(aiAttemptGate({ day: "2027-01-12", count: -3 }, "2027-01-12").next, { day: "2027-01-12", count: 1 });
+  assert.deepEqual(aiAttemptGate({ day: "2027-01-12", count: 2.9 }, "2027-01-12").next, { day: "2027-01-12", count: 3 });
 });

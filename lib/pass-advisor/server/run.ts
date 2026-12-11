@@ -2,6 +2,8 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { getDb } from "@/lib/db";
 import { notifyOwner } from "@/lib/notify";
 import { recordNotification } from "@/lib/admin-notifications";
+import { aiAttemptGate } from "../ai-shared";
+import type { AiAttemptCounter } from "../ai-shared";
 import { SCOUT_NAME, SCOUT_PATH } from "../brand";
 import { comparePlans } from "../diff";
 import { buildPlan } from "../engine";
@@ -11,7 +13,7 @@ import {
 } from "../run-shared";
 import type { ClosedStormWindow, FeedKey, StoredPull, Words } from "../run-shared";
 import { checkAiText, customerDrafts, explainPlan } from "../text";
-import { HOUR, MINUTE } from "../time";
+import { HOUR, MINUTE, localYmd } from "../time";
 import { TOWNS } from "../types";
 import type { Config, Plan, PlanChange, PlanSignature, PullResult, TownId, TownOutlook } from "../types";
 import { applyOfficialConditions, pullDueMinutes, stitchSeries } from "../weather-parse";
@@ -271,11 +273,40 @@ async function wordsFor(a: {
   });
   if (carried) return carried;
   if (!shouldTryAi({ signature: plan.signature, material: a.change.material === true, haveAiWords: false })) return rules;
+  if (!(await aiTryAllowed(now, config.timezone))) return rules;
   try {
     const ai = await aiWords({ plan, config, outlooks, now });
     return ai ? mergeAiWords(rules, ai) : rules;
   } catch {
     return rules;
+  }
+}
+
+/** The settings row that counts how many times the model was asked today. */
+const AI_ATTEMPTS_KEY = "aiAttempts";
+
+/**
+ * The daily cap on asking the model. Counts this try and says whether it may
+ * go ahead. With the AI off nothing is counted. A counter that cannot be read
+ * or written never stops a run: the try is allowed.
+ */
+async function aiTryAllowed(now: number, tz: string): Promise<boolean> {
+  if (!(process.env.ANTHROPIC_API_KEY ?? "").trim()) return true;
+  try {
+    const db = getDb();
+    if (!db) return true;
+    const row = await db.snowSetting.findUnique({ where: { key: AI_ATTEMPTS_KEY } });
+    const gate = aiAttemptGate((row?.value ?? null) as unknown as AiAttemptCounter | null, localYmd(now, tz));
+    if (!gate.allowed) return false;
+    const value = toJson(gate.next);
+    await db.snowSetting.upsert({
+      where: { key: AI_ATTEMPTS_KEY },
+      create: { key: AI_ATTEMPTS_KEY, value, updatedBy: SCOUT_NAME },
+      update: { value, updatedBy: SCOUT_NAME },
+    });
+    return true;
+  } catch {
+    return true;
   }
 }
 

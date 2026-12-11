@@ -16,6 +16,8 @@ import {
   pullDueMinutes,
   stitchSeries,
 } from "../lib/pass-advisor/weather-parse";
+import { buildOutlook } from "../lib/pass-advisor/weather-shared";
+import { buildPlan } from "../lib/pass-advisor/engine";
 
 /**
  * The weather parsers, with no network.
@@ -225,6 +227,87 @@ test("the temperature at which rain freezes comes from the settings", () => {
   config.rules.liquidToSnow.rainFreezesAtOrBelowC = -1;
   assert.equal(oneHour({ temp: -0.5, rain: 1, precip: 1, water: 0 }, config).rainMm, 1);
   assert.equal(oneHour({ temp: -1, rain: 1, precip: 1, water: 0 }, config).freezingRainMm, 1);
+});
+
+test("a trace of drizzle below the hourly minimum is not freezing rain, and is not moved to plain rain either", () => {
+  const h = oneHour({ temp: -2, precip: 0.05, rain: 0.05, water: 0 });
+  assert.equal(h.freezingRainMm, 0);
+  assert.equal(h.rainMm, 0);
+  assert.equal(h.precipMm, 0.05);
+});
+
+test("an hour with the hourly minimum or more counts as freezing rain", () => {
+  assert.equal(cfg.rules.ice.minHourlyMm, 0.1);
+  assert.equal(oneHour({ temp: -2, precip: 0.1, rain: 0.1, water: 0 }).freezingRainMm, 0.1);
+  assert.equal(oneHour({ temp: -2, precip: 0.3, rain: 0.3, water: 0 }).freezingRainMm, 0.3);
+  assert.equal(oneHour({ temp: -2, precip: 0.09, rain: 0.09, water: 0 }).freezingRainMm, 0);
+});
+
+test("the hourly minimum for freezing rain comes from the settings", () => {
+  const strict = cloneConfig(cfg);
+  strict.rules.ice.minHourlyMm = 0.5;
+  assert.equal(oneHour({ temp: -2, precip: 0.3, rain: 0.3, water: 0 }, strict).freezingRainMm, 0);
+  assert.equal(oneHour({ temp: -2, precip: 0.5, rain: 0.5, water: 0 }, strict).freezingRainMm, 0.5);
+  const everyTrace = cloneConfig(cfg);
+  everyTrace.rules.ice.minHourlyMm = 0;
+  assert.equal(oneHour({ temp: -2, precip: 0.03, rain: 0.03, water: 0 }, everyTrace).freezingRainMm, 0.03);
+});
+
+test("a trace under a freezing drizzle weather code is left out the same way", () => {
+  const h = oneHour({ temp: 0.8, precip: 0.05, rain: 0.05, water: 0, code: 56 });
+  assert.equal(h.freezingRainMm, 0);
+  assert.equal(h.rainMm, 0);
+});
+
+test("a trace of drizzle above freezing is still plain rain", () => {
+  const h = oneHour({ temp: 2, precip: 0.05, rain: 0.05, water: 0, code: 51 });
+  assert.equal(h.rainMm, 0.05);
+  assert.equal(h.freezingRainMm, 0);
+});
+
+test("the snow in an hour with a trace of freezing drizzle is still counted", () => {
+  const h = oneHour({ temp: -4, precip: 1.05, rain: 0.05, water: 1 });
+  assert.ok(h.snowCm > 0);
+  assert.equal(h.freezingRainMm, 0);
+  assert.equal(h.rainMm, 0);
+});
+
+/** The outlook and the plan for Petawawa from a made-up night: every hour cold, with this much drizzle. Salt customers are on the list. */
+function drizzleNight(mmEachHour: number, hours: number) {
+  const config = cloneConfig(cfg);
+  const now = T0 - HOUR;
+  const series = parseOpenMeteo(fakeReply(Array.from({ length: hours }, () => ({ temp: -2, precip: mmEachHour, rain: mmEachHour, water: 0, wind: 5, gust: 10 }))), "petawawa", now, config);
+  const outlook = buildOutlook({ now, town: "petawawa", config, series, alerts: [], measurements: [] });
+  const quiet = buildOutlook({ now, town: "pembroke", config, series: [], alerts: [], measurements: [] });
+  const plan = buildPlan({ now, config, outlooks: { petawawa: outlook, pembroke: quiet }, down: [], donePassIds: [], onCall: [], saltCustomers: { petawawa: 10, pembroke: 0 } });
+  return { outlook, salt: plan.towns.petawawa.salt };
+}
+
+test("a whole night of drizzle below the hourly minimum never adds up to an ice call", () => {
+  // 0.03 to 0.07 mm an hour for 12 hours is 0.36 to 0.84 mm in all, well over the 0.2 mm salt threshold if it were counted.
+  for (const mm of [0.03, 0.05, 0.07]) {
+    const night = drizzleNight(mm, 12);
+    assert.equal(night.outlook.standaloneIce, null, `${mm} mm an hour`);
+    assert.equal(night.outlook.windows[0].freezingRainMm, 0, `${mm} mm an hour`);
+    assert.equal(night.outlook.events.length, 0, `${mm} mm an hour`);
+    assert.equal(night.salt.recommended, false, `${mm} mm an hour`);
+  }
+});
+
+test("hours at the hourly minimum do add up to an ice call", () => {
+  const night = drizzleNight(0.1, 4);
+  assert.equal(night.outlook.standaloneIce?.freezingRainMm, 0.4);
+  assert.equal(night.salt.recommended, true);
+  assert.ok(night.salt.causes.includes("freezing_rain"));
+});
+
+test("with the hourly minimum set to 0 the same drizzle is counted again", () => {
+  const config = cloneConfig(cfg);
+  config.rules.ice.minHourlyMm = 0;
+  const now = T0 - HOUR;
+  const series = parseOpenMeteo(fakeReply(Array.from({ length: 12 }, () => ({ temp: -2, precip: 0.05, rain: 0.05, water: 0 }))), "petawawa", now, config);
+  const outlook = buildOutlook({ now, town: "petawawa", config, series, alerts: [], measurements: [] });
+  assert.equal(outlook.standaloneIce?.freezingRainMm, 0.6);
 });
 
 test("a freezing drizzle or freezing rain weather code makes the liquid freezing rain even above 0 C", () => {

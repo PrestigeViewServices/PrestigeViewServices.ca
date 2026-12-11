@@ -247,6 +247,26 @@ function isTimeZone(tz: string): boolean {
 }
 
 /**
+ * Upper limits on the settings. No real route table comes near them: they are
+ * here so a slip of the keyboard or a wrong file cannot save a table too big
+ * to plan with or to show.
+ */
+const LIMITS = {
+  routes: 200,
+  units: 50,
+  walkwayRoutes: 50,
+  /** Names, ids and other typed text. */
+  textChars: 80,
+  addressChars: 200,
+  /** Stops of one package on one route, and stops on one walkway route. */
+  stops: 5000,
+  km: 2000,
+  minutes: 10000,
+  /** An hourly cost: $10,000, kept in cents. */
+  hourlyCents: 1_000_000,
+};
+
+/**
  * Everything wrong with a set of settings, in plain English, one line each.
  * An empty list means the settings are fine to save. Messages name the setting
  * the way the owner would: "Gold trigger must be more than 0 cm."
@@ -265,14 +285,29 @@ export function validateConfig(config: Config): string[] {
     if (o.max != null && v > o.max) { say(`${name} must be ${o.max}${u} or less.`); return false; }
     return true;
   };
-  /** A setting the owner may leave blank: blank is fine, otherwise it must be more than 0 (or, for money, not negative). */
-  const blankOr = (v: unknown, name: string, unit: string, kind: "positive" | "money"): boolean => {
+  /** A setting the owner may leave blank: blank is fine, otherwise it must be more than 0 (or, for money, not negative), and no more than `max` when one is given. */
+  const blankOr = (v: unknown, name: string, unit: string, kind: "positive" | "money", max?: number): boolean => {
     if (v === null) return true;
     if (!isNum(v)) { say(`${name} must be a number, or left blank.`); return false; }
     if (kind === "money" && v < 0) { say(`${name} cannot be negative.`); return false; }
     if (kind === "positive" && v <= 0) { say(`${name} must be more than 0${unit === "" ? "" : ` ${unit}`}, or left blank.`); return false; }
+    if (max != null && v > max) { say(`${name} must be ${max}${unit === "" ? "" : ` ${unit}`} or less, or left blank.`); return false; }
     return true;
   };
+  /** An hourly cost: blank, or from $0 up to the limit. Kept in cents, named in dollars. */
+  const hourly = (v: unknown, name: string): void => {
+    if (blankOr(v, name, "", "money") && isNum(v) && v > LIMITS.hourlyCents) {
+      say(`${name} must be $${(LIMITS.hourlyCents / 100).toLocaleString("en-CA")} or less.`);
+    }
+  };
+  /** Typed text no longer than the limit. Text that is not there at all is another check's job. Returns true when fine. */
+  const short = (v: unknown, name: string, max: number = LIMITS.textChars): boolean => {
+    if (typeof v !== "string" || v.length <= max) return true;
+    say(`${name} must be ${max} characters or fewer.`);
+    return false;
+  };
+  /** Typed text cut down for a message, so one overlong value cannot fill the screen. */
+  const brief = (s: string): string => (s.length > LIMITS.textChars ? `${s.slice(0, LIMITS.textChars)}...` : s);
   const clock = (v: unknown, name: string): boolean => {
     if (isClock(v)) return true;
     say(`${name} must be a clock time like 07:00.`);
@@ -282,12 +317,14 @@ export function validateConfig(config: Config): string[] {
   const rules = config.rules;
 
   // Time zone and towns
-  if (typeof config.timezone !== "string" || !isTimeZone(config.timezone)) say(`The time zone "${String(config.timezone)}" is not a time zone this server knows.`);
+  if (typeof config.timezone !== "string" || !isTimeZone(config.timezone)) say(`The time zone "${brief(String(config.timezone))}" is not a time zone this server knows.`);
+  short(config.yard?.address, "The yard address", LIMITS.addressChars);
   for (const town of TOWNS) {
     const t = config.towns[town];
-    const name = t && typeof t.name === "string" && t.name.trim() !== "" ? t.name : cap(town);
+    const name = t && typeof t.name === "string" && t.name.trim() !== "" && t.name.length <= LIMITS.textChars ? t.name : cap(town);
     if (!t) { say(`${name} is missing from the towns.`); continue; }
     if (typeof t.name !== "string" || t.name.trim() === "") say(`${cap(town)} needs a name.`);
+    short(t.name, `The ${cap(town)} town name`);
     range(t.lat, `${name} latitude`, "", { min: -90, max: 90 });
     range(t.lon, `${name} longitude`, "", { min: -180, max: 180 });
     range(t.travelFromYardMin, `${name} travel time from the yard`, "minutes", { min: 0, max: 240 });
@@ -383,18 +420,23 @@ export function validateConfig(config: Config): string[] {
   const nearOk = range(rules.pull?.nearEventMin, "The near-event weather pull", "minutes", { min: 15, max: 720 });
   if (normalOk && nearOk && rules.pull.nearEventMin > rules.pull.normalMin) say("The near-event weather pull cannot be slower than the normal weather pull.");
   range(rules.pull?.nearEventHours, "The near-event window for weather pulls", "hours", { min: 0 });
-  range(rules.materialStartShiftMin, "The start time change that counts as a material change", "minutes", { min: 0 });
+  range(rules.materialStartShiftMin, "The start time change that counts as a material change", "minutes", { min: 0, max: LIMITS.minutes });
   range(rules.shadowEvents, "The number of shadow mode events", "", { min: 0, max: 20, whole: true });
   range(rules.routeSpeedKph, "The route road speed", "km/h", { over0: true });
   if (!isMonthDay(rules.saltSeasonStart)) say("The winter season start must be a month and day like 08-01 (August 1), on a day every year has.");
 
   // Units
-  const units = Array.isArray(config.units) ? config.units : [];
-  if (units.length === 0) say("There are no units. Add at least one tractor.");
+  const allUnits = Array.isArray(config.units) ? config.units : [];
+  if (allUnits.length === 0) say("There are no units. Add at least one tractor.");
+  if (allUnits.length > LIMITS.units) say(`There are ${allUnits.length} units. Scout can keep ${LIMITS.units} at most.`);
+  // Past the limit the rest are not looked at: the count above is the problem to fix.
+  const units = allUnits.slice(0, LIMITS.units);
   const unitIds = new Set<string>();
   units.forEach((u, i) => {
     const id = typeof u?.id === "string" ? u.id.trim() : "";
     if (id === "") { say(`Unit ${i + 1} has no name.`); return; }
+    if (!short(id, `Unit ${i + 1} name`)) return;
+    short(u.model, `${id} model`);
     if (unitIds.has(id)) say(`The unit name ${id} is used more than once.`);
     unitIds.add(id);
     if (!isTown(u.town)) say(`${id} needs a home town.`);
@@ -402,53 +444,64 @@ export function validateConfig(config: Config): string[] {
     if (blankOr(u.maxShiftHours, `${id} shift limit`, "hours", "positive") && u.maxShiftHours != null && capOk && u.maxShiftHours > rules.hardShiftCapHours) {
       say(`${id} shift limit (${u.maxShiftHours} hours) cannot be more than the hard shift cap (${rules.hardShiftCapHours} hours).`);
     }
-    blankOr(u.operatorCostCentsPerHour, `${id} operator cost per hour`, "", "money");
-    blankOr(u.fuelCostCentsPerHour, `${id} fuel cost per hour`, "", "money");
+    hourly(u.operatorCostCentsPerHour, `${id} operator cost per hour`);
+    hourly(u.fuelCostCentsPerHour, `${id} fuel cost per hour`);
   });
 
   // Routes
   const routeIds = new Set<string>();
-  (Array.isArray(config.routes) ? config.routes : []).forEach((r, i) => {
-    const name = typeof r?.name === "string" && r.name.trim() !== "" ? r.name : `Route ${i + 1}`;
+  const allRoutes = Array.isArray(config.routes) ? config.routes : [];
+  if (allRoutes.length > LIMITS.routes) say(`There are ${allRoutes.length} routes. Scout can keep ${LIMITS.routes} at most.`);
+  allRoutes.slice(0, LIMITS.routes).forEach((r, i) => {
+    const nameOk = short(r?.name, `Route ${i + 1} name`);
+    const name = nameOk && typeof r?.name === "string" && r.name.trim() !== "" ? r.name : `Route ${i + 1}`;
     if (typeof r?.id !== "string" || r.id.trim() === "") say(`${name} has no id.`);
+    else if (!short(r.id, `${name} id`)) { /* said above */ }
     else if (routeIds.has(r.id)) say(`The route id ${r.id} is used more than once.`);
     else routeIds.add(r.id);
     if (!isTown(r?.town)) say(`${name} needs a town.`);
     if (!isSet(r?.set)) say(`${name} needs a route set: Platinum only, Gold + Platinum or Silver + Bronze.`);
     const slot = typeof r?.slot === "string" ? r.slot : "";
+    short(slot, `${name} unit`);
     if (r?.breakdown) {
       if (!BREAKDOWN_SLOTS.includes(slot)) say(`${name} is a breakdown route, so its unit must be PET-A, PET-B or PEM-1.`);
     } else if (!unitIds.has(slot)) {
-      say(`${name} is assigned to ${slot === "" ? "no unit" : slot}, which is not one of the units.`);
+      say(`${name} is assigned to ${slot === "" ? "no unit" : brief(slot)}, which is not one of the units.`);
     }
     for (const tier of TIERS) {
       const n = r?.stops?.[tier];
       if (!isNum(n) || !Number.isInteger(n) || n < 0) say(`${name} ${cap(tier)} stops must be a whole number, 0 or more.`);
+      else if (n > LIMITS.stops) say(`${name} ${cap(tier)} stops must be ${LIMITS.stops} or less.`);
     }
-    range(r?.km, `${name} distance`, "km", { min: 0 });
-    blankOr(r?.minPerDriveway, `${name} minutes per driveway`, "", "positive");
-    blankOr(r?.totalMinutes, `${name} total route minutes`, "", "positive");
+    range(r?.km, `${name} distance`, "km", { min: 0, max: LIMITS.km });
+    blankOr(r?.minPerDriveway, `${name} minutes per driveway`, "", "positive", LIMITS.minutes);
+    blankOr(r?.totalMinutes, `${name} total route minutes`, "", "positive", LIMITS.minutes);
   });
 
   // Walkways
   const walk = config.walkways;
   const walkIds = new Set<string>();
-  (Array.isArray(walk?.routes) ? walk.routes : []).forEach((w, i) => {
-    const name = typeof w?.name === "string" && w.name.trim() !== "" ? w.name : `Walkway route ${i + 1}`;
+  const allWalkways = Array.isArray(walk?.routes) ? walk.routes : [];
+  if (allWalkways.length > LIMITS.walkwayRoutes) say(`There are ${allWalkways.length} walkway routes. Scout can keep ${LIMITS.walkwayRoutes} at most.`);
+  allWalkways.slice(0, LIMITS.walkwayRoutes).forEach((w, i) => {
+    const nameOk = short(w?.name, `Walkway route ${i + 1} name`);
+    const name = nameOk && typeof w?.name === "string" && w.name.trim() !== "" ? w.name : `Walkway route ${i + 1}`;
     if (typeof w?.id !== "string" || w.id.trim() === "") say(`${name} has no id.`);
+    else if (!short(w.id, `${name} id`)) { /* said above */ }
     else if (walkIds.has(w.id)) say(`The walkway route id ${w.id} is used more than once.`);
     else walkIds.add(w.id);
     if (!isTown(w?.town)) say(`${name} needs a town.`);
     if (!isNum(w?.stops) || !Number.isInteger(w.stops) || w.stops < 0) say(`${name} stops must be a whole number, 0 or more.`);
-    blankOr(w?.minPerStop, `${name} minutes per stop`, "", "positive");
-    blankOr(w?.totalMinutes, `${name} total minutes`, "", "positive");
+    else if (w.stops > LIMITS.stops) say(`${name} stops must be ${LIMITS.stops} or less.`);
+    blankOr(w?.minPerStop, `${name} minutes per stop`, "", "positive", LIMITS.minutes);
+    blankOr(w?.totalMinutes, `${name} total minutes`, "", "positive", LIMITS.minutes);
   });
   range(walk?.startAfterRollMin, "The shovelling crew start after the tractors roll", "minutes", { min: 0, max: 240 });
   range(walk?.triggerCm, "The walkway trigger", "cm", { over0: true, max: 50 });
   if (blankOr(walk?.maxShiftHours, "The shovelling crew shift limit", "hours", "positive") && walk.maxShiftHours != null && capOk && walk.maxShiftHours > rules.hardShiftCapHours) {
     say(`The shovelling crew shift limit (${walk.maxShiftHours} hours) cannot be more than the hard shift cap (${rules.hardShiftCapHours} hours).`);
   }
-  blankOr(walk?.costCentsPerHour, "The shovelling crew cost per hour", "", "money");
+  hourly(walk?.costCentsPerHour, "The shovelling crew cost per hour");
   blankOr(walk?.crewSize, "The shovelling crew size", "", "positive");
 
   // Money
@@ -464,7 +517,7 @@ export function validateConfig(config: Config): string[] {
   money(onCall?.duringFromCents, "The on-call price while crews are out");
   for (const size of SIZES) blankOr(onCall?.sizeFactor?.[size], `The on-call size factor for ${size.replace(/_/g, " ")}`, "", "positive");
   range(onCall?.openHoursBefore, "How early on-call booking opens", "hours", { min: 0 });
-  blankOr(onCall?.minPerStop, "The minutes one on-call stop adds", "", "positive");
+  blankOr(onCall?.minPerStop, "The minutes one on-call stop adds", "", "positive", LIMITS.minutes);
   blankOr(config.money?.salt?.priceCentsPerApplication, "The salt price per application", "", "money");
   blankOr(config.money?.salt?.costCentsPerApplication, "The salt cost per application", "", "money");
 

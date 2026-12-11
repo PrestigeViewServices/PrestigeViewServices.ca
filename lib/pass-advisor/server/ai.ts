@@ -175,7 +175,8 @@ export async function aiWords(a: { plan: Plan; config: Config; outlooks: Record<
 
     const screened = screenAiReply(reply, wanted, (text) => checkAiText(noDashes(text), a.plan, a.config, a.outlooks));
     if (!screened.words) {
-      warn(`the explanation failed the number check and was not used: ${screened.problems.join("; ")}`);
+      const count = screened.problems.length;
+      warn(`the explanation failed the number check and was not used (${count} ${count === 1 ? "problem" : "problems"})`);
       return null;
     }
     if (screened.dropped.length) warn(`customer notices left out, the rule-written drafts stand: ${screened.dropped.join("; ")}`);

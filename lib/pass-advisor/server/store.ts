@@ -10,7 +10,7 @@ import {
   nextDispatchVersion, patchStormState, planPassCount, routeHistory, seasonStartAt,
 } from "../run-shared";
 import type { FeedLast } from "../run-shared";
-import { dispatchSections, dispatchText } from "../text";
+import { dispatchSections, dispatchText, textWithoutSaltList, withoutSaltAddresses } from "../text";
 import { HOUR } from "../time";
 import { TOWNS } from "../types";
 import type { ActualLog, Config, EventReview, Measurement, Observation, OfficialForecast, Plan, PlanChange, PlanSignature, TownId, TownOutlook } from "../types";
@@ -397,7 +397,8 @@ export async function approveStorm(stormId: string, runId: string, by: string, n
     runId: run.id,
     plan: run.plan,
     sections: dispatchSections(run.plan, config, opts),
-    text: dispatchText(run.plan, config, opts),
+    // The text is the copy for the group chat. It is built without the salt list, so a street address never goes into a chat.
+    text: dispatchText(run.plan, config, { outlooks: run.outlooks, shadow: false }),
   };
   await db.snowStorm.update({ where: { id: stormId }, data: { dispatch: toJson(snapshot), publishedAt: new Date(now) } });
   await logCrm(db, actorOf(by), stormRef(stormId), "dispatch_approved", `Approved the plan for ${row.label}: dispatch version ${snapshot.version} is now showing to the crews.`, { runId: run.id, version: snapshot.version });
@@ -426,11 +427,12 @@ export async function logActual(stormId: string, actual: ActualLog, by: string):
 
 /**
  * Closes a storm: compares the last plan with what was really done, stores
- * the review, and takes the dispatch out of the crew app. Then the learning
+ * the review, takes the dispatch out of the crew app, and drops the salt
+ * add-on addresses from the frozen dispatch it keeps. Then the learning
  * loop: each route with a real time this storm gets its minutes per driveway
  * worked out again from its real times in this and earlier closed storms, and
- * the settings are updated when there is enough to go on. Nothing else in the
- * settings is touched.
+ * the settings are updated when there is enough to go on and the result
+ * passes the settings checks. Nothing else in the settings is touched.
  */
 export async function closeStorm(stormId: string, by: string, now: number): Promise<{ ok: boolean; error?: string }> {
   const db = getDb();
@@ -449,9 +451,16 @@ export async function closeStorm(stormId: string, by: string, now: number): Prom
   const config = saved ?? cloneConfig(DEFAULT_CONFIG);
   const costCents = Math.round(plan.money?.totalCostCents ?? 0);
   const review = reviewEvent({ eventId: storm.id, plan, actual: storm.actual, config, costCents });
+  // The salt add-on addresses are only needed while the storm is worked: the frozen dispatch is kept without them.
+  const kept: DispatchSnapshot | null = storm.dispatch
+    ? { ...storm.dispatch, sections: withoutSaltAddresses(storm.dispatch.sections), text: textWithoutSaltList(storm.dispatch.text) }
+    : null;
   await db.snowStorm.update({
     where: { id: stormId },
-    data: { status: "closed", closedAt: new Date(now), review: toJson(review), costCents, publishedAt: null },
+    data: {
+      status: "closed", closedAt: new Date(now), review: toJson(review), costCents, publishedAt: null,
+      ...(kept ? { dispatch: toJson(kept) } : {}),
+    },
   });
   await logCrm(db, actorOf(by), stormRef(stormId), "storm_closed", `Closed ${row.label}${row.shadow ? " (shadow mode)" : ""}.`);
 
@@ -478,6 +487,12 @@ export async function closeStorm(stormId: string, by: string, now: number): Prom
     route.minPerDriveway = result.value;
   }
   if (learned.length === 0) return { ok: true };
+  // Settings that would not pass the checks are never written. The storm is closed either way.
+  const learnedProblems = validateConfig(config);
+  if (learnedProblems.length > 0) {
+    console.error(`${SCOUT_NAME} did not save the learned route times: the settings would have ${learnedProblems.length} ${learnedProblems.length === 1 ? "problem" : "problems"}.`);
+    return { ok: true };
+  }
   await writeConfig(db, config, SCOUT_NAME);
   for (const l of learned) {
     await logCrm(

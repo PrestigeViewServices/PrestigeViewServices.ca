@@ -359,31 +359,57 @@ test("closing a second storm writes the learned minutes per driveway into the se
   assert.ok(season?.scorecard);
 });
 
-test("salt add-on stops are counted by town from live reservations, addresses only", { skip }, async () => {
+test("salt add-on stops are counted by town from this winter's live reservations, addresses only", { skip }, async () => {
   const base = { phone: "555-0100", drivewayTier: "GOLD" as const, drivewaySize: "TWO_CAR" as const, estimateLowCents: 10000, estimateHighCents: 20000 };
   type Status = "NEW" | "CONTACTED" | "CONFIRMED" | "DECLINED" | "COMPLETED";
-  const rows: { tag: string; streetAddress: string; city: string; saltingAddOn: boolean; status: Status }[] = [
-    { tag: "a", streetAddress: "101 Example Test Lane", city: "Petawawa", saltingAddOn: true, status: "CONFIRMED" },
-    { tag: "b", streetAddress: "202 Made Up Street", city: "PEMBROKE", saltingAddOn: true, status: "COMPLETED" },
-    { tag: "c", streetAddress: "303 Pending Place", city: "Petawawa", saltingAddOn: true, status: "NEW" },
-    { tag: "d", streetAddress: "404 Contacted Court", city: "Petawawa", saltingAddOn: true, status: "CONTACTED" },
-    { tag: "e", streetAddress: "505 Declined Drive", city: "Pembroke", saltingAddOn: true, status: "DECLINED" },
-    { tag: "f", streetAddress: "606 No Salt Road", city: "Pembroke", saltingAddOn: false, status: "CONFIRMED" },
-    { tag: "g", streetAddress: "707 Elsewhere Avenue", city: "Testville", saltingAddOn: true, status: "CONFIRMED" },
+  // The test clock is January 12, 2027 and the season starts on August 1: this winter began at midnight on August 1, 2026.
+  const thisWinter = at("2026-10-05", "10:00");
+  const rows: { tag: string; streetAddress: string; city: string; saltingAddOn: boolean; status: Status; madeAt: number }[] = [
+    { tag: "a", streetAddress: "101 Example Test Lane", city: "Petawawa", saltingAddOn: true, status: "CONFIRMED", madeAt: thisWinter },
+    { tag: "b", streetAddress: "202 Made Up Street", city: "PEMBROKE", saltingAddOn: true, status: "COMPLETED", madeAt: thisWinter },
+    { tag: "c", streetAddress: "303 Pending Place", city: "Petawawa", saltingAddOn: true, status: "NEW", madeAt: thisWinter },
+    { tag: "d", streetAddress: "404 Contacted Court", city: "Petawawa", saltingAddOn: true, status: "CONTACTED", madeAt: thisWinter },
+    { tag: "e", streetAddress: "505 Declined Drive", city: "Pembroke", saltingAddOn: true, status: "DECLINED", madeAt: thisWinter },
+    { tag: "f", streetAddress: "606 No Salt Road", city: "Pembroke", saltingAddOn: false, status: "CONFIRMED", madeAt: thisWinter },
+    { tag: "g", streetAddress: "707 Elsewhere Avenue", city: "Testville", saltingAddOn: true, status: "CONFIRMED", madeAt: thisWinter },
+    // Inside the season by a hair: made in the first minute of the start day.
+    { tag: "h", streetAddress: "808 First Day Crescent", city: "Pembroke", saltingAddOn: true, status: "CONFIRMED", madeAt: at("2026-08-01", "00:00") },
+    // Outside the season: last winter's reservations, one from the spring and one from the last evening before the start day.
+    { tag: "i", streetAddress: "909 Last Winter Way", city: "Petawawa", saltingAddOn: true, status: "CONFIRMED", madeAt: at("2026-03-10", "10:00") },
+    { tag: "j", streetAddress: "1010 Day Before Drive", city: "Pembroke", saltingAddOn: true, status: "COMPLETED", madeAt: at("2026-07-31", "23:30") },
   ];
-  for (const { tag, ...row } of rows) {
-    await db.winterReservation.create({ data: { ...base, ...row, name: `Test Customer ${tag.toUpperCase()}`, email: `${TEST_EMAIL_START}${tag}@example.invalid` } });
+  for (const { tag, madeAt, ...row } of rows) {
+    await db.winterReservation.create({
+      data: { ...base, ...row, createdAt: new Date(madeAt), name: `Test Customer ${tag.toUpperCase()}`, email: `${TEST_EMAIL_START}${tag}@example.invalid` },
+    });
   }
 
-  const list = await store.saltList();
+  const config = makeConfig();
+  assert.equal(config.rules.saltSeasonStart, "08-01");
+  const list = await store.saltList(NOW, config);
   assert.ok(list.petawawa.includes("101 Example Test Lane"));
   assert.ok(list.pembroke.includes("202 Made Up Street"));
+  assert.ok(list.pembroke.includes("808 First Day Crescent"), "a reservation made on the start day counts for this winter");
   const all = [...list.petawawa, ...list.pembroke];
   for (const out of ["303 Pending Place", "404 Contacted Court", "505 Declined Drive", "606 No Salt Road", "707 Elsewhere Avenue"]) {
     assert.ok(!all.includes(out), `${out} is not a live salt stop`);
   }
+  for (const out of ["909 Last Winter Way", "1010 Day Before Drive"]) {
+    assert.ok(!all.includes(out), `${out} was reserved before this winter's season started`);
+  }
   assert.ok(all.every((line) => !/Test Customer|555-0100|@/.test(line)), "addresses only: no names, phones or emails");
 
-  const counts = await store.saltCounts();
+  const counts = await store.saltCounts(NOW, config);
   assert.deepEqual(counts, { petawawa: list.petawawa.length, pembroke: list.pembroke.length });
+
+  // The start day comes from the settings: with March 1 the spring reservation is this season's too.
+  const early = makeConfig();
+  early.rules.saltSeasonStart = "03-01";
+  const longer = await store.saltList(NOW, early);
+  assert.ok(longer.petawawa.includes("909 Last Winter Way"));
+  assert.ok(longer.pembroke.includes("1010 Day Before Drive"));
+
+  // The same list read the next fall, after the next start day: every one of these is last winter's by then.
+  const nextFall = await store.saltList(at("2027-09-15", "09:00"), config);
+  for (const row of rows) assert.ok(![...nextFall.petawawa, ...nextFall.pembroke].includes(row.streetAddress), `${row.streetAddress} is not on next winter's list`);
 });

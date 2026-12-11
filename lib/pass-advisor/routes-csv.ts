@@ -45,6 +45,21 @@ const SET_TIERS: Record<RouteSet, Tier[]> = { platinum: ["platinum"], gold_plati
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** The most rows under the column names. A route table is a few dozen rows: anything this long is the wrong file. */
+const MAX_ROWS = 500;
+
+/**
+ * Text a spreadsheet would run as a formula when it opens the file: it starts
+ * with =, +, -, @, a tab or a carriage return. `routesToCsv` puts a single
+ * quote in front of such text, and `parseRoutesCsv` takes that one quote off
+ * again, so an export read back in gives the same names. Text that already
+ * starts with single quotes ahead of such a character is guarded too, so the
+ * quote taken off on the way in is always the one put on.
+ */
+const FORMULA_START = /^'*[=+\-@\t\r]/;
+const GUARDED = /^'+[=+\-@\t\r]/;
+const unguard = (s: string) => (GUARDED.test(s) ? s.slice(1) : s);
+
 type Row = { line: number; cells: string[] };
 
 /** Comma, semicolon or tab: whichever the first line with text uses most. */
@@ -152,14 +167,22 @@ function defaultName(slot: string, town: TownId, set: RouteSet, config: Config):
 /**
  * Read a route table from CSV text. The header row is required. Each bad row
  * gives one plain error with its line number and is skipped; nothing at all is
- * imported when the header is wrong. `config` is only used for town names and
- * for knowing which packages are sold where (for the warnings).
+ * imported when the header is wrong, or when the file has more than 500 rows.
+ * `config` is only used for town names and for knowing which packages are sold
+ * where (for the warnings).
  */
 export function parseRoutesCsv(text: string, config: Config = DEFAULT_CONFIG): { routes: RouteConfig[]; errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
   const { rows, unclosedQuoteLine } = splitCsv(typeof text === "string" ? text : "");
   if (rows.length === 0) return { routes: [], errors: ["The file is empty. The first row must be the column names."], warnings };
+  if (rows.length - 1 > MAX_ROWS) {
+    return {
+      routes: [],
+      errors: [`The file has ${rows.length - 1} rows under the column names, and a route table can have ${MAX_ROWS} at most. Check that it is the right file. Nothing was imported.`],
+      warnings: [],
+    };
+  }
 
   // Header: find which position holds which column.
   const header = rows[0];
@@ -203,7 +226,7 @@ export function parseRoutesCsv(text: string, config: Config = DEFAULT_CONFIG): {
       bad.push("it has more columns than the header (a comma inside a name needs quote marks around the name)");
     }
 
-    const slot = get(row, "slot").toUpperCase();
+    const slot = unguard(get(row, "slot")).toUpperCase();
     if (slot === "") bad.push("the unit is blank");
 
     const townText = get(row, "town");
@@ -257,7 +280,7 @@ export function parseRoutesCsv(text: string, config: Config = DEFAULT_CONFIG): {
       continue;
     }
 
-    const name = get(row, "name") || defaultName(slot, town, set, config);
+    const name = unguard(get(row, "name")) || defaultName(slot, town, set, config);
     const baseId = `${slot}-${set}`.toLowerCase();
     const seen = (idCount.get(baseId) ?? 0) + 1;
     idCount.set(baseId, seen);
@@ -287,9 +310,14 @@ export function parseRoutesCsv(text: string, config: Config = DEFAULT_CONFIG): {
   return { routes, errors, warnings };
 }
 
-/** Quote a cell only when it needs it. */
+/**
+ * Quote a cell only when it needs it. Text a spreadsheet would run as a
+ * formula (see FORMULA_START) gets a single quote in front first, so it opens
+ * as plain text. Numbers are written as they are.
+ */
 function csvCell(value: string | number | null): string {
-  const s = value == null ? "" : String(value);
+  const raw = value == null ? "" : String(value);
+  const s = typeof value === "string" && FORMULA_START.test(raw) ? `'${raw}` : raw;
   return /[",;\t\r\n]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

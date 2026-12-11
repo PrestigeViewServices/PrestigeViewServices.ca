@@ -47,6 +47,16 @@ hour, fuel cost per hour for each tractor), then the money section. Until
 then the plan lists what it had to assume, and the cost line says what is not
 counted.
 
+Two settings in the Ice and salt section are worth a look before winter:
+
+- **Smallest amount in one hour that counts as freezing rain** (starts at
+  0.1 mm). Forecasts often show a trace of drizzle on a cold night, and hour
+  after hour those traces used to add up to a salt call. An hour with less
+  than this is left out. Set it to 0 to count every trace.
+- **Winter season starts** (starts at 08-01, August 1). Reservations made on
+  or after this date count for this winter's salt list. Older ones are last
+  winter's and are left off.
+
 ### Routes
 
 Open the Routes tab. Routes are **counts and times only**: how many driveways
@@ -179,6 +189,9 @@ The AI is optional. It is on only when an API key is set on the server.
   come from the rules before the AI is asked.
 - It is sent a **numbers-only fact sheet**: no customer names, no addresses,
   no salt list.
+- On that fact sheet routes are named by unit and set ("TR1 Gold + Platinum",
+  a breakdown route by its slot, walkways by town), never by the name you
+  typed for them. Your own dispatch still shows the names you typed.
 - Its text is **checked against the plan**. If it contains a number that is
   not in the plan, the text is thrown away and the rule-written words are
   shown instead.
@@ -189,8 +202,8 @@ The AI is optional. It is on only when an API key is set on the server.
 
 - Scout does not write to Jobber or QuickBooks, and it does not send email or
   texts to customers.
-- The salting list comes from winter reservations with the salt add-on. It
-  shows street addresses only, in the admin and on the crew sheet.
+- The salting list comes from this winter's reservations with the salt
+  add-on. It shows street addresses only, in the admin and on the crew sheet.
 - The forecast can be wrong. That is why measured snow always wins, and why
   the first events are shadow mode.
 - A long salting list can push the printed sheet onto a third page.

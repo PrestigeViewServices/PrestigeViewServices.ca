@@ -83,7 +83,8 @@ async function pickSheet(storm: StormRecord | null, run: RunRecord | null, confi
   return {
     kind: "draft",
     sections: dispatchSections(run.plan, config, opts),
-    text: dispatchText(run.plan, config, opts),
+    // The text is the copy for the group chat: built without the salt list, so it carries no street address.
+    text: dispatchText(run.plan, config, { outlooks: run.outlooks, shadow }),
     meta: `DRAFT. Not approved and not sent to crews. Plan made ${fmtDayTime(run.plan.generatedAt, tz)}.`,
   };
 }
@@ -173,7 +174,7 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
         )}
         {sheet && (
           <p className="text-[12.5px] leading-snug text-slate-500">
-            The money section is left off the paper. Copy as text gives the whole dispatch, money included. A long salting list can run onto a third page.
+            The money section is left off the paper. Copy as text gives the copy for the group chat: no money and no salt add-on addresses. A long salting list can run onto a third page.
           </p>
         )}
       </div>

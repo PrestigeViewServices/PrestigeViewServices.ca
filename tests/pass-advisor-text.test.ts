@@ -4,7 +4,9 @@ import type { Config, Flag, Money, PassKind, Plan, PlannedPass, RouteSet, SnowEv
 import { DEFAULT_CONFIG, cloneConfig } from "../lib/pass-advisor/defaults";
 import { HOUR, atLocal } from "../lib/pass-advisor/time";
 import type { DispatchOpts } from "../lib/pass-advisor/text";
-import { aiFacts, checkAiText, customerDrafts, dispatchSections, dispatchText, explainPlan, explainSentences, noDashes, safetyNotes } from "../lib/pass-advisor/text";
+import { aiFacts, checkAiText, customerDrafts, dispatchSections, dispatchText, explainPlan, explainSentences, noDashes, safetyNotes, sectionsWithoutMoney, textWithoutSaltList, withoutSaltAddresses } from "../lib/pass-advisor/text";
+import { buildPlan } from "../lib/pass-advisor/engine";
+import { at as fixtureAt, makeConfig as fixtureConfig, makeEvent as fixtureEvent, makeInput } from "./fixtures/pass-advisor-config";
 
 // ---------------------------------------------------------------------------
 // A compact, made-up plan builder. Every number, route and name here is invented for the tests.
@@ -1045,6 +1047,191 @@ test("the fact sheet reads the rules from the settings it is given", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Typed names stay off the fact sheet
+// ---------------------------------------------------------------------------
+
+/** Names a person might type for a route, made up and marked so a leak is easy to spot. Keyed by the starting name. */
+const TYPED: Record<string, string> = {
+  "TR1 Gold + Platinum": "ZZTYPED Maple Street run",
+  "TR2 Gold + Platinum": "ZZTYPED 4417 Birch Crescent loop",
+  "TR1 Silver + Bronze": "ZZTYPED Mrs Example side",
+  "TR2 Silver + Bronze": "ZZTYPED back forty",
+};
+const TYPED_WALK = "ZZTYPED Church Row paths";
+const TYPED_WORDS = /ZZTYPED|Maple|Birch|4417|Example|back forty|Church Row/i;
+
+/**
+ * An ordinary night where every route and walkway route carries a typed name,
+ * in the settings and in the plan, and the engine sentences repeat those names
+ * the way the real engine does (route time, routes not set up, crew hours, assumptions).
+ */
+function typedNames(): Scenario {
+  const s = normalNight();
+  for (const r of s.config.routes) r.name = TYPED[r.name] ?? r.name;
+  for (const w of s.config.walkways.routes) if (w.town === "petawawa") w.name = TYPED_WALK;
+  const town = s.plan.towns.petawawa;
+  for (const p of town.passes) for (const u of p.units) for (const r of u.routes) r.name = TYPED[r.name] ?? r.name;
+  town.walkways[0].name = TYPED_WALK;
+  town.flags.push({
+    level: "critical", code: "NIGHT_WINDOW_TOO_SHORT", town: "petawawa", text: "The night window is too short in Petawawa.",
+    why: `${TYPED["TR1 Gold + Platinum"]} takes 3 h 50 min plus the 30 minute buffer, so it has to roll at Wed 2:35 a.m.`,
+  });
+  town.flags.push({
+    level: "critical", code: "ROUTES_NOT_SET", town: "petawawa", text: "Routes not set up in Petawawa: the times in this plan cannot be trusted.",
+    why: `These routes count as 0 minutes because they have no stops or times yet: ${TYPED["TR2 Silver + Bronze"]}, ${TYPED["TR1 Silver + Bronze"]}. Fill in the route table.`,
+  });
+  s.plan.crew.secondCrew.reason = `Hours already planned: TR1 11.8, TR2 10.7, ${TYPED_WALK} crew 3.7.`;
+  s.plan.assumptions.push(`${TYPED_WALK} has no minutes per stop: using 6 minutes each.`);
+  return s;
+}
+const factLines = (s: Scenario): string[] => aiFacts(s.plan, s.config, s.outlooks).split("\n");
+
+test("the fact sheet never uses a name a person typed for a route or a walkway route", () => {
+  const s = typedNames();
+  assert.match(JSON.stringify(s.plan), /ZZTYPED Maple Street run/);
+  assert.doesNotMatch(aiFacts(s.plan, s.config, s.outlooks), TYPED_WORDS);
+});
+
+test("the fact sheet calls a route by its unit and its package set", () => {
+  const lines = factLines(typedNames());
+  for (const label of ["TR1 Gold + Platinum", "TR2 Gold + Platinum", "TR1 Silver + Bronze", "TR2 Silver + Bronze"]) {
+    assert.ok(lines.some((l) => l.startsWith(`Route ${label}: `)), label);
+  }
+  assert.ok(lines.includes("Route TR1 Gold + Platinum: Wed Jan 13, 2:35 a.m. to Wed Jan 13, 6:25 a.m., 230 minutes (3 h 50 min), 48 driveways"));
+});
+
+test("the fact sheet calls a breakdown route by its slot code", () => {
+  const s = kitchenSink();
+  for (const p of s.plan.towns.petawawa.passes) for (const u of p.units) for (const r of u.routes) r.name = `ZZTYPED ${r.routeId} lane`;
+  const lines = factLines(s);
+  for (const label of ["PET-A Gold + Platinum", "PET-B Gold + Platinum", "PET-A Silver + Bronze", "PET-B Silver + Bronze"]) {
+    assert.ok(lines.some((l) => l.startsWith(`Route ${label}: `)), label);
+  }
+  assert.doesNotMatch(lines.join("\n"), /ZZTYPED/);
+});
+
+test("a Gold route is called Gold where Platinum is not sold and Gold + Platinum where it is", () => {
+  const withPembrokePass = (): Scenario => {
+    const s = normalNight();
+    s.plan.towns.pembroke.passes = [makePass("pembroke", 1, "night", "Pass 1: Gold night pass", ["gold"], [
+      run("TR3", "pembroke", [["ZZTYPED river side", "gold_platinum", at("wed", "03:00"), at("wed", "06:00"), 30]]),
+    ])];
+    return s;
+  };
+  const notSold = withPembrokePass();
+  assert.ok(factLines(notSold).some((l) => l.startsWith("Route TR3 Gold: ")));
+  const sold = withPembrokePass();
+  sold.config.tiers.platinum.towns = ["petawawa", "pembroke"];
+  assert.ok(factLines(sold).some((l) => l.startsWith("Route TR3 Gold + Platinum: ")));
+  assert.doesNotMatch(factLines(sold).join("\n"), /ZZTYPED|river side/);
+});
+
+test("the fact sheet calls a walkway route and its crew by the town", () => {
+  const lines = factLines(typedNames());
+  assert.ok(lines.some((l) => l.startsWith("Walkways Petawawa walkways: going out; ")));
+  assert.ok(lines.some((l) => l.startsWith("Shift The Petawawa walkways shovelling crew (Petawawa): ")));
+});
+
+test("two walkway routes in one town are told apart by number on the fact sheet", () => {
+  const s = typedNames();
+  s.config.walkways.routes.push({ id: "walk-petawawa-b", name: "ZZTYPED second path list", town: "petawawa", stops: 8, minPerStop: 6, totalMinutes: null });
+  s.plan.towns.petawawa.walkways.push(walkway("petawawa", { routeId: "walk-petawawa-b", name: "ZZTYPED second path list", stops: 8 }));
+  const lines = factLines(s);
+  assert.ok(lines.some((l) => l.startsWith("Walkways Petawawa walkways 1: ")));
+  assert.ok(lines.some((l) => l.startsWith("Walkways Petawawa walkways 2: ")));
+  assert.ok(lines.some((l) => l.startsWith("Shift The Petawawa walkways 1 shovelling crew (Petawawa): ")));
+  assert.doesNotMatch(lines.join("\n"), TYPED_WORDS);
+});
+
+test("a typed name inside an engine sentence is swapped for the generated label", () => {
+  const facts = aiFacts(typedNames().plan, typedNames().config, typedNames().outlooks);
+  for (const want of [
+    "Why: TR1 Gold + Platinum takes 3 h 50 min plus the 30 minute buffer, so it has to roll at Wed 2:35 a.m.",
+    "they have no stops or times yet: TR2 Silver + Bronze, TR1 Silver + Bronze. Fill in the route table.",
+    "Second crew needed: no. Hours already planned: TR1 11.8, TR2 10.7, Petawawa walkways crew 3.7.",
+    "\nPetawawa walkways has no minutes per stop: using 6 minutes each.",
+  ]) assert.ok(facts.includes(want), want);
+});
+
+test("a typed name with a long dash or uneven spaces is still kept off the fact sheet", () => {
+  const s = normalNight();
+  const typed = "ZZTYPED  Elm \u2014 east   side";
+  const first = s.plan.towns.petawawa.passes[0].units[0].routes[0];
+  first.name = typed;
+  s.plan.towns.petawawa.passes[0].reason = `${typed} takes 3 h 50 min.`;
+  // The same sentence after the engine has tidied it: single spaces, the long dash already replaced.
+  s.plan.towns.petawawa.statusReason = `${noDashes(typed.replace(/\s+/g, " "))} is the longest route.`;
+  const facts = aiFacts(s.plan, s.config, s.outlooks);
+  assert.doesNotMatch(facts, /ZZTYPED|Elm|east/);
+  assert.match(facts, /Pass reason: TR1 Gold \+ Platinum takes 3 h 50 min\./);
+  assert.match(facts, /Status reason: TR1 Gold \+ Platinum is the longest route\./);
+});
+
+test("a route name that is an everyday word never stays on the fact sheet as a name", () => {
+  const s = normalNight();
+  s.plan.towns.petawawa.passes[0].units[1].routes[0].name = "zzeveryday";
+  s.plan.towns.petawawa.passes[0].reason = "Zzeveryday takes 3 h 30 min, and zzeveryday is the short one.";
+  const facts = aiFacts(s.plan, s.config, s.outlooks);
+  assert.doesNotMatch(facts, /zzeveryday/i);
+  assert.match(facts, /Pass reason: TR2 Gold \+ Platinum takes 3 h 30 min, and TR2 Gold \+ Platinum is the short one\./);
+});
+
+test("a typed name that is the start of a generated label does not cut that label in two", () => {
+  const s = normalNight();
+  // TR2's night route was renamed to the first words of TR1's label. TR1's routes keep their starting names.
+  s.plan.towns.petawawa.passes[0].units[1].routes[0].name = "TR1 Gold";
+  s.plan.towns.petawawa.passes[0].reason = "TR1 Gold + Platinum takes 3 h 50 min and TR1 Gold takes 3 h 30 min.";
+  const facts = aiFacts(s.plan, s.config, s.outlooks);
+  assert.match(facts, /Pass reason: TR1 Gold \+ Platinum takes 3 h 50 min and TR2 Gold \+ Platinum takes 3 h 30 min\./);
+});
+
+test("the dispatch for the office still shows the typed names", () => {
+  const s = typedNames();
+  const office = dispatch(s);
+  for (const name of [...Object.values(TYPED), TYPED_WALK]) assert.ok(office.includes(name), name);
+  assert.ok(section(s, "Crew assignments").includes("1. ZZTYPED Maple Street run"));
+});
+
+test("a number typed into a route name is not a number the AI may use", () => {
+  assert.deepEqual(check("Start with the 4417 loop.", typedNames()).problems, ["The number 4417 is not in the plan."]);
+});
+
+test("AI text written from the generated labels passes the check", () => {
+  const text = "TR1 Gold + Platinum runs from 2:35 a.m. to 6:25 a.m. with 48 driveways, then TR1 Silver + Bronze from 6:30 a.m. "
+    + "The Petawawa walkways crew starts at 3:05 a.m. with 22 stops.";
+  assert.deepEqual(check(text, typedNames()).problems, []);
+  assert.deepEqual(check(FAITHFUL, typedNames()).problems, []);
+});
+
+test("a note typed with a yard measurement never reaches the fact sheet", () => {
+  const s = kitchenSink();
+  const event = s.plan.towns.petawawa.event;
+  assert.ok(event?.measured);
+  // A saved plan could carry the note beside the measurement. The fact sheet prints the depth and the time only.
+  Object.assign(event.measured, { note: "ZZTYPED measured beside the Example family's gate" });
+  const facts = aiFacts(s.plan, s.config, s.outlooks);
+  assert.match(facts, /Event measured at the yard: 6 cm at Tue Jan 12, 5:30 p\.m\./);
+  assert.doesNotMatch(facts, /ZZTYPED|Example|gate/);
+});
+
+test("a plan the real engine builds from routes with typed names gives a fact sheet with none of them", () => {
+  for (const down of [[], ["TR2"]]) {
+    const config = fixtureConfig();
+    config.routes.forEach((r, i) => { r.name = `ZZTYPED run ${i + 1} on Made Up Street`; });
+    config.walkways.routes.forEach((w, i) => { w.name = `ZZTYPED paths ${i + 1} by Sample Court`; });
+    // A heavy overnight event in both towns: on the breakdown set the engine writes a route name into its night window warning.
+    const heavy = (town: TownId) => fixtureEvent({ town, startAt: fixtureAt("2027-01-12", "18:00"), hourlyCm: Array(12).fill(2) });
+    const input = makeInput({ now: fixtureAt("2027-01-12", "16:00"), config, petawawa: [heavy("petawawa")], pembroke: [heavy("pembroke")], down });
+    const plan = buildPlan(input);
+    assert.match(JSON.stringify(plan), /ZZTYPED run \d+ on Made Up Street/);
+    assert.match(dispatchText(plan, config, { outlooks: input.outlooks }), /ZZTYPED run \d+ on Made Up Street/);
+    const facts = aiFacts(plan, config, input.outlooks);
+    assert.doesNotMatch(facts, /ZZTYPED|Made Up Street|Sample Court/);
+    assert.match(facts, /\nRoute (TR\d+M?|PET-[AB]|PEM-1) (Gold \+ Platinum|Gold|Silver \+ Bronze|Platinum only): /);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // The guard on what the AI writes back
 // ---------------------------------------------------------------------------
 
@@ -1139,4 +1326,111 @@ test("text with no numbers at all passes the check", () => {
 test("a number from one plan is not accepted against another plan", () => {
   assert.deepEqual(check("TR1 is planned for 14.5 hours.", kitchenSink()).problems, []);
   assert.deepEqual(check("TR1 is planned for 14.5 hours.", daytime()).problems, ["The number 14.5 is not in the plan."]);
+});
+
+// ---------------------------------------------------------------------------
+// Keeping addresses and money where they belong
+// ---------------------------------------------------------------------------
+
+const ADDRESS = /Example Lane|Sample Court|Placeholder Road/;
+
+test("the group chat text built without the salt list carries no street address", () => {
+  for (const [name, build] of SCENARIOS) {
+    assert.doesNotMatch(dispatch(build()), ADDRESS, name);
+    assert.doesNotMatch(dispatch(build(), { includeMoney: true }), ADDRESS, name);
+  }
+});
+
+test("taking the salt addresses out drops the Salting list section and nothing else", () => {
+  const all = sections(kitchenSink(), { saltList: SALT_LIST });
+  const kept = withoutSaltAddresses(all);
+  assert.deepEqual(kept.map((x) => x.title), all.map((x) => x.title).filter((t) => t !== "Salting list"));
+  assert.deepEqual(kept, all.filter((x) => x.title !== "Salting list"));
+  assert.ok(all.some((x) => x.lines.some((l) => ADDRESS.test(l))));
+  assert.ok(!kept.some((x) => x.lines.some((l) => ADDRESS.test(l))));
+});
+
+test("the Salting list section is found whatever the case of its title", () => {
+  const made = [{ title: " SALTING LIST ", lines: ["1 Made Up Street (made-up stop)"] }, { title: "Status", lines: ["Petawawa: GO"] }];
+  assert.deepEqual(withoutSaltAddresses(made), [{ title: "Status", lines: ["Petawawa: GO"] }]);
+});
+
+test("taking the salt addresses out of sections that are not a list gives an empty list", () => {
+  assert.deepEqual(withoutSaltAddresses(null as unknown as []), []);
+});
+
+test("old group chat text loses its salting list and keeps every other part", () => {
+  for (const [name, build] of [["everything at once", kitchenSink], ["ice without snow", iceOnly]] as const) {
+    const s = build();
+    const old = dispatch(s, { saltList: SALT_LIST });
+    assert.match(old, ADDRESS, name);
+    const cut = textWithoutSaltList(old);
+    assert.doesNotMatch(cut, ADDRESS, name);
+    assert.doesNotMatch(cut, /SALTING LIST|SALT CALL$|Salt add-on customers/m, name);
+    assert.match(cut, /\n\nSAFETY NOTES\n/, name);
+    assert.match(cut, /\n\nRISKS\n/, name);
+    assert.doesNotMatch(cut, /\n\n\n/, name);
+    // Exactly the lines of the salting list are gone, in the same order.
+    const saltLines = ["SALTING LIST", ...section(s, "Salting list", { saltList: SALT_LIST })];
+    const body = (text: string) => text.split("\n").filter((l) => l !== "");
+    const expected = body(old);
+    expected.splice(expected.indexOf("SALTING LIST"), saltLines.length);
+    assert.deepEqual(body(cut), expected, name);
+  }
+});
+
+test("a salting list at the very end of the text is cut too", () => {
+  const old = ["SNOW EVENT DISPATCH", "Made Tue Jan 12, 6:00 p.m.", "", "STATUS", "Petawawa: GO", "", "SALTING LIST", "Petawawa: SALT CALL", "Salt add-on customers: 1", "1 Made Up Street (made-up stop)", "", "Pembroke: no salt call"].join("\n");
+  assert.equal(textWithoutSaltList(old), ["SNOW EVENT DISPATCH", "Made Tue Jan 12, 6:00 p.m.", "", "STATUS", "Petawawa: GO"].join("\n"));
+});
+
+test("text with no salting list comes back unchanged", () => {
+  const quiet = dispatch(allQuiet());
+  assert.equal(textWithoutSaltList(quiet), quiet);
+  assert.equal(textWithoutSaltList(""), "");
+});
+
+test("the crew sections carry no Money section and no dollar amount", () => {
+  for (const [name, build] of SCENARIOS) {
+    const crew = sectionsWithoutMoney(sections(build(), { saltList: SALT_LIST }));
+    assert.ok(!crew.some((x) => /^money/i.test(x.title)), name);
+    for (const sec of crew) for (const line of sec.lines) assert.doesNotMatch(line, /\$/, name);
+  }
+});
+
+test("the crew sections follow the same money rule as the group chat text", () => {
+  const s = normalNight();
+  s.plan.assumptions = ["TR1 has no blower depth limit for wet snow: using 15 cm.", "TR1 has no operator cost per hour: left out of the event cost.", "Salt has no price per application: salt revenue is left out."];
+  s.plan.towns.petawawa.flags.push({ level: "warn", code: "MADE_UP", text: "On-call booking could bring in $300 tonight.", why: "6 stops still fit.", town: "petawawa" });
+  s.plan.towns.petawawa.flags.push({ level: "warn", code: "MADE_UP", text: "TR2 is close to its shift limit.", why: "Overtime would cost $45 an hour.", town: "petawawa" });
+  const crew = sectionsWithoutMoney(sections(s, { saltList: SALT_LIST }));
+  const all = crew.flatMap((x) => x.lines).join("\n");
+  assert.doesNotMatch(all, /\$/);
+  assert.doesNotMatch(all, /On-call booking could bring in|6 stops still fit|Overtime would cost|operator cost|price per application/);
+  assert.ok(all.includes("WARNING, Petawawa: TR2 is close to its shift limit."));
+  assert.deepEqual(crew.find((x) => x.title === "Assumptions")?.lines, ["TR1 has no blower depth limit for wet snow: using 15 cm."]);
+  // Line for line, it is what the group chat text says.
+  const body = dispatch(s, { saltList: SALT_LIST }).split("\n").filter((l) => l !== "").slice(2);
+  assert.deepEqual(crew.flatMap((x) => [x.title.toUpperCase(), ...x.lines]), body);
+});
+
+test("the crew sections keep the salt stops: the crew sheet is where they belong", () => {
+  const crew = sectionsWithoutMoney(sections(kitchenSink(), { saltList: SALT_LIST }));
+  const salt = crew.find((x) => x.title === "Salting list")?.lines ?? [];
+  for (const stop of [...SALT_LIST.petawawa, ...SALT_LIST.pembroke]) assert.ok(salt.includes(stop), stop);
+});
+
+test("a section left with nothing but money lines is dropped from the crew sections", () => {
+  const made = [
+    { title: "Assumptions", lines: ["TR1 has no fuel cost per hour: left out of the event cost."] },
+    { title: "Money and more", lines: ["Anything at all"] },
+    { title: "Status", lines: ["Petawawa: GO", "A made-up extra costs $5."] },
+  ];
+  assert.deepEqual(sectionsWithoutMoney(made), [{ title: "Status", lines: ["Petawawa: GO"] }]);
+});
+
+test("crew sections that are not well formed are left out instead of crashing", () => {
+  const made = [null, { title: 5, lines: [] }, { title: "Status", lines: "no" }, { title: "Times", lines: ["Roll 9:00 p.m.", 7] }] as unknown as { title: string; lines: string[] }[];
+  assert.deepEqual(sectionsWithoutMoney(made), [{ title: "Times", lines: ["Roll 9:00 p.m."] }]);
+  assert.deepEqual(sectionsWithoutMoney(undefined as unknown as []), []);
 });
