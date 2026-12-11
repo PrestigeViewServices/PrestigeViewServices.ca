@@ -3,7 +3,7 @@ import type {
   TownId, TownOutlook, WeatherAlert,
 } from "./types";
 import { TIERS, TOWNS } from "./types";
-import { HOUR, MINUTE, fmtDay, localParts } from "./time";
+import { HOUR, MINUTE, atLocal, fmtDay, localParts } from "./time";
 
 /**
  * The decisions the Scout run loop makes, as plain functions: which weather
@@ -328,7 +328,37 @@ export function matchStorm(a: { events: SnowEvent[]; open: StormWindow[]; tz: st
 // After the plan: store it, alert, ask the AI
 // ---------------------------------------------------------------------------
 
-/** True when two signatures say the same thing. */
+type PassMarks = PlanSignature["towns"][TownId]["passes"];
+
+/**
+ * True when two pass lists say the same thing: the same pass ids, each with
+ * the same start and the same done mark. The order they are listed in does not
+ * matter. Two signatures saved before passes were listed (neither has a list)
+ * are the same here. One with a list and one without are different.
+ */
+function samePasses(a: PassMarks, b: PassMarks): boolean {
+  const hasA = Array.isArray(a);
+  const hasB = Array.isArray(b);
+  if (!hasA || !hasB) return !hasA && !hasB;
+  if (a.length !== b.length) return false;
+  const byId = new Map(a.map((p) => [p.id, p] as const));
+  if (byId.size !== a.length) return JSON.stringify(a) === JSON.stringify(b);
+  const seen = new Set<string>();
+  for (const p of b) {
+    const other = byId.get(p.id);
+    if (!other || seen.has(p.id)) return false;
+    seen.add(p.id);
+    if (other.rollAt !== p.rollAt || Boolean(other.done) !== Boolean(p.done)) return false;
+  }
+  return true;
+}
+
+/**
+ * True when two signatures say the same thing: every town's status, pass
+ * count, first roll and plan depth, and the pass list (each pass's start and
+ * done mark), so ticking a pass done is a different signature and is stored
+ * as a new run.
+ */
 export function sameSignature(a: PlanSignature | null | undefined, b: PlanSignature | null | undefined): boolean {
   if (!a || !b) return false;
   if (Boolean(a.breakdown) !== Boolean(b.breakdown)) return false;
@@ -337,6 +367,7 @@ export function sameSignature(a: PlanSignature | null | undefined, b: PlanSignat
     const y = b.towns?.[town];
     if (!x || !y) return false;
     if (x.status !== y.status || x.passCount !== y.passCount || x.firstRollAt !== y.firstRollAt || x.planCm !== y.planCm) return false;
+    if (!samePasses(x.passes, y.passes)) return false;
   }
   return true;
 }
@@ -449,6 +480,43 @@ export function housekeepingDue(trigger: string, now: number, tz: string): boole
 // ---------------------------------------------------------------------------
 // Salt add-on customers
 // ---------------------------------------------------------------------------
+
+/** Days in each month, January first. February is 28: the season start has to be a day that exists every year. */
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * A month and day typed as "MM-DD" ("08-01", or "8-1") as numbers. Null when
+ * it is not a real day, or is February 29, which most years do not have.
+ */
+export function parseMonthDay(raw: string): { month: number; day: number } | null {
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(typeof raw === "string" ? raw.trim() : "");
+  if (!m) return null;
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  if (month < 1 || month > 12 || day < 1 || day > MONTH_DAYS[month - 1]) return null;
+  return { month, day };
+}
+
+/** A month and day as "MM-DD", the way the setting is stored. */
+export function monthDayText(md: { month: number; day: number }): string {
+  return `${String(md.month).padStart(2, "0")}-${String(md.day).padStart(2, "0")}`;
+}
+
+/**
+ * When this winter's season started: the most recent local midnight that began
+ * the season start day ("MM-DD" from the settings) at or before `now`, in the
+ * company time zone. In January that is last year's day; on the day itself the
+ * new season has begun. A reservation made at or after this moment counts for
+ * this winter's salt list. Null when the day cannot be read.
+ */
+export function seasonStartAt(now: number, mmdd: string, tz: string): number | null {
+  const md = parseMonthDay(mmdd);
+  if (!md) return null;
+  const year = localParts(now, tz).year;
+  const start = (y: number) => atLocal(`${y}-${monthDayText(md)}`, "00:00", tz);
+  const thisYear = start(year);
+  return thisYear <= now ? thisYear : start(year - 1);
+}
 
 /** The town a reservation's city text means, or null when it is neither. Same test the admin dashboard uses. */
 export function saltTown(city: string | null | undefined): TownId | null {
