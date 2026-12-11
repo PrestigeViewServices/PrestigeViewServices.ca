@@ -375,25 +375,36 @@ test("the plan carries the same money as pricing it directly with the plan's own
 // The plan signature
 // ---------------------------------------------------------------------------
 
-test("the signature records each town's status, passes still to do, first roll and plan depth", () => {
+/** One pass as the signature lists it. The list rides along with the signature: see diff.ts. */
+type Mark = { id: string; rollAt: number; done: boolean };
+type TownSig = PlanSignature["towns"]["petawawa"] & { passes?: Mark[] };
+
+test("the signature records each town's status, every planned pass, the first roll still to do and the plan depth", () => {
   const { plan } = priced();
-  const sig = signatureOf(plan.towns, plan.breakdown);
-  assert.deepEqual(sig, {
+  const id = plan.towns.petawawa.event?.id;
+  assert.deepEqual(signatureOf(plan.towns, plan.breakdown), {
     towns: {
-      petawawa: { status: "GO", passCount: 2, firstRollAt: at("2027-01-13", "03:00"), planCm: 9 },
-      pembroke: { status: "STAND_DOWN", passCount: 0, firstRollAt: null, planCm: 0 },
+      petawawa: {
+        status: "GO", passCount: 2, firstRollAt: at("2027-01-13", "03:00"), planCm: 9,
+        passes: [
+          { id: `${id}:night:1`, rollAt: at("2027-01-13", "03:00"), done: false },
+          { id: `${id}:main:1`, rollAt: at("2027-01-13", "06:30"), done: false },
+        ],
+      },
+      pembroke: { status: "STAND_DOWN", passCount: 0, firstRollAt: null, planCm: 0, passes: [] },
     },
     breakdown: false,
   });
 });
 
-test("a pass already done is not counted in the signature", () => {
+test("ticking a pass done leaves the pass count alone and moves the first roll to the next pass still to do", () => {
   const now = at("2027-01-13", "06:45");
   const ev = overnight({ now });
   const plan = buildPlan(makeInput({ now, petawawa: [ev], donePassIds: [`${ev.id}:night:1`] }));
-  const sig = signatureOf(plan.towns, plan.breakdown);
-  assert.equal(sig.towns.petawawa.passCount, 1);
-  assert.equal(sig.towns.petawawa.firstRollAt, now);
+  const town: TownSig = signatureOf(plan.towns, plan.breakdown).towns.petawawa;
+  assert.equal(town.passCount, 2);
+  assert.equal(town.firstRollAt, now);
+  assert.deepEqual(town.passes?.map((p) => p.done), [true, false]);
 });
 
 // ---------------------------------------------------------------------------
@@ -401,14 +412,37 @@ test("a pass already done is not counted in the signature", () => {
 // ---------------------------------------------------------------------------
 
 const ROLL = at("2027-01-13", "03:00");
+const NIGHT: Mark = { id: "petawawa:2027-01-12T21:night:1", rollAt: ROLL, done: false };
+const MAIN: Mark = { id: "petawawa:2027-01-12T21:main:1", rollAt: at("2027-01-13", "06:30"), done: false };
+const RETURN: Mark = { id: "petawawa:2027-01-12T21:platinum_only:1", rollAt: at("2027-01-13", "09:00"), done: false };
+const done = (mark: Mark, rollAt = mark.rollAt): Mark => ({ ...mark, rollAt, done: true });
+const movedBy = (mark: Mark, minutes: number): Mark => ({ ...mark, rollAt: mark.rollAt + minutes * 60000 });
 
-function sig(over: Partial<PlanSignature["towns"]["petawawa"]> = {}, breakdown = false): PlanSignature {
+function townSig(passes: Mark[], over: Partial<TownSig> = {}): TownSig {
+  const toDo = passes.filter((p) => !p.done);
+  return {
+    status: "GO",
+    passCount: passes.length,
+    firstRollAt: toDo.length > 0 ? Math.min(...toDo.map((p) => p.rollAt)) : null,
+    planCm: 9,
+    passes,
+    ...over,
+  };
+}
+
+/** A Petawawa plan with these passes. Pembroke is quiet. */
+function sig(passes: Mark[] = [NIGHT, MAIN], over: Partial<TownSig> = {}, breakdown = false): PlanSignature {
+  return { towns: { petawawa: townSig(passes, over), pembroke: townSig([], { status: "STAND_DOWN", planCm: 0 }) }, breakdown };
+}
+
+/** A signature as it was saved before passes were listed in it. */
+function oldSig(over: Partial<PlanSignature["towns"]["petawawa"]> = {}): PlanSignature {
   return {
     towns: {
       petawawa: { status: "GO", passCount: 2, firstRollAt: ROLL, planCm: 9, ...over },
       pembroke: { status: "STAND_DOWN", passCount: 0, firstRollAt: null, planCm: 0 },
     },
-    breakdown,
+    breakdown: false,
   };
 }
 
@@ -420,31 +454,106 @@ test("an identical plan is not a material change and says nothing changed", () =
   assert.deepEqual(comparePlans(sig(), sig(), makeConfig()), { material: false, lines: ["No change from the last plan."] });
 });
 
+// ---- Status ----------------------------------------------------------------
+
 test("a status change is material and names the town and both statuses", () => {
-  const change = comparePlans(sig({ status: "STANDBY" }), sig(), makeConfig());
+  const change = comparePlans(sig([NIGHT, MAIN], { status: "STANDBY" }), sig(), makeConfig());
   assert.equal(change.material, true);
   assert.deepEqual(change.lines, ["Petawawa: status changed from STANDBY to GO."]);
 });
 
+test("a status change stays material when a pass was also marked done", () => {
+  const change = comparePlans(sig(), sig([done(NIGHT), MAIN], { status: "STANDBY" }), makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /status changed from GO to STANDBY/);
+});
+
 test("a stand down is written as two words", () => {
-  const change = comparePlans(sig(), sig({ status: "STAND_DOWN" }), makeConfig());
+  const change = comparePlans(sig(), sig([NIGHT, MAIN], { status: "STAND_DOWN" }), makeConfig());
   assert.match(change.lines.join(" "), /from GO to STAND DOWN/);
 });
 
-test("a change in the number of passes is material", () => {
-  const change = comparePlans(sig(), sig({ passCount: 3 }), makeConfig());
-  assert.equal(change.material, true);
-  assert.deepEqual(change.lines, ["Petawawa: passes still to do changed from 2 to 3."]);
+// ---- Marking a pass done is not a change of plan ----------------------------
+
+test("marking a pass done, with nothing else different, is not a material change and reports no pass count change", () => {
+  const change = comparePlans(sig(), sig([done(NIGHT), MAIN]), makeConfig());
+  assert.equal(change.material, false);
+  assert.deepEqual(change.lines, ["Petawawa: 1 pass marked done since the last plan. That is not a change of plan."]);
 });
 
+test("marking every pass done is not a material change", () => {
+  const change = comparePlans(sig(), sig([done(NIGHT), done(MAIN)]), makeConfig());
+  assert.equal(change.material, false);
+  assert.deepEqual(change.lines, ["Petawawa: 2 passes marked done since the last plan. That is not a change of plan."]);
+});
+
+test("a plan published in the evening and worked out again after the night pass is ticked done is not a material change", () => {
+  const published = buildPlan(makeInput({ now: EVENING, petawawa: [overnight()] }));
+  const later = at("2027-01-13", "06:30");
+  const ev = overnight({ now: later });
+  const replanned = buildPlan(makeInput({ now: later, petawawa: [ev], donePassIds: [`${ev.id}:night:1`] }));
+  const change = comparePlans(published.signature, replanned.signature, makeConfig());
+  assert.equal(change.material, false);
+  assert.deepEqual(change.lines, ["Petawawa: 1 pass marked done since the last plan. That is not a change of plan."]);
+});
+
+test("a pass that had been marked done and is back on the list to do is material", () => {
+  const change = comparePlans(sig([done(NIGHT), MAIN]), sig(), makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /1 pass that had been marked done is back on the list to do/);
+});
+
+// ---- A pass added or dropped by the engine ----------------------------------
+
+test("a pass added by the engine is material", () => {
+  const change = comparePlans(sig(), sig([NIGHT, MAIN, RETURN]), makeConfig());
+  assert.equal(change.material, true);
+  assert.deepEqual(change.lines, ["Petawawa: the passes in the plan changed, 1 pass added. There were 2, now there are 3."]);
+});
+
+test("a pass dropped by the engine is material", () => {
+  const change = comparePlans(sig([NIGHT, MAIN, RETURN]), sig(), makeConfig());
+  assert.equal(change.material, true);
+  assert.deepEqual(change.lines, ["Petawawa: the passes in the plan changed, 1 pass dropped. There were 3, now there are 2."]);
+});
+
+test("a pass swapped for a different one is material even though the count is the same", () => {
+  const change = comparePlans(sig([NIGHT, MAIN]), sig([NIGHT, RETURN]), makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /1 pass added and 1 pass dropped\. There were 2, now there are 2\./);
+});
+
+test("a pass added in the same replan as a pass marked done is still material", () => {
+  const change = comparePlans(sig(), sig([done(NIGHT), MAIN, RETURN]), makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /1 pass added/);
+});
+
+test("every pass dropped is material and says nothing is left to roll", () => {
+  const change = comparePlans(sig(), sig([]), makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /2 passes dropped/);
+  assert.match(change.lines.join(" "), /first roll time of Wed Jan 13, 3:00 a\.m\. is gone/);
+});
+
+test("passes appearing where there were none is material and gives the new first roll time", () => {
+  const before = sig([], { status: "STANDBY" });
+  const after = sig([NIGHT, MAIN], { status: "STANDBY" });
+  const change = comparePlans(before, after, makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /there is now a first roll time, Wed Jan 13, 3:00 a\.m\./);
+});
+
+// ---- Start times, only on passes still to do in both plans ------------------
+
 test("a first roll that moves by the alert line or more is material", () => {
-  const change = comparePlans(sig(), sig({ firstRollAt: ROLL - 30 * 60000 }), makeConfig());
+  const change = comparePlans(sig(), sig([movedBy(NIGHT, -30), MAIN]), makeConfig());
   assert.equal(change.material, true);
   assert.deepEqual(change.lines, ["Petawawa: first roll moved 30 min earlier, from Wed Jan 13, 3:00 a.m. to Wed Jan 13, 2:30 a.m."]);
 });
 
 test("a first roll that moves by less than the alert line is reported but not material", () => {
-  const change = comparePlans(sig(), sig({ firstRollAt: ROLL + 25 * 60000 }), makeConfig());
+  const change = comparePlans(sig(), sig([movedBy(NIGHT, 25), MAIN]), makeConfig());
   assert.equal(change.material, false);
   assert.equal(change.lines.length, 1);
   assert.match(change.lines[0], /first roll moved 25 min later/);
@@ -454,49 +563,83 @@ test("a first roll that moves by less than the alert line is reported but not ma
 test("the alert line for a moved roll comes from the config", () => {
   const config = makeConfig();
   config.rules.materialStartShiftMin = 20;
-  assert.equal(comparePlans(sig(), sig({ firstRollAt: ROLL + 25 * 60000 }), config).material, true);
+  assert.equal(comparePlans(sig(), sig([movedBy(NIGHT, 25), MAIN]), config).material, true);
 });
 
-test("a first roll appearing is material", () => {
-  const before = sig({ status: "STANDBY", passCount: 0, firstRollAt: null });
-  const after = sig({ status: "STANDBY", passCount: 0 });
+test("the start time of a pass that is done in the new plan is ignored", () => {
+  // The night pass was shown starting late at 5 a.m. Once done it is listed at its planned 3 a.m. again.
+  const before = sig([movedBy(NIGHT, 120), MAIN]);
+  const after = sig([done(NIGHT), MAIN]);
   const change = comparePlans(before, after, makeConfig());
-  assert.equal(change.material, true);
-  assert.match(change.lines.join(" "), /there is now a first roll time, Wed Jan 13, 3:00 a\.m\./);
+  assert.equal(change.material, false);
+  assert.doesNotMatch(change.lines.join(" "), /first roll moved/);
 });
 
-test("a first roll disappearing is material", () => {
-  const before = sig({ passCount: 0 });
-  const after = sig({ passCount: 0, firstRollAt: null });
-  const change = comparePlans(before, after, makeConfig());
-  assert.equal(change.material, true);
-  assert.match(change.lines.join(" "), /first roll time of Wed Jan 13, 3:00 a\.m\. is gone/);
+test("the start time of a pass that was already done in the last plan is ignored", () => {
+  const change = comparePlans(sig([done(NIGHT), MAIN]), sig([done(NIGHT, ROLL + 60 * 60000), MAIN]), makeConfig());
+  assert.deepEqual(change, { material: false, lines: ["No change from the last plan."] });
 });
+
+test("once a pass is done the next pass still to do is the one whose start time is compared", () => {
+  const change = comparePlans(sig(), sig([done(NIGHT), movedBy(MAIN, 60)]), makeConfig());
+  assert.equal(change.material, true);
+  assert.match(change.lines.join(" "), /first roll moved 1 h later, from Wed Jan 13, 6:30 a\.m\. to Wed Jan 13, 7:30 a\.m\./);
+});
+
+test("a later pass that stays put is not reported as moved when the pass before it is marked done", () => {
+  const change = comparePlans(sig(), sig([done(NIGHT), MAIN]), makeConfig());
+  assert.doesNotMatch(change.lines.join(" "), /first roll/);
+});
+
+// ---- The rest ---------------------------------------------------------------
 
 test("the breakdown switch turning on or off is material", () => {
-  const on = comparePlans(sig(), sig({}, true), makeConfig());
+  const on = comparePlans(sig(), sig([NIGHT, MAIN], {}, true), makeConfig());
   assert.equal(on.material, true);
   assert.match(on.lines.join(" "), /Breakdown plan is now on/);
-  const off = comparePlans(sig({}, true), sig(), makeConfig());
+  const off = comparePlans(sig([NIGHT, MAIN], {}, true), sig(), makeConfig());
   assert.equal(off.material, true);
   assert.match(off.lines.join(" "), /Breakdown plan is now off/);
 });
 
 test("a change in the planned snow alone is reported but not material", () => {
-  const change = comparePlans(sig(), sig({ planCm: 10.5 }), makeConfig());
+  const change = comparePlans(sig(), sig([NIGHT, MAIN], { planCm: 10.5 }), makeConfig());
   assert.equal(change.material, false);
   assert.deepEqual(change.lines, ["Petawawa: planned snow changed from 9 cm to 10.5 cm."]);
 });
 
 test("a change in Pembroke is reported under Pembroke's name", () => {
   const next = sig();
-  next.towns.pembroke = { status: "GO", passCount: 2, firstRollAt: ROLL, planCm: 7 };
+  next.towns.pembroke = townSig([{ id: "pembroke:2027-01-12T21:night:1", rollAt: ROLL, done: false }], { planCm: 7 });
   const change = comparePlans(sig(), next, makeConfig());
   assert.equal(change.material, true);
   assert.ok(change.lines.every((line) => line.startsWith("Pembroke: ")));
 });
 
-test("no change line contains an em dash or an en dash", () => {
-  const next = sig({ status: "STANDBY", passCount: 4, firstRollAt: ROLL + 90 * 60000, planCm: 14 }, true);
-  for (const line of comparePlans(sig(), next, makeConfig()).lines) assert.doesNotMatch(line, /[\u2013\u2014]|NaN|undefined|\.\./);
+test("a signature saved before passes were listed is still compared by pass count and first roll", () => {
+  const count = comparePlans(oldSig(), oldSig({ passCount: 3 }), makeConfig());
+  assert.equal(count.material, true);
+  assert.deepEqual(count.lines, ["Petawawa: the number of passes changed from 2 to 3."]);
+  const roll = comparePlans(oldSig(), oldSig({ firstRollAt: ROLL - 45 * 60000 }), makeConfig());
+  assert.equal(roll.material, true);
+  assert.match(roll.lines.join(" "), /first roll moved 45 min earlier/);
+  assert.deepEqual(comparePlans(oldSig(), oldSig(), makeConfig()), { material: false, lines: ["No change from the last plan."] });
+});
+
+test("an old signature compared with a new one falls back to pass count and first roll", () => {
+  // The old one has no pass list, so the two cannot be compared pass by pass.
+  assert.deepEqual(comparePlans(oldSig(), sig(), makeConfig()), { material: false, lines: ["No change from the last plan."] });
+});
+
+test("no change line contains an em dash, an en dash or a doubled period", () => {
+  const cases: [PlanSignature, PlanSignature][] = [
+    [sig(), sig([done(NIGHT), movedBy(MAIN, 90), RETURN], { status: "STANDBY", planCm: 14 }, true)],
+    [sig(), sig([])],
+    [sig([]), sig()],
+    [sig([done(NIGHT), MAIN]), sig()],
+    [oldSig(), oldSig({ status: "STAND_DOWN", passCount: 0, firstRollAt: null, planCm: 2 })],
+  ];
+  for (const [before, after] of cases) {
+    for (const line of comparePlans(before, after, makeConfig()).lines) assert.doesNotMatch(line, /[\u2013\u2014]|NaN|undefined|\.\./);
+  }
 });
