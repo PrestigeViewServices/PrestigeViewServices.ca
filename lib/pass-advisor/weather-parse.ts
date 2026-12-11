@@ -448,15 +448,31 @@ function inArea(p: Point, geometry: unknown): boolean | null {
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Drop repeats (the same alert listed twice for one town), keeping the first. */
+/**
+ * Guards on what one pull may hand on: the most alerts kept, and the longest
+ * an alert's words may be. Two towns never have this many alerts at once, and
+ * a real headline is a few words. These only bite on a broken reply.
+ */
+const MAX_ALERTS = 20;
+const MAX_ALERT_TEXT = 200;
+const cutAlertText = (s: string) => (s.length > MAX_ALERT_TEXT ? s.slice(0, MAX_ALERT_TEXT) : s);
+
+/**
+ * Drop repeats (the same alert listed twice for one town), keeping the first.
+ * Each alert's words are cut to 200 characters and at most 20 alerts are kept.
+ */
 function uniqueAlerts(alerts: WeatherAlert[]): WeatherAlert[] {
   const seen = new Set<string>();
-  return alerts.filter((a) => {
+  const out: WeatherAlert[] = [];
+  for (const raw of alerts) {
+    if (out.length >= MAX_ALERTS) break;
+    const a: WeatherAlert = { ...raw, headline: cutAlertText(raw.headline), severity: cutAlertText(raw.severity) };
     const key = `${a.town}|${a.kind}|${a.severity}|${a.headline}|${a.expiresAt}`;
-    if (seen.has(key)) return false;
+    if (seen.has(key)) continue;
     seen.add(key);
-    return true;
-  });
+    out.push(a);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

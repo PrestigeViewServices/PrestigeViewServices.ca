@@ -876,3 +876,56 @@ test("the pull intervals come from the settings", () => {
   assert.equal(pullDueMinutes(NOW, NOW + 6 * HOUR, config), 20);
   assert.equal(pullDueMinutes(NOW, NOW + 7 * HOUR, config), 240);
 });
+
+// ---------------------------------------------------------------------------
+// Guards on a broken alerts reply: how many alerts, and how long their words
+// ---------------------------------------------------------------------------
+
+/** A made-up alert for one named town. */
+const madeUpAlert = (name: string, area = "Petawawa", type = "warning") => ({ type: "Feature", geometry: null, properties: { alert_name_en: name, alert_type: type, feature_name_en: area } });
+
+test("at most 20 alerts are kept from one alerts reply", () => {
+  const features = Array.from({ length: 60 }, (_, i) => madeUpAlert(`made-up snowfall warning number ${i + 1}`));
+  const alerts = parseAlerts({ features }, HAND_NOW, cfg.towns);
+  assert.equal(alerts.length, 20);
+  assert.deepEqual(alerts.map((a) => a.headline), Array.from({ length: 20 }, (_, i) => `Made-up snowfall warning number ${i + 1}`));
+});
+
+test("20 alerts or fewer are all kept", () => {
+  const features = Array.from({ length: 20 }, (_, i) => madeUpAlert(`made-up snowfall warning number ${i + 1}`));
+  assert.equal(parseAlerts({ features }, HAND_NOW, cfg.towns).length, 20);
+});
+
+test("repeats do not use up the 20 alert limit", () => {
+  const repeats = Array.from({ length: 30 }, () => madeUpAlert("snowfall warning"));
+  const alerts = parseAlerts({ features: [...repeats, madeUpAlert("freezing rain warning")] }, HAND_NOW, cfg.towns);
+  assert.deepEqual(alerts.map(key), ["petawawa:snowfall", "petawawa:freezing_rain"]);
+});
+
+test("an alert headline is cut to 200 characters", () => {
+  const long = `snowfall warning ${"x".repeat(5000)}`;
+  const [alert] = parseAlerts({ features: [madeUpAlert(long)] }, HAND_NOW, cfg.towns);
+  assert.equal(alert.headline.length, 200);
+  assert.ok(alert.headline.startsWith("Snowfall warning xxx"));
+  assert.equal(alert.kind, "snowfall");
+});
+
+test("an alert's severity words are cut to 200 characters too", () => {
+  const [alert] = parseAlerts({ features: [madeUpAlert("snowfall warning", "Petawawa", "y".repeat(5000))] }, HAND_NOW, cfg.towns);
+  assert.ok(alert.severity.length <= 200, String(alert.severity.length));
+});
+
+test("a headline of 200 characters or fewer is left as it is", () => {
+  const exact = `snowfall warning ${"x".repeat(183)}`;
+  assert.equal(exact.length, 200);
+  const [alert] = parseAlerts({ features: [madeUpAlert(exact)] }, HAND_NOW, cfg.towns);
+  assert.equal(alert.headline, `S${exact.slice(1)}`);
+});
+
+test("a city page with a flood of warnings keeps 20, each cut to 200 characters", () => {
+  const warnings = Array.from({ length: 45 }, (_, i) => ({ type: "warning", description: `MADE-UP SNOWFALL WARNING ${i + 1} ${"z".repeat(400)}` }));
+  const { alerts } = parseCityPage({ type: "Feature", properties: { warnings } }, "petawawa", PLAIN_NOW);
+  assert.equal(alerts.length, 20);
+  for (const a of alerts) assert.equal(a.headline.length, 200);
+  assert.ok(alerts[0].headline.startsWith("MADE-UP SNOWFALL WARNING 1 zzz"));
+});

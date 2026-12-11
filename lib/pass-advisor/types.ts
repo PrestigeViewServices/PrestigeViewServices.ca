@@ -438,6 +438,13 @@ export type PlanInput = {
   down: string[];
   /** Passes already finished in the current event, by PlannedPass.id. They are kept as done, not planned again. */
   donePassIds: string[];
+  /**
+   * The roll time each pass was first planned for, by PlannedPass.id, in epoch milliseconds, kept by the storm record.
+   * A pass whose pinned roll time is at or before `now` counts as started: it keeps that roll time and is not moved to
+   * "now" or marked late just because time went by. A done pass keeps its pinned roll time too. Left out or empty:
+   * every pass is planned from `now` as before.
+   */
+  pinnedRolls?: Record<string, number>;
   /** On-call stops already booked. */
   onCall: OnCallBooking[];
   /** How many customers have the salt add-on, by town. The names stay in the database; the engine only needs the count. */
