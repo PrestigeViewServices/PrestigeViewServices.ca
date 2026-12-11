@@ -316,8 +316,8 @@ export default function WinterWorkPage() {
             Real jobs, real loads.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-            No stock photos. Every photo here is our crew, our truck and our
-            trailer on a real job.
+            No stock photos. Every photo here is our own crew and equipment on
+            a real job.
           </p>
         </div>
         {/* The tall boxes set the row height; the wide one stretches to it. */}
@@ -457,8 +457,8 @@ export default function WinterWorkPage() {
                 aria-hidden
               />
               <span>
-                Military and veteran discount on every service. Mention your
-                service when you ask for a quote.
+                Military and veteran discount. Mention your service when you
+                ask for a quote.
               </span>
             </li>
             <li className="flex items-start gap-2.5">
