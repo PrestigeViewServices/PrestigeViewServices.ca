@@ -7,7 +7,7 @@ import { learnedMinPerDriveway } from "../lib/pass-advisor/learning";
 import { planPassCount } from "../lib/pass-advisor/run-shared";
 import { HOUR } from "../lib/pass-advisor/time";
 import type { ActualLog, Config, Measurement, Plan, PlanChange, TownId, TownOutlook } from "../lib/pass-advisor/types";
-import type { PlanWords, RunRecord } from "../lib/pass-advisor/server/records";
+import type { AckRecord, PlanWords, RunRecord, StormRecord } from "../lib/pass-advisor/server/records";
 import { at, makeConfig, makeEvent, makeInput } from "./fixtures/pass-advisor-config";
 // @ts-ignore A type check that has no Prisma client cannot see this module. The project's own type check can.
 import type { PrismaClient } from "@prisma/client";
@@ -103,7 +103,8 @@ function makeActual(routeId: string, minutes: number): ActualLog {
   };
 }
 
-const logFor = (entityType: string, entityId: string) =>
+type LogLine = { action: string; summary: string | null; actorName: string | null };
+const logFor = (entityType: string, entityId: string): Promise<LogLine[]> =>
   db.activityLog.findMany({ where: { entityType, entityId }, orderBy: { createdAt: "asc" } });
 
 /** The route whose real times the learning tests log. */
@@ -257,7 +258,7 @@ test("closing needs what was really done, then stores the review and ends shadow
 
   const season = await store.seasonView();
   assert.ok(season);
-  assert.deepEqual(season.storms.map((s) => s.id), [secondStormId, firstStormId]);
+  assert.deepEqual(season.storms.map((s: StormRecord) => s.id), [secondStormId, firstStormId]);
 });
 
 test("approving freezes the newest plan as the dispatch, and each approval is a new version", { skip }, async () => {
@@ -303,7 +304,7 @@ test("a crew member's read is counted once per version", { skip }, async () => {
   await store.ackDispatch(secondStormId, 2, one);
   await store.ackDispatch(secondStormId, 2, one);
   await store.ackDispatch(secondStormId, 2, two);
-  const acks = await store.listAcks(secondStormId, 2);
+  const acks: AckRecord[] = await store.listAcks(secondStormId, 2);
   assert.deepEqual(acks.map((a) => a.memberId).sort(), ["test-member-1", "test-member-2"]);
   const first = acks.find((a) => a.memberId === "test-member-1");
   assert.equal(first?.memberName, "Test Operator One");
@@ -336,7 +337,7 @@ test("closing a second storm writes the learned minutes per driveway into the se
   await store.logActual(secondStormId, makeActual(route.id, 220), BY);
   assert.deepEqual(await store.closeStorm(secondStormId, BY, NOW + 60 * HOUR), { ok: true });
 
-  const after = await store.getConfig();
+  const after: Config = await store.getConfig();
   assert.equal(after.routes.find((r) => r.id === route.id)?.minPerDriveway, expected.value);
   // Nothing else in the settings moved.
   const expectedConfig: Config = JSON.parse(JSON.stringify(before));
@@ -354,7 +355,7 @@ test("closing a second storm writes the learned minutes per driveway into the se
   assert.equal(log.filter((l) => l.action === "storm_closed").length, 1);
 
   const season = await store.seasonView();
-  assert.equal(season?.storms.filter((s) => s.status === "closed").length, 2);
+  assert.equal(season?.storms.filter((s: StormRecord) => s.status === "closed").length, 2);
   assert.ok(season?.scorecard);
 });
 
