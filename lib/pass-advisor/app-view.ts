@@ -1,8 +1,9 @@
+import { mentionsMoney } from "./ai-shared";
 import type { ScoutAppTown, ScoutAppView, ScoutRole, ScoutTownId } from "./app-contract";
 import { SCOUT_NAME } from "./brand";
 import type { ScoutView } from "./server/records";
 import { nextEventStartAt } from "./run-shared";
-import { noDashes } from "./text";
+import { explainSentences, isMoneyTalk, noDashes } from "./text";
 import { MINUTE } from "./time";
 import type { Flag, TownPlan } from "./types";
 import { TOWNS } from "./types";
@@ -17,7 +18,10 @@ import { pullDueMinutes } from "./weather-parse";
  *  - customer addresses, phone numbers or emails. Salt is sent as a count
  *    only (the plan itself never holds the salt list; it stays in the
  *    website's database);
- *  - money, unless the person asking is the owner ("admin").
+ *  - money, unless the person asking is the owner ("admin"). That covers
+ *    the words too: for anyone else an explanation that talks about money
+ *    (the AI writes from a fact sheet that has the event cost) is swapped for
+ *    the rule-written one, and setup notes about costs or prices are left out.
  *
  * Every line of text goes through noDashes, so the screen never shows an em
  * dash, and nothing here works out a plan number: every number comes from
@@ -47,6 +51,11 @@ function lines(list: readonly unknown[]): string[] {
     if (line !== "" && !out.includes(line)) out.push(line);
   }
   return out;
+}
+
+/** True when a line talks about money: a dollar amount, cents, a price, a fee, a cost, revenue or wages. */
+export function talksMoney(line: string): boolean {
+  return mentionsMoney(line) || isMoneyTalk(line);
 }
 
 /** Critical first, then warn, then info. Within a level the plan's own order is kept. */
@@ -169,6 +178,20 @@ export function toAppView(view: ScoutView, opts: { role: ScoutRole; now: number;
     return route ? t(`Shovelling crew: ${route.name}`) : "Shovelling crew";
   };
 
+  const owner = opts.role === "admin";
+  // The plan in words. Only the owner may read money in it: anyone else gets the rule-written words instead.
+  const words: { explanation: string; by: "rules" | "ai" } = { explanation: "", by: "rules" };
+  if (run) {
+    const stored = t(run.words.explanation).trim();
+    if (owner || !talksMoney(stored)) {
+      words.explanation = stored;
+      words.by = run.words.source === "ai" ? "ai" : "rules";
+    } else {
+      // explainPlan's sentences, with any that touch money left out as a second lock.
+      words.explanation = t(explainSentences(run.plan, config).filter((line) => !talksMoney(line)).join(" ")).trim();
+    }
+  }
+
   const published = storm != null && storm.dispatch != null && storm.publishedAt != null;
 
   return {
@@ -193,8 +216,8 @@ export function toAppView(view: ScoutView, opts: { role: ScoutRole; now: number;
     towns: TOWNS.map((town) => (plan ? appTown(plan.towns[town], townName(town)) : emptyTown(town, townName(town)))),
     // Only a change that matters, as the website's "What changed" box shows it.
     changes: run && run.change.material ? lines(run.change.lines) : [],
-    explanation: run ? t(run.words.explanation).trim() : "",
-    explanationBy: run && run.words.source === "ai" ? "ai" : "rules",
+    explanation: words.explanation,
+    explanationBy: words.by,
     crew: plan
       ? {
           shifts: plan.crew.shifts.map((s) => ({
@@ -209,11 +232,11 @@ export function toAppView(view: ScoutView, opts: { role: ScoutRole; now: number;
           secondCrew: { needed: plan.crew.secondCrew.needed, reason: t(plan.crew.secondCrew.reason) },
         }
       : { shifts: [], secondCrew: { needed: false, reason: "" } },
-    setup: lines([...view.configProblems, ...(plan ? plan.assumptions : [])]),
+    setup: lines([...view.configProblems, ...(plan ? plan.assumptions : [])]).filter((line) => owner || !talksMoney(line)),
     feeds: view.feeds.map((f) => ({ feed: f.feed, town: f.town, ok: f.ok, ageMinutes: f.ageMinutes })),
     measurements: view.measurements.map((m) => ({ town: m.town, cm: m.cm, at: m.at, by: tn(m.by), note: tn(m.note) })),
     money:
-      opts.role === "admin" && plan
+      owner && plan
         ? {
             totalCostCents: plan.money.totalCostCents,
             costPerContractDrivewayCents: plan.money.costPerContractDrivewayCents,

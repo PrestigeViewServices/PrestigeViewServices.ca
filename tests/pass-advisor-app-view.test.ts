@@ -231,3 +231,34 @@ test("app view: a plan is stale with no run, or once it is older than the pull c
   assert.equal(planIsStale(view, NOW), false);
   assert.equal(planIsStale(view, NOW + 2 * 24 * HOUR), true);
 });
+
+test("app view: an explanation that talks money reaches only the owner; anyone else gets the rule-written words", () => {
+  const view = makeView();
+  view.run!.words = { source: "ai", model: "test-model", explanation: "Two passes tonight. The event costs about $412 in fuel and wages.", customer: [] };
+  const admin = forRole("admin", view);
+  assert.equal(admin.explanationBy, "ai");
+  assert.ok(admin.explanation.includes("$412"));
+  for (const role of ["manager", "dispatcher"] as const) {
+    const v = forRole(role, view);
+    assert.equal(v.explanationBy, "rules", role);
+    assert.ok(v.explanation.length > 20, role);
+    assert.ok(!v.explanation.includes("$412") && !v.explanation.includes("$"), role);
+    assert.ok(!/\b(costs?|prices?|revenue|wages?|cents|fees?)\b/i.test(v.explanation), role);
+  }
+  // An AI explanation with no money in it is still shown as the AI's to everyone.
+  view.run!.words = { source: "ai", model: "test-model", explanation: "Two passes tonight, first roll at 21:30.", customer: [] };
+  assert.equal(forRole("dispatcher", view).explanationBy, "ai");
+  assert.equal(forRole("dispatcher", view).explanation, "Two passes tonight, first roll at 21:30.");
+});
+
+test("app view: setup notes about money are left out for everyone but the owner", () => {
+  const view = makeView({ configProblems: ["The fuel price is a stand-in.", "Route minutes are blank for one route.", "Event cost uses $45 an hour."] });
+  const admin = forRole("admin", view).setup;
+  assert.ok(admin.includes("The fuel price is a stand-in."));
+  assert.ok(admin.includes("Event cost uses $45 an hour."));
+  for (const role of ["manager", "dispatcher"] as const) {
+    const setup = forRole(role, view).setup;
+    assert.ok(setup.includes("Route minutes are blank for one route."), role);
+    assert.ok(!setup.some((s) => /price|cost|\$/i.test(s)), role);
+  }
+});

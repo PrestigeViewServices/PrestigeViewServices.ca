@@ -4,8 +4,8 @@ import { getDb } from "@/lib/db";
 import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
 import { dispatchSsoConfig, verifyDispatchMember } from "@/lib/dispatch-sso";
 import {
-  APP_LIMITS, MAX_SAVED_CM, RATE, SIGN_IN_UNREACHABLE, appError, bearerToken, corsHeaders, isAllowedOrigin, isWrite, parseAppCall,
-  type AppErrorCode,
+  APP_LIMITS, MAX_SAVED_CM, NOTICES, RATE, SIGN_IN_UNREACHABLE, appActor, appError, bearerToken, corsHeaders, isAllowedOrigin, isWrite,
+  parseAppCall, passDoneEdit, singleFlight, stormMoved, unitDownEdit, type AppErrorCode,
 } from "@/lib/pass-advisor/app-api";
 import type { ScoutAnswer, ScoutAppCall, ScoutRole } from "@/lib/pass-advisor/app-contract";
 import { planIsStale, toAppView } from "@/lib/pass-advisor/app-view";
@@ -13,7 +13,7 @@ import { SCOUT_PATH } from "@/lib/pass-advisor/brand";
 import { measurementTime } from "@/lib/pass-advisor/run-shared";
 import type { RunTrigger, ScoutView } from "@/lib/pass-advisor/server/records";
 import { runScout } from "@/lib/pass-advisor/server/run";
-import { addMeasurement, loadView, setStormState } from "@/lib/pass-advisor/server/store";
+import { addMeasurement, claimRunLease, editStormState, loadView, releaseRunLease } from "@/lib/pass-advisor/server/store";
 import { TOWNS } from "@/lib/pass-advisor/types";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
@@ -51,6 +51,8 @@ export const maxDuration = 60;
 const NO_STORE = { "Cache-Control": "no-store" };
 const SCOUT_URL = `${siteConfig.url.replace(/\/+$/, "")}${SCOUT_PATH}`;
 const NO_STORM = "There is no snow event to change yet.";
+/** How long one app-made run may hold the "one fresh plan at a time" lease: longer than the route may run. */
+const RUN_LEASE_MS = 90_000;
 
 /** The preflight a browser sends before the real call. Answered only for an address on the list. */
 export async function OPTIONS(req: Request) {
@@ -114,7 +116,7 @@ export async function POST(req: Request) {
     if (!perUser.ok) return refuse("too_many");
 
     tag = call.action;
-    const out = await act(call, { by: `My PVS: ${who.name}`, role: who.role });
+    const out = await act(call, { by: appActor(who.name, who.userId), role: who.role });
     if ("error" in out) return refuse(out.error, out.message, out.status);
     return reply(200, out.notice ? { ok: true, view: out.view, notice: out.notice } : { ok: true, view: out.view });
   } catch (err) {
@@ -135,30 +137,60 @@ function shown(view: ScoutView, role: ScoutRole, notice?: string): Outcome {
   return notice ? { view: v, notice } : { view: v };
 }
 
+/** A run of the rules engine made for the app: one at a time, across every app user and server. */
+function soloRun(opts: { trigger: RunTrigger; by?: string; forcePull?: boolean }) {
+  return singleFlight(() => claimRunLease(RUN_LEASE_MS), releaseRunLease, () => runScout(opts));
+}
+
+/** Room for one more fresh plan asked for by a change in the app (all app users together, per hour). */
+async function replanAllowed(): Promise<boolean> {
+  const all = await rateLimit("scout-app-replan", "all", RATE.replanAll.limit, RATE.replanAll.windowSeconds);
+  return all.ok;
+}
+
 /**
- * After a change: ask the rules engine for a new plan, then answer with the fresh view.
- * The same words as the website's own buttons when the new plan could not be made.
+ * After a saved change: ask the rules engine for a new plan, then answer with the fresh view.
+ * The same words as the website's own buttons when the new plan could not be made. No new plan
+ * when the hourly cap for the app is reached, or when another app call is making one right now.
  */
 async function replan(trigger: RunTrigger, by: string, role: ScoutRole, okMessage: string): Promise<Outcome> {
-  const res = await runScout({ trigger, by });
+  let notice = okMessage;
+  if (!(await replanAllowed())) {
+    notice = NOTICES.savedLater;
+  } else {
+    const res = await soloRun({ trigger, by });
+    if (!res.ran) notice = NOTICES.savedLater;
+    else if (!res.value.ok) notice = `Saved, but the plan could not be updated: ${res.value.error}`;
+  }
   revalidatePath(SCOUT_PATH);
   const view = await loadView(Date.now());
   if (!view) return { error: "no_database" };
-  return shown(view, role, res.ok ? okMessage : `Saved, but the plan could not be updated: ${res.error}`);
+  return shown(view, role, notice);
 }
+
+/** The view as it is, for a change that changed nothing. */
+async function unchanged(role: ScoutRole): Promise<Outcome> {
+  const view = await loadView(Date.now());
+  if (!view) return { error: "no_database" };
+  return shown(view, role, NOTICES.nothingToChange);
+}
+
+const STORM_MOVED: Outcome = { error: "bad_request", message: NOTICES.stormMoved, status: 409 };
 
 async function act(call: ScoutAppCall, a: { by: string; role: ScoutRole }): Promise<Outcome> {
   const { by, role } = a;
   switch (call.action) {
     case "view": {
       // As the website's Today page: a stale plan is checked again first, and a check that fails never takes the screen down.
+      // When another app call is already making a fresh plan, this one just reads what is stored.
       const first = Date.now();
       const view = await loadView(first);
       if (!view) return { error: "no_database" };
       if (!planIsStale(view, first)) return shown(view, role);
       try {
-        const res = await runScout({ trigger: "view" });
-        if (!res.ok) return shown(view, role, "Could not refresh");
+        const res = await soloRun({ trigger: "view" });
+        if (!res.ran) return shown(view, role);
+        if (!res.value.ok) return shown(view, role, "Could not refresh");
         const again = await loadView(Date.now());
         return shown(again ?? view, role);
       } catch {
@@ -168,15 +200,17 @@ async function act(call: ScoutAppCall, a: { by: string; role: ScoutRole }): Prom
 
     case "run": {
       // The Refresh button: pull the weather now and plan again.
-      const res = await runScout({ trigger: "manual", forcePull: true, by });
+      if (!(await replanAllowed())) return { error: "too_many", message: NOTICES.runLater };
+      const res = await soloRun({ trigger: "manual", forcePull: true, by });
       revalidatePath(SCOUT_PATH);
-      if (!res.ok) return { error: "server", message: `Could not refresh: ${res.error}` };
       const view = await loadView(Date.now());
       if (!view) return { error: "no_database" };
+      if (!res.ran) return shown(view, role, NOTICES.busy);
+      if (!res.value.ok) return { error: "server", message: `Could not refresh: ${res.value.error}` };
       return shown(
         view,
         role,
-        res.pulled ? "Weather pulled and plan updated." : "Plan updated. The weather was pulled minutes ago, so it was not pulled again."
+        res.value.pulled ? "Weather pulled and plan updated." : "Plan updated. The weather was pulled minutes ago, so it was not pulled again."
       );
     }
 
@@ -200,14 +234,16 @@ async function act(call: ScoutAppCall, a: { by: string; role: ScoutRole }): Prom
       const view = await loadView(Date.now());
       if (!view) return { error: "no_database" };
       const storm = view.storm && view.storm.status === "open" ? view.storm : null;
+      if (stormMoved(call, storm ? storm.id : null)) return STORM_MOVED;
       if (!storm) return { error: "bad_request", message: NO_STORM };
       const run = view.run;
       const planned = run ? TOWNS.flatMap((town) => run.plan.towns[town].passes.map((p) => p.id)) : [];
       const known = planned.includes(call.passId) || (!call.done && storm.state.donePassIds.includes(call.passId));
       if (!known) return { error: "bad_request", message: "That pass is no longer in the plan. Reload and try again." };
-      const ids = storm.state.donePassIds.filter((id) => id !== call.passId);
-      if (call.done) ids.push(call.passId);
-      await setStormState(storm.id, { donePassIds: ids }, by);
+      // Added to or taken from the list as it is stored now, not the list read above.
+      const res = await editStormState(storm.id, (cur) => ({ donePassIds: passDoneEdit(cur.donePassIds, call.passId, call.done) }), by);
+      if (res.gone) return STORM_MOVED;
+      if (!res.changed) return unchanged(role);
       return replan("state", by, role, call.done ? "Marked done." : "Marked not done.");
     }
 
@@ -216,10 +252,12 @@ async function act(call: ScoutAppCall, a: { by: string; role: ScoutRole }): Prom
       if (!view) return { error: "no_database" };
       if (!view.config.units.some((u) => u.id === call.unit)) return { error: "bad_request", message: "That unit is not in the fleet list." };
       const storm = view.storm && view.storm.status === "open" ? view.storm : null;
+      if (stormMoved(call, storm ? storm.id : null)) return STORM_MOVED;
       if (!storm) return { error: "bad_request", message: NO_STORM };
-      const list = storm.state.down.filter((u) => u !== call.unit);
-      if (call.down) list.push(call.unit);
-      await setStormState(storm.id, { down: list }, by);
+      const res = await editStormState(storm.id, (cur) => ({ down: unitDownEdit(cur.down, call.unit, call.down) }), by);
+      if (res.gone) return STORM_MOVED;
+      if (!res.changed) return unchanged(role);
+      const list = res.state.down;
       const message = call.down
         ? `${call.unit} is marked down. The plan now uses the breakdown routes.`
         : list.length === 0

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient, ReservationStatus, SnowPlanRun, SnowStorm } from "@prisma/client";
 import { getDb } from "@/lib/db";
 import { logCrm, type Actor } from "@/lib/crm/activity";
@@ -449,6 +450,76 @@ export async function setStormState(stormId: string, patch: Partial<StormState>,
   if (!summary) return;
   await db.snowStorm.update({ where: { id: stormId }, data: { state: toJson(after) } });
   await logCrm(db, actorOf(by), stormRef(stormId), "storm_state_changed", `${row.label}: ${summary}.`);
+}
+
+/**
+ * The same as setStormState, for a change worked out from the state as it is
+ * right now: the storm row is locked (SELECT ... FOR UPDATE) inside one
+ * transaction, `edit` is applied to what is stored, and the result is saved
+ * before the lock is let go. Two people tapping at once therefore never undo
+ * each other's change. Says whether anything changed, and the state after;
+ * `gone` when the storm no longer exists or is closed. Used by the My PVS app
+ * route; the website's own buttons still use setStormState.
+ */
+export async function editStormState(
+  stormId: string,
+  edit: (current: StormState) => Partial<StormState>,
+  by: string
+): Promise<{ gone: true } | { gone: false; changed: boolean; state: StormState }> {
+  const db = getDb();
+  if (!db) return { gone: true };
+  const out = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "SnowStorm" WHERE "id" = ${stormId} FOR UPDATE`;
+    const row = await tx.snowStorm.findUnique({ where: { id: stormId } });
+    if (!row || row.status !== "open") return { gone: true as const };
+    const before = cleanStormState(row.state);
+    const after = patchStormState(before, edit(before));
+    const summary = describeStateChange(before, after);
+    if (!summary) return { gone: false as const, changed: false, state: before, label: row.label, summary };
+    await tx.snowStorm.update({ where: { id: stormId }, data: { state: toJson(after) } });
+    return { gone: false as const, changed: true, state: after, label: row.label, summary };
+  });
+  if (out.gone) return { gone: true };
+  if (out.changed) await logCrm(db, actorOf(by), stormRef(stormId), "storm_state_changed", `${out.label}: ${out.summary}.`);
+  return { gone: false, changed: out.changed, state: out.state };
+}
+
+// ---------------------------------------------------------------------------
+// One fresh plan at a time, for the My PVS app
+// ---------------------------------------------------------------------------
+
+/** Where the lease lives in Scout's own settings table. */
+const RUN_LEASE_KEY = "app-run-lease";
+
+/**
+ * Takes the lease on "making a fresh plan for the app", or null when someone
+ * holds it. A lease, not a Postgres advisory lock: the production database is
+ * reached through a pooler, where a session lock can be taken on one
+ * connection and given back on another, and a transaction lock would hold a
+ * pooled connection open for the whole run while the run needs others. The
+ * claim is one atomic statement (insert, or take over only when the last
+ * lease has run out), and a lease that is never given back (a crash) runs
+ * out on its own after `ms`.
+ */
+export async function claimRunLease(ms: number, now: number = Date.now()): Promise<string | null> {
+  const db = getDb();
+  if (!db) return null;
+  const token = randomUUID();
+  const value = JSON.stringify({ token, until: now + ms });
+  const rows = await db.$queryRaw<{ key: string }[]>`
+    INSERT INTO "SnowSetting" ("key", "value", "updatedAt", "updatedBy")
+    VALUES (${RUN_LEASE_KEY}, ${value}::jsonb, NOW(), ${SCOUT_NAME})
+    ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = NOW()
+    WHERE COALESCE(("SnowSetting"."value"->>'until')::bigint, 0) < ${String(now)}::bigint
+    RETURNING "key"`;
+  return rows.length === 1 ? token : null;
+}
+
+/** Gives the lease back, only if it is still ours. */
+export async function releaseRunLease(token: string): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await db.$executeRaw`DELETE FROM "SnowSetting" WHERE "key" = ${RUN_LEASE_KEY} AND "value"->>'token' = ${token}`;
 }
 
 /**

@@ -19,13 +19,13 @@
 export type ScoutRole = "admin" | "manager" | "dispatcher";
 export type ScoutTownId = "petawawa" | "pembroke";
 
-/** The request body the app sends. Who is asking comes from the sign-in check, never from the body. Limits: 0 <= cm <= 200, note <= 200 chars, passId <= 200 chars, unit must be a configured unit id. */
+/** The request body the app sends. Who is asking comes from the sign-in check, never from the body. Limits: 0 <= cm <= 200, note <= 200 chars, passId <= 200 chars, unit must be a configured unit id, stormId <= 100 chars. stormId (optional, the storm.id the screen showed): when it is not the open snow event the answer is HTTP 409 with error "bad_request"; refresh the view. */
 export type ScoutAppCall =
   | { action: "view" }
   | { action: "run" }
   | { action: "measured"; town: ScoutTownId; cm: number; note?: string }
-  | { action: "pass_done"; passId: string; done: boolean }
-  | { action: "unit_down"; unit: string; down: boolean };
+  | { action: "pass_done"; passId: string; done: boolean; stormId?: string }
+  | { action: "unit_down"; unit: string; down: boolean; stormId?: string };
 
 export type ScoutAnswer =
   | { ok: true; view: ScoutAppView; notice?: string }

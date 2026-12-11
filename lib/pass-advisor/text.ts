@@ -590,7 +590,7 @@ export function dispatchSections(plan: Plan, config: Config, opts: DispatchOpts)
 const MONEY_TITLE = "Money";
 const hasDollars = (line: string) => /\$\s?\d/.test(line);
 /** A setting that only matters to the event cost ("TR1 has no fuel cost per hour"). */
-const isMoneyTalk = (line: string) => hasDollars(line) || /\b(costs?|prices?|revenue|wages?)\b/i.test(line);
+export const isMoneyTalk = (line: string) => hasDollars(line) || /\b(costs?|prices?|revenue|wages?)\b/i.test(line);
 
 /**
  * Take the money out of the sections for the crew group chat: no Money
