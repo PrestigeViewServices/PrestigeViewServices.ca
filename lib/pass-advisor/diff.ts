@@ -6,6 +6,11 @@
  * Finishing planned work is not a change of plan. Ticking a pass "done" never
  * counts as material: only the engine adding or dropping a pass, a pass that
  * is still to do moving its start, a status change or the breakdown switch do.
+ *
+ * Time going by is not a change of plan either. A pass whose roll time had
+ * already gone by when the new plan was made has started: it is left out of
+ * the "first roll moved" check, so an hourly check cannot raise an alert only
+ * because a started pass has not been ticked done yet.
  */
 import type { Config, PlanChange, PlanSignature, TownId, TownPlan } from "./types";
 import { TOWNS } from "./types";
@@ -14,16 +19,15 @@ import { MINUTE, fmtDayTime, fmtDuration } from "./time";
 /** Depths are shown to one decimal, so a smaller move than this is not a change. */
 const CM_STEP = 0.1;
 
-/** One planned pass as the signature remembers it. */
-type PassMark = { id: string; rollAt: number; done: boolean };
-
 /**
- * A town's signature with its passes listed. `passes` is not in the shared
- * PlanSignature type yet: it rides along in the same object, so it is saved
- * and read back with the signature. A signature saved before it existed has no
- * `passes` and is compared the old way, by count and first roll.
+ * A town's signature, from the shared PlanSignature type. A signature saved
+ * before passes were listed has no `passes` and is compared the old way, by
+ * count and first roll.
  */
-type TownSignature = PlanSignature["towns"][TownId] & { passes?: PassMark[] };
+type TownSignature = PlanSignature["towns"][TownId];
+
+/** One planned pass as the signature remembers it. */
+type PassMark = NonNullable<TownSignature["passes"]>[number];
 
 /**
  * The facts that decide whether a new plan is a material change.
@@ -31,8 +35,10 @@ type TownSignature = PlanSignature["towns"][TownId] & { passes?: PassMark[] };
  *  - firstRollAt: the earliest roll among passes still to do, or null when none are left.
  *  - passes: each pass's id, roll time and done mark, so start times are only
  *    compared on passes that are still to do in both plans.
+ *  - madeAt: when the plan was made, when the caller passes it. It is what
+ *    lets the next comparison tell a started pass from one that moved.
  */
-export function signatureOf(towns: Record<TownId, TownPlan>, breakdown: boolean): PlanSignature {
+export function signatureOf(towns: Record<TownId, TownPlan>, breakdown: boolean, madeAt?: number): PlanSignature {
   const one = (town: TownPlan): TownSignature => {
     const toDo = town.passes.filter((p) => !p.done);
     return {
@@ -43,7 +49,9 @@ export function signatureOf(towns: Record<TownId, TownPlan>, breakdown: boolean)
       passes: town.passes.map((p) => ({ id: p.id, rollAt: p.rollAt, done: p.done })),
     };
   };
-  return { towns: { petawawa: one(towns.petawawa), pembroke: one(towns.pembroke) }, breakdown };
+  const signature: PlanSignature = { towns: { petawawa: one(towns.petawawa), pembroke: one(towns.pembroke) }, breakdown };
+  if (typeof madeAt === "number" && Number.isFinite(madeAt)) signature.madeAt = madeAt;
+  return signature;
 }
 
 /**
@@ -52,11 +60,17 @@ export function signatureOf(towns: Record<TownId, TownPlan>, breakdown: boolean)
  * among passes still to do in both plans moved by the configured minutes or
  * more (a first roll appearing or disappearing counts), or the breakdown
  * switch flipped. A pass marked done is reported but is never material.
+ *
+ * `now` is when the new plan was made (left out, the new signature's own
+ * `madeAt` is used). With it, a pass whose earlier roll time is at or before
+ * that moment has started and is left out of the "first roll moved" check.
+ * With neither, every pass still to do is compared, as before.
  */
-export function comparePlans(prev: PlanSignature | null, next: PlanSignature, config: Config): PlanChange {
+export function comparePlans(prev: PlanSignature | null, next: PlanSignature, config: Config, now?: number): PlanChange {
   if (prev == null) return { material: false, lines: ["First plan."] };
   const lines: string[] = [];
   let material = false;
+  const madeAt = isTime(now) ? now : isTime(next.madeAt) ? next.madeAt : null;
 
   if (prev.breakdown !== next.breakdown) {
     material = true;
@@ -75,7 +89,7 @@ export function comparePlans(prev: PlanSignature | null, next: PlanSignature, co
       lines.push(`${name}: status changed from ${words(a.status)} to ${words(b.status)}.`);
     }
     const passes = a.passes && b.passes
-      ? comparePasses(name, a.passes, b.passes, config)
+      ? comparePasses(name, a.passes, b.passes, config, madeAt)
       : compareByCount(name, a, b, config);
     if (passes.material) material = true;
     lines.push(...passes.lines);
@@ -89,8 +103,14 @@ export function comparePlans(prev: PlanSignature | null, next: PlanSignature, co
   return { material, lines: lines.map(onePeriod) };
 }
 
-/** Pass by pass: what the engine added or dropped, what was marked done, and whether work still to do moved. */
-function comparePasses(name: string, before: PassMark[], after: PassMark[], config: Config): PlanChange {
+const isTime = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Pass by pass: what the engine added or dropped, what was marked done, and
+ * whether work still to do moved. `madeAt` is when the new plan was made, or
+ * null when that is not known.
+ */
+function comparePasses(name: string, before: PassMark[], after: PassMark[], config: Config, madeAt: number | null): PlanChange {
   const tz = config.timezone;
   const lines: string[] = [];
   let material = false;
@@ -130,8 +150,10 @@ function comparePasses(name: string, before: PassMark[], after: PassMark[], conf
       lines.push(`${name}: the first roll time of ${fmtDayTime(firstRoll(toDoBefore), tz)} is gone. Nothing is left to roll.`);
     }
   } else {
-    // Only passes that are still to do in both plans can be said to have moved.
-    const still = toDoAfter.filter((p) => was.get(p.id)?.done === false);
+    // Only passes that are still to do in both plans can be said to have moved, and of those only the ones that had
+    // not started: a pass whose roll time had gone by when this plan was made is under way, whatever the clock says.
+    const started = (p: PassMark | undefined) => madeAt != null && p != null && p.rollAt <= madeAt;
+    const still = toDoAfter.filter((p) => was.get(p.id)?.done === false && !started(was.get(p.id)));
     if (still.length > 0) {
       const moved = rollMoved(name, firstRoll(still.map((p) => was.get(p.id) ?? p)), firstRoll(still), config);
       if (moved.material) material = true;

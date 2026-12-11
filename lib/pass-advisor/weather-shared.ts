@@ -26,6 +26,8 @@ type Rules = Config["rules"];
 export const WEATHER_FIXED = {
   /** Hours before now that still count. */
   lookbackHours: 24,
+  /** While a storm is open the look-back reaches to its start, but never further back than this many hours. */
+  maxLookbackHours: 96,
   /** Wind, ice and temperature are read from the event start to this many hours after it ends. */
   afterEventHours: 12,
   /** Gusts must stay under the drift threshold this many hours in a row for the wind to have dropped. */
@@ -444,6 +446,35 @@ export function measurementFor(measurements: Measurement[] | null | undefined, t
   return best;
 }
 
+/** The measurement an event is planned from, and a later one that was set aside because it read lower. */
+export type MeasuredTotal = {
+  /** The measurement that counts. */
+  used: Measurement;
+  /** The newest measurement, when it reads lower than `used` and was left out. Null when nothing was left out. */
+  ignored: Measurement | null;
+};
+
+/**
+ * The measured total that counts for an event. A yard measurement is the
+ * total since the snow began, and a total cannot go down. So when the newest
+ * measurement reads lower than an earlier one in the same event (most often
+ * someone typed the depth since the last pass), the earlier, higher one still
+ * counts and the newest is handed back as `ignored` so the plan can say so.
+ * Null when no measurement counts for the event.
+ */
+export function measuredTotalFor(measurements: Measurement[] | null | undefined, town: TownId, win: { startAt: number; endAt: number }, now: number): MeasuredTotal | null {
+  const newest = measurementFor(measurements, town, win, now);
+  if (!newest) return null;
+  let used = newest;
+  for (const m of Array.isArray(measurements) ? measurements : []) {
+    if (!m || m.town !== town || !isNum(m.at) || !isNum(m.cm) || m.at >= newest.at) continue;
+    if (m.at < win.startAt - WEATHER_FIXED.measurementBeforeHours * HOUR) continue;
+    // The highest earlier total wins, and of two equal ones the later.
+    if (amount(m.cm) > amount(used.cm) || (used !== newest && amount(m.cm) === amount(used.cm) && m.at > used.at)) used = m;
+  }
+  return { used, ignored: used === newest ? null : newest };
+}
+
 type Hourly = { t: number; cm: number };
 
 /**
@@ -506,7 +537,8 @@ function buildEvent(a: {
   const forecastCm = sum(base.map((h) => h.cm));
 
   // Measured beats forecast.
-  const m = measurementFor(a.measurements, town, win, now);
+  const total = measuredTotalFor(a.measurements, town, win, now);
+  const m = total ? total.used : null;
   let hourlyRaw = base;
   let planRaw = forecastCm;
   let fallenRaw = snowBefore(base, now);
@@ -530,6 +562,10 @@ function buildEvent(a: {
     planBasis = stillCm > 0
       ? `${where}, plus ${cmText(stillCm)} still forecast${blend.disagree ? " on the higher of two sources that disagree" : ""}: ${cmText(planCm)}.`
       : `${where}, with no more snow forecast: ${cmText(planCm)}.`;
+    if (total && total.ignored) {
+      const typed = total.ignored;
+      planBasis += ` The ${cmText(round1(amount(typed.cm)))} typed at ${fmtTime(typed.at, config.timezone)} is not used: it is less than that earlier measurement, and the total since the snow began cannot go down. Measure the full depth on a spot nobody has cleared.`;
+    }
   } else if (blend.disagree) {
     planBasis = `Sources disagree (${cmText(blend.totalCm.low)} and ${cmText(blend.totalCm.high)}): planning for the higher, ${cmText(planCm)}.`;
   } else if (sources.length >= 2) {
@@ -734,6 +770,22 @@ export function findStandaloneIce(blended: BlendedHour[], events: { startAt: num
 }
 
 /**
+ * The first hour the outlook reads. Normally 24 hours before now. While a
+ * storm is open the caller passes the storm's start as `earliestAt`, and the
+ * look-back then reaches to that start when it is further back, so a long
+ * storm keeps its first hours and its event keeps the same id for as long as
+ * the storm is worked. It never reaches further back than 96 hours, so a storm
+ * left open by mistake cannot make the look-back grow without end.
+ */
+export function lookBackFrom(now: number, earliestAt?: number | null): number {
+  const nowHour = floorHour(now);
+  const normal = nowHour - WEATHER_FIXED.lookbackHours * HOUR;
+  if (!isNum(earliestAt)) return normal;
+  const furthest = nowHour - WEATHER_FIXED.maxLookbackHours * HOUR;
+  return Math.max(furthest, Math.min(normal, floorHour(earliestAt)));
+}
+
+/**
  * Everything the weather half knows about one town: the snow events in time
  * order, the sources behind them, the next 24 and 24 to 48 hours at a glance,
  * and any ice that is not tied to an event. Thin or odd data never throws: no
@@ -746,11 +798,13 @@ export function buildOutlook(a: {
   alerts: WeatherAlert[];
   /** Any town: only this town's are used. */
   measurements: Measurement[];
+  /** The start of the storm being worked, when one is open: the look-back then reaches to it (see lookBackFrom). */
+  earliestAt?: number | null;
 }): TownOutlook {
   const { now, town, config } = a;
   const rules = config.rules;
   const nowHour = floorHour(now);
-  const fromT = nowHour - WEATHER_FIXED.lookbackHours * HOUR;
+  const fromT = lookBackFrom(now, a.earliestAt);
   const toT = nowHour + posOrZero(rules.horizonHours) * HOUR;
 
   const chosen = chooseSources(a.series, town, fromT, toT);

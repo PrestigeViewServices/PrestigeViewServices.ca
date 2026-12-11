@@ -80,7 +80,10 @@ export type WeatherAlert = {
 export type Measurement = {
   town: TownId;
   at: number;
-  /** New snow on the ground since the event began (or since the last pass), cm. */
+  /**
+   * The TOTAL new snow since the event began, cm: the full depth on a spot nobody has cleared. Never the depth
+   * since the last pass. A later measurement in the same event that reads lower does not bring the total down.
+   */
   cm: number;
   note?: string;
 };
@@ -647,6 +650,11 @@ export type PlanSignature = {
     passes?: { id: string; rollAt: number; done: boolean }[];
   }>;
   breakdown: boolean;
+  /**
+   * When the plan was made, epoch milliseconds. It lets the comparison tell a pass that had already started (its roll
+   * time had gone by when the next plan was made) from one that really moved. Older saved signatures do not have it.
+   */
+  madeAt?: number;
 };
 
 export type Plan = {

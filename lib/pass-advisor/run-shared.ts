@@ -1,9 +1,11 @@
 import type {
-  Config, Observation, OfficialForecast, Plan, PlanChange, PlanSignature, PullResult, SnowEvent, SourceSeries, Tier,
-  TownId, TownOutlook, WeatherAlert,
+  Config, Flag, HourPoint, Observation, OfficialForecast, Plan, PlanChange, PlanSignature, PullResult, SnowEvent, SourceSeries,
+  Tier, TownId, TownOutlook, WeatherAlert,
 } from "./types";
 import { TIERS, TOWNS } from "./types";
-import { HOUR, MINUTE, atLocal, fmtDay, localParts } from "./time";
+import { shadowState } from "./learning";
+import { HOUR, MINUTE, addDays, atLocal, fmtDay, fmtDayTime, localParts, localYmd } from "./time";
+import { WEATHER_FIXED, lookBackFrom } from "./weather-shared";
 
 /**
  * The decisions the Scout run loop makes, as plain functions: which weather
@@ -29,10 +31,16 @@ export const RUN_FIXED = {
   lookBackHours: 24,
   /** A yard measurement counts for this many hours. */
   measurementHours: 48,
-  /** Housekeeping runs once a day, in this local hour. */
+  /** Housekeeping runs once a day, on the first scheduled check at or after this local hour. */
   housekeepingHour: 4,
   /** Weather pulls and unremarkable plan runs are deleted after this many days. */
   keepDays: 30,
+  /** The dispatcher gets at most one "the plan changed" alert inside this many minutes. A status change or a new critical flag is never held back. */
+  alertGapMin: 60,
+  /** A measurement time typed up to this many minutes ahead of the clock is taken as right now. */
+  measurementAheadMin: 10,
+  /** A measurement time typed later than now is taken as last night's only when that was within this many hours. */
+  measurementYesterdayHours: 12,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -176,6 +184,11 @@ export type WeatherIn = {
  * they were pulled in the last 24 hours: an old warning on a dispatch sheet is
  * worse than none, and the sources strip shows a feed that has stopped.
  *
+ * While a storm is open the caller passes its start as `earliestAt`. Hours
+ * between that start and the oldest hour the stitching kept are then filled in
+ * from the older pulls the caller read for the purpose (the newest pull that
+ * has the hour wins), so a storm more than a day old keeps its first hours.
+ *
  * `stitch` and `applyOfficial` are stitchSeries and applyOfficialConditions
  * from weather-parse.ts, passed in by the caller.
  */
@@ -184,6 +197,7 @@ export function assembleWeather(a: {
   pulls: StoredPull[];
   stitch: (latest: SourceSeries, earlier: SourceSeries[]) => SourceSeries;
   applyOfficial: (series: SourceSeries, official: OfficialForecast | null) => SourceSeries;
+  earliestAt?: number | null;
 }): WeatherIn {
   const look = RUN_FIXED.lookBackHours * HOUR;
   const good = a.pulls.filter((p) => p.ok && p.fetchedAt <= a.now).sort((x, y) => y.fetchedAt - x.fetchedAt);
@@ -208,16 +222,66 @@ export function assembleWeather(a: {
       continue;
     }
     const earlier = models.slice(1).filter((p) => latest.fetchedAt - p.fetchedAt <= look).flatMap((p) => p.series);
+    const older = a.earliestAt == null ? [] : models.slice(1).flatMap((p) => p.series);
+    const fromT = lookBackFrom(a.now, a.earliestAt);
     series[town] = latest.series
       .filter((s) => s.town === town)
       .map((s) => {
-        const stitched = a.stitch(s, earlier.filter((e) => e.source === s.source && e.town === town));
+        const day = a.stitch(s, earlier.filter((e) => e.source === s.source && e.town === town));
+        const stitched = reachBack(day, older.filter((e) => e.source === s.source && e.town === town), fromT);
         return s.primary ? a.applyOfficial(stitched, official[town]) : stitched;
       });
   }
 
   const station = fresh.find((p) => p.feed === "eccc-swob" && p.observation != null);
   return { series, alerts, official, observation: station?.observation ?? null };
+}
+
+/**
+ * Fills in the hours between `fromT` and a series' first hour from older pulls
+ * of the same source, listed newest first: the newest pull that has an hour
+ * wins. Hours the series already has are never touched, and a series with no
+ * hours at all is left alone.
+ */
+export function reachBack(series: SourceSeries, older: SourceSeries[], fromT: number): SourceSeries {
+  if (series.hours.length === 0 || older.length === 0) return series;
+  const first = series.hours.reduce((min, h) => Math.min(min, h.t), Infinity);
+  if (!(first > fromT)) return series;
+  const have = new Set<number>();
+  const extra: HourPoint[] = [];
+  for (const s of older) {
+    for (const h of s.hours) {
+      if (!(h.t >= fromT && h.t < first) || have.has(h.t)) continue;
+      have.add(h.t);
+      extra.push({ ...h });
+    }
+  }
+  if (extra.length === 0) return series;
+  return { ...series, hours: [...extra, ...series.hours].sort((x, y) => x.t - y.t) };
+}
+
+/**
+ * Which older model pulls to read so the outlook has hours back to `fromT`.
+ * Every pull carries a day of history, so one pull for each day further back
+ * is enough: starting from the oldest hour already covered, the newest pull
+ * made no later than an hour after it is taken, which covers the day before,
+ * and so on until `fromT` is reached or the pulls run out. `times` is when
+ * each older good pull was made, in any order. Returns the times to read,
+ * newest first.
+ */
+export function backfillPullTimes(a: { times: number[]; coveredFrom: number; fromT: number }): number[] {
+  const history = RUN_FIXED.lookBackHours * HOUR;
+  const times = [...new Set(a.times.filter((t) => Number.isFinite(t)))].sort((x, y) => y - x);
+  const out: number[] = [];
+  let covered = a.coveredFrom;
+  while (covered > a.fromT) {
+    const reach = covered;
+    const pick = times.find((t) => t <= reach + HOUR);
+    if (pick == null || pick - history >= covered) break;
+    out.push(pick);
+    covered = pick - history;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -324,6 +388,46 @@ export function matchStorm(a: { events: SnowEvent[]; open: StormWindow[]; tz: st
   return { kind: "create", ...span(group), label: stormLabel(anchor.startAt, a.tz) };
 }
 
+/**
+ * The start of the open storm the outlook has to reach back to, or null when
+ * the normal 24 hours are enough. Only a storm that has started and whose snow
+ * can still be inside the outlook counts (it ended no more than the look-back
+ * plus the six hour match margin ago), so a storm left open and forgotten does
+ * not hold the look-back wide. Without this a storm's first hours slide out of
+ * the look-back 24 hours after the first flake: its event then gets a new
+ * start, a new id and new pass ids every hour, and the done marks stop
+ * matching.
+ */
+export function stormLookBackStart(open: StormWindow[], now: number): number | null {
+  const reach = (RUN_FIXED.lookBackHours + RUN_FIXED.stormMatchHours) * HOUR;
+  const live = open.filter((s) => s.startAt <= now && s.endAt >= now - reach);
+  return live.length > 0 ? Math.min(...live.map((s) => s.startAt)) : null;
+}
+
+/**
+ * Whether a storm is in shadow mode right now: fewer storms have been closed
+ * than the settings ask for. It is worked out when it is asked (at every check
+ * and at approval), not fixed when the storm was opened, so a storm opened
+ * before the last shadow storm was closed does not stay in shadow for good.
+ */
+export function stormIsShadow(closedStorms: number, config: Config): boolean {
+  return shadowState(closedStorms, config).shadow;
+}
+
+/**
+ * The one storm whose dispatch the crew app may show: the open storm that was
+ * opened last, and only when it is published. An older open storm never shows,
+ * published or not, so crews cannot be left reading the sheet of a storm the
+ * forecast has moved on from. Null when there is nothing to show.
+ */
+export function crewSheetStormId(open: { id: string; createdAt: number; publishedAt: number | null }[]): string | null {
+  let newest: (typeof open)[number] | null = null;
+  for (const s of open) {
+    if (!newest || s.createdAt > newest.createdAt || (s.createdAt === newest.createdAt && s.id > newest.id)) newest = s;
+  }
+  return newest && newest.publishedAt != null ? newest.id : null;
+}
+
 // ---------------------------------------------------------------------------
 // After the plan: store it, alert, ask the AI
 // ---------------------------------------------------------------------------
@@ -396,13 +500,133 @@ export function shouldStoreRun(a: {
   return a.now - a.previous.createdAt >= RUN_FIXED.sameRunMin * MINUTE;
 }
 
+/** True when any town's status (GO, STANDBY, STAND DOWN) is not what it was in the plan before. False with no plan before. */
+export function statusChanged(previous: PlanSignature | null | undefined, next: PlanSignature | null | undefined): boolean {
+  if (!previous || !next) return false;
+  return TOWNS.some((town) => {
+    const was = previous.towns?.[town]?.status;
+    const is = next.towns?.[town]?.status;
+    return was != null && is != null && was !== is;
+  });
+}
+
 /**
- * Whether to alert the dispatcher: only for a material change, and only when
- * a town is GO or STANDBY now or was in the plan before. This is an alert to
- * the dispatcher, not a customer message, so quiet hours do not apply.
+ * The critical flags in the new plan that the plan before did not have, by
+ * town and code. With no plan before there is nothing to compare with, so
+ * nothing counts as new.
  */
-export function shouldAlert(change: PlanChange, next: PlanSignature, previous: PlanSignature | null): boolean {
-  return change.material === true && (anyTownActive(next) || anyTownActive(previous));
+export function newCriticalFlags(previous: Plan | null | undefined, next: Plan): Flag[] {
+  if (!previous) return [];
+  const out: Flag[] = [];
+  for (const town of TOWNS) {
+    const had = new Set((previous.towns?.[town]?.flags ?? []).filter((f) => f.level === "critical").map((f) => f.code));
+    const seen = new Set<string>();
+    for (const f of next.towns?.[town]?.flags ?? []) {
+      if (f.level !== "critical" || had.has(f.code) || seen.has(f.code)) continue;
+      seen.add(f.code);
+      out.push(f);
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether to alert the dispatcher. This is an alert to the dispatcher, not a
+ * customer message, so quiet hours do not apply.
+ *
+ *  - Only a check Scout made on its own can alert: the scheduled check
+ *    ("cron") or a look at the page ("view"). A plan made because the
+ *    dispatcher pressed Refresh, marked a unit down, typed a measurement or
+ *    ticked a pass ("manual", "breakdown", "measured", "state") never alerts:
+ *    they did that themselves and are looking at the result.
+ *  - A town changing status and a new critical flag always alert.
+ *  - Any other material change alerts only while a town is GO or STANDBY now
+ *    or was in the plan before (`active`), and at most once in 60 minutes.
+ */
+export function shouldAlert(a: {
+  trigger: string;
+  material: boolean;
+  statusChanged: boolean;
+  newCritical?: boolean;
+  /** A town is GO or STANDBY now, or was in the plan before. Left out, it is taken as true. */
+  active?: boolean;
+  /** When the last alert went out, UTC ms. Null when never, or when that could not be read. */
+  lastAlertAt: number | null;
+  now: number;
+}): boolean {
+  if (a.trigger !== "cron" && a.trigger !== "view") return false;
+  if (a.statusChanged || a.newCritical === true) return true;
+  if (a.material !== true || a.active === false) return false;
+  if (a.lastAlertAt == null || !Number.isFinite(a.lastAlertAt)) return true;
+  return a.now - a.lastAlertAt >= RUN_FIXED.alertGapMin * MINUTE;
+}
+
+/**
+ * The lines of an alert: what changed, then each new critical flag with its
+ * town's name in front (unless the flag already names the town).
+ */
+export function alertLines(change: PlanChange, critical: Flag[], config: Config): string[] {
+  const lines = [...(change.lines ?? [])];
+  for (const f of critical) {
+    const name = f.town ? config.towns[f.town]?.name ?? "" : "";
+    const line = name && !f.text.includes(name) ? `${name}: ${f.text}` : f.text;
+    if (!lines.includes(line)) lines.push(line);
+  }
+  return lines;
+}
+
+/** A time kept in a settings row as `{ at }`, read back. Null when the row is missing or is not a time. */
+export function markTime(raw: unknown): number | null {
+  const at = (raw && typeof raw === "object" ? (raw as { at?: unknown }).at : null) as unknown;
+  return typeof at === "number" && Number.isFinite(at) ? at : null;
+}
+
+/** A local day kept in a settings row as `{ day: "YYYY-MM-DD" }`, read back. Null when the row is missing or is not a day. */
+export function markDay(raw: unknown): string | null {
+  const day = (raw && typeof raw === "object" ? (raw as { day?: unknown }).day : null) as unknown;
+  return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+}
+
+// ---------------------------------------------------------------------------
+// Stale weather
+// ---------------------------------------------------------------------------
+
+/**
+ * A critical flag for each town whose newest forecast in use is more than six
+ * hours old (the same line that takes points off the confidence). With every
+ * feed down the last good forecast is used however old it is, and the plan
+ * would otherwise look as fresh as any other.
+ */
+export function staleForecastFlags(outlooks: Record<TownId, TownOutlook>, config: Config, now: number): Flag[] {
+  const limit = WEATHER_FIXED.confidence.staleHours;
+  const out: Flag[] = [];
+  for (const town of TOWNS) {
+    const times = (outlooks[town]?.sourcesUsed ?? []).map((s) => s.fetchedAt).filter((t) => typeof t === "number" && Number.isFinite(t));
+    if (times.length === 0) continue;
+    const newest = Math.max(...times);
+    const hours = Math.floor((now - newest) / HOUR);
+    if (!(now - newest > limit * HOUR)) continue;
+    const name = config.towns[town]?.name ?? town;
+    out.push({
+      level: "critical", code: "STALE_FORECAST", town,
+      text: `Forecast is ${hours} hours old: the weather feeds are not answering. Check Environment Canada before acting.`,
+      why: `The newest forecast Scout could read for ${name} was pulled ${fmtDayTime(newest, config.timezone)}, more than ${limit} hours ago. This plan is built on that old forecast.`,
+    });
+  }
+  return out;
+}
+
+/** The plan with the stale forecast flags put first in each town's list. The same plan back when no forecast is stale. */
+export function withStaleForecastFlags(plan: Plan, outlooks: Record<TownId, TownOutlook>, config: Config, now: number): Plan {
+  const stale = staleForecastFlags(outlooks, config, now);
+  if (stale.length === 0) return plan;
+  const towns = { ...plan.towns };
+  for (const town of TOWNS) {
+    const mine = stale.filter((f) => f.town === town);
+    if (mine.length === 0 || !towns[town]) continue;
+    towns[town] = { ...towns[town], flags: [...mine, ...towns[town].flags.filter((f) => f.code !== "STALE_FORECAST")] };
+  }
+  return { ...plan, towns };
 }
 
 /** A customer message draft. Structurally the entries of PlanWords.customer in server/records.ts. */
@@ -466,9 +690,48 @@ export function mergeAiWords(
   return { source: "ai", model: ai.model, explanation: ai.explanation.trim() ? ai.explanation : rules.explanation, customer };
 }
 
-/** Housekeeping runs on the scheduled check that lands in the early-morning local hour, so once a day. */
-export function housekeepingDue(trigger: string, now: number, tz: string): boolean {
-  return trigger === "cron" && localParts(now, tz).hour === RUN_FIXED.housekeepingHour;
+/**
+ * Housekeeping runs once a local day: on the first scheduled check at or after
+ * the early-morning hour on a day it has not run yet. `lastDay` is the local
+ * day ("YYYY-MM-DD") it last ran, or null. It does not depend on one
+ * particular check being stored, so a missed or skipped four o'clock check
+ * only moves it to the next one.
+ */
+export function housekeepingDue(a: { trigger: string; now: number; tz: string; lastDay: string | null }): boolean {
+  if (a.trigger !== "cron") return false;
+  if (localParts(a.now, a.tz).hour < RUN_FIXED.housekeepingHour) return false;
+  return a.lastDay !== localYmd(a.now, a.tz);
+}
+
+// ---------------------------------------------------------------------------
+// The time of a yard measurement
+// ---------------------------------------------------------------------------
+
+/**
+ * When a measurement was taken, from the time typed on the form ("2:30",
+ * "14:30"; empty means right now).
+ *
+ *  - A time at or before now is today's.
+ *  - A time up to 10 minutes ahead of the clock is taken as right now (the
+ *    two clocks need not agree to the minute).
+ *  - A later time is last night's only when that was within the last 12 hours:
+ *    11:50 p.m. typed just after midnight. Anything else is refused in plain
+ *    words, because dating it a day back without saying so could put the
+ *    depth into the wrong storm.
+ */
+export function measurementTime(now: number, clock: string, tz: string): { ok: true; at: number } | { ok: false; message: string } {
+  const text = (clock ?? "").trim();
+  if (text === "") return { ok: true, at: now };
+  const m = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { ok: false, message: "Enter the time like 2:30, or leave it empty for now." };
+  const today = localYmd(now, tz);
+  const hhmm = `${m[1].padStart(2, "0")}:${m[2]}`;
+  const at = atLocal(today, hhmm, tz);
+  if (at <= now) return { ok: true, at };
+  if (at - now <= RUN_FIXED.measurementAheadMin * MINUTE) return { ok: true, at: now };
+  const yesterday = atLocal(addDays(today, -1), hhmm, tz);
+  if (now - yesterday <= RUN_FIXED.measurementYesterdayHours * HOUR) return { ok: true, at: yesterday };
+  return { ok: false, message: "That time is later than now. Enter the time the depth was measured, or leave it empty to use right now." };
 }
 
 // ---------------------------------------------------------------------------
@@ -547,6 +810,8 @@ export type StormStateShape = {
   down: string[];
   donePassIds: string[];
   onCall: { town: TownId; size: "one_car" | "two_car" | "three_plus" | "long_rural"; when: "pre" | "during" }[];
+  /** The roll time each started or done pass was first planned for, by pass id, epoch ms. Kept by the run loop, not typed by anyone. */
+  pinnedRolls: Record<string, number>;
 };
 
 const SIZES = ["one_car", "two_car", "three_plus", "long_rural"];
@@ -565,7 +830,17 @@ export function cleanStormState(raw: unknown): StormStateShape {
       onCall.push({ town, size: o.size as StormStateShape["onCall"][number]["size"], when: o.when === "during" ? "during" : "pre" });
     }
   }
-  return { down: uniqueStrings(r.down), donePassIds: uniqueStrings(r.donePassIds), onCall };
+  return { down: uniqueStrings(r.down), donePassIds: uniqueStrings(r.donePassIds), onCall, pinnedRolls: cleanPins(r.pinnedRolls) };
+}
+
+/** Pinned roll times read back: a plain object of pass id to a real time. Anything else is dropped. */
+function cleanPins(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [id, t] of Object.entries(raw as Record<string, unknown>)) {
+    if (id.trim() !== "" && typeof t === "number" && Number.isFinite(t)) out[id] = t;
+  }
+  return out;
 }
 
 /** The state after a change: only the parts named in the patch are replaced. */
@@ -574,7 +849,55 @@ export function patchStormState(current: StormStateShape, patch: Partial<StormSt
     down: patch.down ?? current.down,
     donePassIds: patch.donePassIds ?? current.donePassIds,
     onCall: patch.onCall ?? current.onCall,
+    pinnedRolls: patch.pinnedRolls ?? current.pinnedRolls,
   });
+}
+
+/**
+ * Adds a pin for every pass in a plan that has started (its planned roll time
+ * is at or before `now`) or is marked done and has no pin yet: the roll time
+ * that plan gives it. A pin that is already there is never changed, and no pin
+ * is taken away.
+ *
+ * The run loop calls this with the plan before, just ahead of planning again,
+ * so a pass whose roll time went by since that plan keeps the time it was
+ * first planned for instead of being moved to "now".
+ */
+export function pinStartedRolls(pinned: Record<string, number>, plan: Plan | null | undefined, now: number): Record<string, number> {
+  const out: Record<string, number> = { ...pinned };
+  if (!plan) return out;
+  for (const town of TOWNS) {
+    for (const p of plan.towns?.[town]?.passes ?? []) {
+      if (!p || typeof p.id !== "string" || p.id in out) continue;
+      if (typeof p.rollAt !== "number" || !Number.isFinite(p.rollAt)) continue;
+      if (p.done === true || p.rollAt <= now) out[p.id] = p.rollAt;
+    }
+  }
+  return out;
+}
+
+/**
+ * The pins to keep after a new plan: the ones before, plus a pin for every
+ * pass in the new plan that has started or is done and had none (see
+ * pinStartedRolls). A pin whose pass is no longer in the plan is dropped,
+ * unless the dispatcher marked that pass done: a done pass keeps its time even
+ * when the forecast stops showing it.
+ */
+export function nextPinnedRolls(pinned: Record<string, number>, plan: Plan, now: number, donePassIds: string[] = []): Record<string, number> {
+  const inPlan = new Set<string>();
+  for (const town of TOWNS) for (const p of plan.towns?.[town]?.passes ?? []) inPlan.add(p.id);
+  const done = new Set(donePassIds);
+  const out: Record<string, number> = {};
+  for (const [id, t] of Object.entries(pinStartedRolls(pinned, plan, now))) {
+    if (inPlan.has(id) || done.has(id)) out[id] = t;
+  }
+  return out;
+}
+
+/** True when two sets of pins hold the same pass ids with the same times. */
+export function samePins(a: Record<string, number>, b: Record<string, number>): boolean {
+  const x = Object.keys(a);
+  return x.length === Object.keys(b).length && x.every((id) => a[id] === b[id]);
 }
 
 /** One plain line saying what a state change did, for the activity log. Empty when nothing changed. */
