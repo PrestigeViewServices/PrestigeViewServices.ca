@@ -21,6 +21,7 @@ import { FaqSection } from "@/components/faq-section";
 import { ServiceAmbience } from "@/components/service-ambience";
 import { SamImage } from "@/components/sam";
 import { OfferCountdown } from "@/components/winter/offer-countdown";
+import { WhyNumberOne } from "@/components/home/why-number-one";
 import { PackageSelector } from "@/components/winter/package-selector";
 import { LeadForm } from "@/components/lead-form";
 import { PortalShowcase } from "@/components/winter/portal-showcase";
@@ -434,6 +435,9 @@ export default function WinterPackagesPage() {
           </Button>
         </div>
       </section>
+
+      {/* ── Why PVS ── */}
+      <WhyNumberOne />
 
       {/* ── FAQs ── */}
       <FaqSection

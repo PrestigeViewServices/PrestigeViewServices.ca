@@ -5,6 +5,7 @@ import { VeteranCallout } from "@/components/home/veteran-callout";
 import { TrustMarquee } from "@/components/home/trust-marquee";
 import { ServicesOverview } from "@/components/home/services-overview";
 import { FallWinterPromo } from "@/components/home/fall-winter-promo";
+import { WhyNumberOne } from "@/components/home/why-number-one";
 import { OffersBand } from "@/components/home/offers-band";
 import { TrustStrip } from "@/components/home/trust-strip";
 import { HolidayGreeting } from "@/components/home/holiday-greeting";
@@ -62,6 +63,9 @@ export default async function HomePage() {
       <WeatherWidget id="weather" />
       <Reveal>
         <FallWinterPromo />
+      </Reveal>
+      <Reveal>
+        <WhyNumberOne />
       </Reveal>
       <Reveal>
         <FleetShowcase id="fleet" />
