@@ -440,7 +440,10 @@ type PassDraft = {
 };
 
 function makePass(ctx: EventCtx, d: PassDraft): PlannedPass {
-  const rollAt = d.units.length > 0 ? Math.min(...d.units.map((u) => u.rollAt)) : d.wantRollAt;
+  const isDone = ctx.done.has(passId(ctx, d.kind, d.seq));
+  // With no tractor to run it (every unit down) the pass still shows when it should roll.
+  const wanted = isDone ? floorTo(d.wantRollAt, ROUND_MIN) : Math.max(floorTo(d.wantRollAt, ROUND_MIN), ctx.now);
+  const rollAt = d.units.length > 0 ? Math.min(...d.units.map((u) => u.rollAt)) : wanted;
   const finishAt = d.units.length > 0 ? Math.max(...d.units.map((u) => u.finishAt)) : rollAt;
   const deadlineAt = d.deadlineAt ?? null;
   const late = deadlineAt != null && finishAt > deadlineAt;
@@ -461,7 +464,7 @@ function makePass(ctx: EventCtx, d: PassDraft): PlannedPass {
     lateByMin: late && deadlineAt != null ? Math.round((finishAt - deadlineAt) / MINUTE) : 0,
     depthAtRollCm: 0,
     snowStillFalling: ctx.event.endAt > rollAt,
-    done: ctx.done.has(passId(ctx, d.kind, d.seq)),
+    done: isDone,
     units: d.units,
   };
 }
@@ -1223,7 +1226,8 @@ function fleetFlags(config: Config, town: TownId, fleet: Fleet, down: string[], 
   }
   const blank = new Set<string>();
   for (const pass of passes) for (const u of pass.units) for (const r of u.routes) if (r.minutes <= 0) blank.add(r.name);
-  if (hasWork && passes.every((p) => p.units.length === 0)) blank.add(`every route in ${name}`);
+  // Tractors are assigned but no pass has a run: the route table has nothing for them. (No tractor at all is UNIT_SHORT, not this.)
+  if (hasWork && fleet.jobs[town].length > 0 && passes.every((p) => p.units.length === 0)) blank.add(`every route in ${name}`);
   if (blank.size > 0) {
     flags.push({
       level: "critical", code: "ROUTES_NOT_SET", town,
