@@ -572,5 +572,5 @@ test("no line the run loop writes for people contains an em dash or an en dash",
     describeConfigChange(makeConfig(), after),
     describeStateChange({ down: [], donePassIds: [], onCall: [] }, { down: ["TR1"], donePassIds: ["x"], onCall: [] }),
   ];
-  for (const line of lines) assert.doesNotMatch(line, /[–—]/);
+  for (const line of lines) assert.doesNotMatch(line, /[\u2013\u2014]/);
 });

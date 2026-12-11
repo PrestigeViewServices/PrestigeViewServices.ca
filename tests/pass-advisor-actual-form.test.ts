@@ -297,5 +297,6 @@ test("an uploaded file or other non-text value is left out of the reader", () =>
 test("every pass kind has a plain label and an unknown one reads as Other", () => {
   assert.equal(passKindLabel("cleanup"), "Full cleanup");
   assert.equal(passKindLabel("other"), "Other");
+  assert.equal(passKindLabel("mystery" as "other"), "Other");
   assert.equal(new Set(ACTUAL_PASS_KINDS.map((k) => k.value)).size, ACTUAL_PASS_KINDS.length);
 });

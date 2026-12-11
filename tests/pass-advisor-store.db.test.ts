@@ -135,7 +135,7 @@ test("with nothing saved the settings are the defaults, and saved settings come 
   const again = await logFor("snow_setting", "config");
   assert.equal(again.length, 2);
   assert.match(again[1].summary ?? "", /shadowEvents: 1 to 2/);
-  assert.doesNotMatch(again[1].summary ?? "", /[–—]/);
+  assert.doesNotMatch(again[1].summary ?? "", /[\u2013\u2014]/);
 });
 
 test("a part-saved setting is laid over the defaults", { skip }, async () => {
@@ -284,7 +284,7 @@ test("approving freezes the newest plan as the dispatch, and each approval is a 
   assert.deepEqual(first.snapshot.plan.signature, newest.plan.signature);
   assert.ok(first.snapshot.sections.length > 0);
   assert.match(first.snapshot.text, /SNOW EVENT DISPATCH/);
-  assert.doesNotMatch(first.snapshot.text, /[–—]/);
+  assert.doesNotMatch(first.snapshot.text, /[\u2013\u2014]/);
 
   // A later run, approved, is version 2 and the frozen plan is the new one.
   const later = await saveRunFor(secondStormId, config, NOW + 33 * HOUR);
