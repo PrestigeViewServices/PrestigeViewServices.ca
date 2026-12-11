@@ -1413,7 +1413,7 @@ function planCorePasses(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
     if (platinumReturn) passes.push(platinumReturn);
   }
   // No wasted pass: a slush pass after the snow has ended is the pass after the snow.
-  if (slush && !slush.snowStillFalling) slushStandsInFor(ctx, slush, "Pass 2");
+  if (slush && !slush.snowStillFalling) slushStandsInFor(ctx, slush, ctx.storm ? "the full cleanup" : "Pass 2");
   else passes.push(planFinalPass(ctx, ctx.storm ? "cleanup" : "main", passes));
   return passes;
 }
@@ -1844,7 +1844,7 @@ function onCallNoPassFlag(config: Config, town: TownId, booked: number, passes: 
   let because: string;
   if (passes.length === 0) because = "No pass is planned.";
   else if (light) because = "Only Platinum is serviced on this plan, and on-call stops ride on the Silver + Bronze leg of the pass after the snow.";
-  else if (passes.some((p) => p.kind === "slush_clear" && !p.snowStillFalling)) because = "The slush clear pass stands in for Pass 2 and has to beat the freeze, so it takes no extra stops.";
+  else if (passes.some((p) => p.kind === "slush_clear" && !p.snowStillFalling)) because = "The slush clear pass stands in for the pass after the snow and has to beat the freeze, so it takes no extra stops.";
   else because = "The pass after the snow is already done.";
   return {
     level: "warn", code: "ON_CALL_NO_PASS", town,
