@@ -32,6 +32,11 @@ const unit = (id: string, model: string, town: TownId): UnitConfig => ({
   id, model, town, blowerMaxDepthCm: blankDepth(), maxShiftHours: null, operatorCostCentsPerHour: null, fuelCostCentsPerHour: null,
 });
 
+/** The slots of the breakdown route set, in the order they are listed: Petawawa on two tractors, Pembroke on one. */
+export const BREAKDOWN_SLOTS = ["PET-A", "PET-B", "PEM-1"];
+/** The town each breakdown slot covers. */
+export const BREAKDOWN_SLOT_TOWN: Record<string, TownId> = { "PET-A": "petawawa", "PET-B": "petawawa", "PEM-1": "pembroke" };
+
 const SET_LABEL: Record<RouteSet, string> = { platinum: "Platinum only", gold_platinum: "Gold + Platinum", silver_bronze: "Silver + Bronze" };
 const noStops = (): Record<Tier, number> => ({ platinum: 0, gold: 0, silver: 0, bronze: 0 });
 
@@ -108,13 +113,14 @@ export const DEFAULT_CONFIG: Config = {
       rainFreezesAtOrBelowC: 0,
     },
     drift: { gustKph: 40, likelyGustKph: 50, types: ["dry"], minCm: 5 },
-    ice: { freezingRainMm: 0.2, rainOnSnowMm: 2, refreezeWithinHours: 12, saltWorksDownToC: -10 },
+    ice: { freezingRainMm: 0.2, minHourlyMm: 0.1, rainOnSnowMm: 2, refreezeWithinHours: 12, saltWorksDownToC: -10 },
     ridge: { cityPlowHoursAfterEnd: { petawawa: 8, pembroke: 8 }, lateAfterHours: 16 },
     confidence: { disagreeCm: 3, disagreeShare: 0.3, singleSourceBand: 0.35 },
     pull: { normalMin: 180, nearEventMin: 60, nearEventHours: 12 },
     materialStartShiftMin: 30,
     shadowEvents: 3,
     routeSpeedKph: 25,
+    saltSeasonStart: "08-01",
   },
   units: [
     unit("TR1", "John Deere 4066R, rear inverted blower", "petawawa"),

@@ -350,6 +350,11 @@ export type Config = {
     ice: {
       /** Freezing rain at or above this calls for salt, mm. */
       freezingRainMm: number;
+      /**
+       * The least rain in one hour, at or below the freezing-rain temperature, that counts as freezing rain, mm.
+       * Less than this in an hour is a trace of drizzle and is left out, so traces cannot add up to a salt call.
+       */
+      minHourlyMm: number;
       /** Rain on new snow at or above this means slush, mm. */
       rainOnSnowMm: number;
       /** A refreeze within this many hours of a pass calls for salt. */
@@ -379,6 +384,11 @@ export type Config = {
     shadowEvents: number;
     /** Average road speed between driveways when a route has no total minutes, km/h. */
     routeSpeedKph: number;
+    /**
+     * The day the winter season starts, as "MM-DD" in the company time zone. A salt add-on reservation made on or
+     * after the most recent such day counts for this winter's salt list. Older ones are last winter's.
+     */
+    saltSeasonStart: string;
   };
   units: UnitConfig[];
   routes: RouteConfig[];
@@ -620,7 +630,15 @@ export type Money = {
 
 /** The few facts that decide whether a new plan is a material change from the last one. */
 export type PlanSignature = {
-  towns: Record<TownId, { status: Status; passCount: number; firstRollAt: number | null; planCm: number }>;
+  towns: Record<TownId, {
+    status: Status;
+    /** Every planned pass, done or not. */
+    passCount: number;
+    firstRollAt: number | null;
+    planCm: number;
+    /** Every planned pass with its start and whether it is done. Older saved signatures do not have it. */
+    passes?: { id: string; rollAt: number; done: boolean }[];
+  }>;
   breakdown: boolean;
 };
 

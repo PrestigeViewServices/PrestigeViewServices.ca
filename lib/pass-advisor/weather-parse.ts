@@ -243,8 +243,10 @@ type RawHour = {
  *
  * Liquid: rain and showers. It counts as freezing rain when the air is at or
  * below the freezing-rain temperature in the settings, or when the weather
- * code says freezing drizzle or freezing rain. Open-Meteo has no ice pellet
- * figure, so that stays 0 here.
+ * code says freezing drizzle or freezing rain, and the hour has at least the
+ * smallest hourly amount in the settings (`rules.ice.minHourlyMm`). A freezing
+ * hour with less than that is a trace of drizzle: it is left out altogether.
+ * Open-Meteo has no ice pellet figure, so that stays 0 here.
  */
 function openMeteoHour(t: number, raw: RawHour, config: Config): HourPoint {
   const table = config.rules.liquidToSnow;
@@ -279,12 +281,27 @@ function openMeteoHour(t: number, raw: RawHour, config: Config): HourPoint {
   const freezing =
     (raw.code != null && FREEZING_CODES.includes(raw.code)) || (raw.tempC != null && raw.tempC <= table.rainFreezesAtOrBelowC);
 
+  // Models often give a few hundredths of a millimetre of drizzle an hour on a
+  // cold, cloudy night. Hour after hour that adds up to the salt-call amount on
+  // nights that need no salt. So a freezing hour only counts when it has at
+  // least the smallest hourly amount from the settings.
+  //
+  // A trace under that is dropped, not moved to plain rain. Plain rain means
+  // liquid water on the ground: it makes slush on new snow and sets up the
+  // refreeze and flash freeze calls, which also end in salt. Calling the trace
+  // rain would only swap one false salt call for another. The hour's total
+  // precipitation (precipMm) still includes it, as the source gave it.
+  const least = config.rules.ice.minHourlyMm;
+  const minHourlyMm = typeof least === "number" && Number.isFinite(least) && least > 0 ? least : 0;
+  const liquid = round2(liquidMm);
+  const trace = freezing && liquid < minHourlyMm;
+
   return {
     t,
     tempC: raw.tempC,
     snowCm: round2(snowCm),
-    rainMm: freezing ? 0 : round2(liquidMm),
-    freezingRainMm: freezing ? round2(liquidMm) : 0,
+    rainMm: freezing ? 0 : liquid,
+    freezingRainMm: freezing && !trace ? liquid : 0,
     icePelletsMm: 0,
     precipMm: raw.precipMm == null ? null : round2(notBelowZero(raw.precipMm)),
     windKph: raw.windKph == null ? null : notBelowZero(raw.windKph),
