@@ -6,8 +6,8 @@ import { mergeConfig, validateConfig } from "../config-validate";
 import { DEFAULT_CONFIG, cloneConfig } from "../defaults";
 import { learnedMinPerDriveway, reviewEvent, scorecard, shadowState } from "../learning";
 import {
-  FEEDS, RUN_FIXED, cleanStormState, describeConfigChange, describeStateChange, feedHealth, groupSalt,
-  nextDispatchVersion, patchStormState, planPassCount, routeHistory, seasonStartAt,
+  FEEDS, RUN_FIXED, cleanStormState, crewSheetStormId, describeConfigChange, describeStateChange, feedHealth, groupSalt,
+  nextDispatchVersion, patchStormState, planPassCount, routeHistory, seasonStartAt, stormIsShadow,
 } from "../run-shared";
 import type { FeedLast } from "../run-shared";
 import { dispatchSections, dispatchText, textWithoutSaltList, withoutSaltAddresses } from "../text";
@@ -111,6 +111,35 @@ async function writeConfig(db: PrismaClient, config: Config, by: string | null):
 
 async function closedStormCount(db: PrismaClient): Promise<number> {
   return db.snowStorm.count({ where: { status: "closed" } });
+}
+
+/**
+ * A small value Scout keeps for itself between checks (when it last alerted,
+ * the day it last tidied up), read from its own settings table. Null when
+ * there is none, no database, or the read fails: a mark that cannot be read
+ * never stops a check.
+ */
+export async function readMark(key: string): Promise<unknown> {
+  try {
+    const db = getDb();
+    if (!db) return null;
+    const row = await db.snowSetting.findUnique({ where: { key } });
+    return row ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes one of Scout's own marks. Best effort: a mark that cannot be written never stops a check. */
+export async function writeMark(key: string, value: unknown): Promise<void> {
+  try {
+    const db = getDb();
+    if (!db) return;
+    const json = toJson(value);
+    await db.snowSetting.upsert({ where: { key }, create: { key, value: json, updatedBy: SCOUT_NAME }, update: { value: json, updatedBy: SCOUT_NAME } });
+  } catch {
+    // Nothing to do: the next check tries again.
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -321,7 +350,7 @@ export async function openStorm(a: { label: string; startAt: number; endAt: numb
   const db = getDb();
   if (!db) return null;
   const config = await getConfig();
-  const shadow = shadowState(await closedStormCount(db), config).shadow;
+  const shadow = stormIsShadow(await closedStormCount(db), config);
   const row = await db.snowStorm.create({
     data: {
       label: a.label.slice(0, 120),
@@ -332,7 +361,64 @@ export async function openStorm(a: { label: string; startAt: number; endAt: numb
     },
   });
   await logCrm(db, actorOf(by), stormRef(row.id), "storm_opened", `Opened ${row.label}${shadow ? " in shadow mode: plan and compare only" : ""}.`);
+  // A new storm takes every older open storm out of the crew app, so crews are never left reading the sheet of the storm before.
+  const stale = await db.snowStorm.findMany({ where: { status: "open", publishedAt: { not: null }, id: { not: row.id } }, select: { id: true, label: true } });
+  for (const s of stale) {
+    await db.snowStorm.updateMany({ where: { id: s.id, status: "open" }, data: { publishedAt: null } });
+    await logCrm(db, actorOf(by), stormRef(s.id), "dispatch_unpublished", `Took the dispatch for ${s.label} out of the crew app: ${row.label} was opened after it.`);
+  }
   return toStormRecord(row);
+}
+
+/**
+ * Keeps a storm's shadow flag in step with the settings: it is worked out
+ * from how many storms are closed now, not fixed when the storm was opened.
+ * A storm that turns out to be in shadow mode is also taken out of the crew
+ * app, so a shadow storm is never published. Returns the flag as it now
+ * stands. Closed storms are left as they were.
+ */
+async function syncShadow(db: PrismaClient, row: SnowStorm, config: Config): Promise<boolean> {
+  if (row.status === "closed") return row.shadow;
+  const shadow = stormIsShadow(await closedStormCount(db), config);
+  if (shadow === row.shadow && !(shadow && row.publishedAt)) return shadow;
+  await db.snowStorm.updateMany({ where: { id: row.id, status: "open" }, data: shadow ? { shadow, publishedAt: null } : { shadow } });
+  const n = config.rules.shadowEvents;
+  const summary = shadow
+    ? `${row.label} is in shadow mode: fewer than ${n} ${n === 1 ? "storm has" : "storms have"} been closed, so it is plan and compare only${row.publishedAt ? " and its dispatch was taken out of the crew app" : ""}.`
+    : `${row.label} is out of shadow mode: ${n} ${n === 1 ? "storm has" : "storms have"} been closed, so its plan can be approved.`;
+  await logCrm(db, actorOf(null), stormRef(row.id), "storm_shadow_changed", summary);
+  return shadow;
+}
+
+/** The run loop's call: brings an open storm's shadow flag up to date. Best effort, and null when it could not be done. */
+export async function syncStormShadow(stormId: string): Promise<boolean | null> {
+  try {
+    const db = getDb();
+    if (!db) return null;
+    const row = await db.snowStorm.findUnique({ where: { id: stormId } });
+    if (!row) return null;
+    return await syncShadow(db, row, await getConfig());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Stores the roll times of the passes that have started or are done, so the
+ * next plan keeps them. Written by the run loop only: nothing the dispatcher
+ * typed is touched, nothing is logged, and a failure never stops a check.
+ */
+export async function setStormPins(stormId: string, pinnedRolls: Record<string, number>): Promise<void> {
+  try {
+    const db = getDb();
+    if (!db) return;
+    const row = await db.snowStorm.findUnique({ where: { id: stormId } });
+    if (!row || row.status === "closed") return;
+    const state = patchStormState(cleanStormState(row.state), { pinnedRolls });
+    await db.snowStorm.updateMany({ where: { id: stormId, status: "open" }, data: { state: toJson(state) } });
+  } catch {
+    // The next check works the pins out again.
+  }
 }
 
 /** Moves an open storm's window to follow the forecast. */
@@ -378,7 +464,8 @@ export async function approveStorm(stormId: string, runId: string, by: string, n
   if (!row) return { ok: false, error: "That storm no longer exists." };
   if (row.status === "closed") return { ok: false, error: "That storm is closed." };
   const config = await getConfig();
-  if (row.shadow) {
+  // Shadow mode is worked out now, from how many storms are closed, not from what was true when the storm was opened.
+  if (await syncShadow(db, row, config)) {
     const n = config.rules.shadowEvents;
     return { ok: false, error: `Shadow mode: the first ${n} ${n === 1 ? "event is" : "events are"} plan and compare only.` };
   }
@@ -522,12 +609,19 @@ export async function seasonView(): Promise<SeasonView | null> {
 // The crew sheet
 // ---------------------------------------------------------------------------
 
-/** The dispatch showing in the crew app right now: the open storm most recently approved and still published. */
+/**
+ * The dispatch showing in the crew app right now: the open storm opened last,
+ * and only when it is published. An older open storm never shows, so crews
+ * cannot be left reading the sheet of a storm the forecast has moved on from.
+ */
 export async function publishedDispatch(): Promise<{ storm: StormRecord; snapshot: DispatchSnapshot } | null> {
   const db = getDb();
   if (!db) return null;
-  const row = await db.snowStorm.findFirst({ where: { status: "open", publishedAt: { not: null } }, orderBy: { publishedAt: "desc" } });
-  if (!row) return null;
+  const open = await db.snowStorm.findMany({ where: { status: "open" }, select: { id: true, createdAt: true, publishedAt: true } });
+  const id = crewSheetStormId(open.map((s) => ({ id: s.id, createdAt: s.createdAt.getTime(), publishedAt: s.publishedAt ? s.publishedAt.getTime() : null })));
+  if (!id) return null;
+  const row = await db.snowStorm.findUnique({ where: { id } });
+  if (!row || row.status !== "open" || !row.publishedAt) return null;
   const storm = toStormRecord(row);
   return storm.dispatch ? { storm, snapshot: storm.dispatch } : null;
 }

@@ -21,6 +21,8 @@ export type StormState = {
   donePassIds: string[];
   /** On-call stops booked so far. No names: only the town, the size and when it was booked. */
   onCall: OnCallBooking[];
+  /** The roll time each started or done pass was first planned for, by PlannedPass.id, epoch ms. Kept by the run loop so time going by does not move a pass that is already out. */
+  pinnedRolls: Record<string, number>;
 };
 
 /** The words that go with a plan: written by the rules, or by the AI when it is on and its text passed the number check. */

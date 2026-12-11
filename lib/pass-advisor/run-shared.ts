@@ -563,10 +563,11 @@ export function shouldAlert(a: {
 
 /**
  * The lines of an alert: what changed, then each new critical flag with its
- * town's name in front (unless the flag already names the town).
+ * town's name in front (unless the flag already names the town). When a new
+ * critical flag is the only news, the "no change" line is left out.
  */
 export function alertLines(change: PlanChange, critical: Flag[], config: Config): string[] {
-  const lines = [...(change.lines ?? [])];
+  const lines = (change.lines ?? []).filter((l) => critical.length === 0 || l !== NO_CHANGE_LINE);
   for (const f of critical) {
     const name = f.town ? config.towns[f.town]?.name ?? "" : "";
     const line = name && !f.text.includes(name) ? `${name}: ${f.text}` : f.text;
@@ -574,6 +575,17 @@ export function alertLines(change: PlanChange, critical: Flag[], config: Config)
   }
   return lines;
 }
+
+/** The line the plan comparison writes when nothing changed. */
+const NO_CHANGE_LINE = "No change from the last plan.";
+
+/** The settings rows where Scout keeps its own marks between checks. */
+export const MARK_KEYS = {
+  /** When the dispatcher was last alerted: `{ at }`. */
+  lastAlert: "lastAlertAt",
+  /** The local day housekeeping last ran: `{ day }`. */
+  housekeeping: "lastHousekeepingDay",
+} as const;
 
 /** A time kept in a settings row as `{ at }`, read back. Null when the row is missing or is not a time. */
 export function markTime(raw: unknown): number | null {
@@ -604,8 +616,8 @@ export function staleForecastFlags(outlooks: Record<TownId, TownOutlook>, config
     const times = (outlooks[town]?.sourcesUsed ?? []).map((s) => s.fetchedAt).filter((t) => typeof t === "number" && Number.isFinite(t));
     if (times.length === 0) continue;
     const newest = Math.max(...times);
-    const hours = Math.floor((now - newest) / HOUR);
     if (!(now - newest > limit * HOUR)) continue;
+    const hours = Math.round((now - newest) / HOUR);
     const name = config.towns[town]?.name ?? town;
     out.push({
       level: "critical", code: "STALE_FORECAST", town,

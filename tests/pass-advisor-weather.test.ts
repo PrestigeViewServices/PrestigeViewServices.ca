@@ -4,9 +4,12 @@ import assert from "node:assert/strict";
 import type { Config, HourPoint, Measurement, SnowEvent, SourceSeries, TownId, TownOutlook, WeatherAlert } from "../lib/pass-advisor/types";
 import { DEFAULT_CONFIG, cloneConfig } from "../lib/pass-advisor/defaults";
 import { HOUR, MINUTE } from "../lib/pass-advisor/time";
+import { buildPlan } from "../lib/pass-advisor/engine";
 import {
-  blendHours, blendTotals, buildOutlook, cleanHours, detectEvents, eventId, followUpChance, snowBefore, snowTypeFrom,
+  WEATHER_FIXED, blendHours, blendTotals, buildOutlook, cleanHours, detectEvents, eventId, followUpChance, lookBackFrom,
+  measuredTotalFor, snowBefore, snowTypeFrom,
 } from "../lib/pass-advisor/weather-shared";
+import { makeConfig, makeOutlook } from "./fixtures/pass-advisor-config";
 
 // Everything here is made up. NOW is 6:00 p.m. Eastern on a made-up January evening.
 const NOW = Date.UTC(2027, 0, 12, 23);
@@ -34,7 +37,7 @@ function src(primary: boolean, hours: HourPoint[], over: Partial<SourceSeries> =
 const A = (hours: HourPoint[], over: Partial<SourceSeries> = {}) => src(true, hours, over);
 const B = (hours: HourPoint[], over: Partial<SourceSeries> = {}) => src(false, hours, over);
 
-function outlook(series: SourceSeries[], over: { now?: number; town?: TownId; config?: Config; alerts?: WeatherAlert[]; measurements?: Measurement[] } = {}): TownOutlook {
+function outlook(series: SourceSeries[], over: { now?: number; town?: TownId; config?: Config; alerts?: WeatherAlert[]; measurements?: Measurement[]; earliestAt?: number | null } = {}): TownOutlook {
   return buildOutlook({ now: NOW, town: "petawawa", config: CONFIG, series, alerts: [], measurements: [], ...over });
 }
 /** The only event of an outlook. Fails the test when there is not exactly one. */
@@ -283,6 +286,136 @@ test("when sources disagree a measurement is topped up with the higher source's 
   assert.equal(e.disagree, true);
   assert.equal(e.planCm, 10);
   assert.equal(e.planBasis, "Measured 5.0 cm at the yard at 6:00 p.m., plus 5.0 cm still forecast on the higher of two sources that disagree: 10.0 cm.");
+});
+
+test("a later measurement that reads lower does not bring the total down, and the plan says so", () => {
+  const measurements: Measurement[] = [
+    { town: "petawawa", at: at(-3), cm: 7 },
+    { town: "petawawa", at: at(-1), cm: 2 },
+  ];
+  const e = onlyEvent(outlook([A(run(-5, [1.5, 1.5, 1.5, 1.5, 1.5, 1.5]))], { measurements }));
+  // The 7 cm at 3:00 p.m. stands, plus the four forecast hours after it.
+  assert.deepEqual(e.measured, { cm: 7, at: at(-3) });
+  assert.equal(e.planCm, 13);
+  assert.ok(e.fallenCm >= 7, "what has fallen is never less than the earlier measured total");
+  assert.equal(
+    e.planBasis,
+    "Measured 7.0 cm at the yard at 3:00 p.m., plus 6.0 cm still forecast: 13.0 cm. The 2.0 cm typed at 5:00 p.m. is not used: it is less than that earlier measurement, and the total since the snow began cannot go down. Measure the full depth on a spot nobody has cleared."
+  );
+});
+
+test("a later measurement that reads the same or higher is the new total and nothing is set aside", () => {
+  const win = { startAt: at(-5), endAt: at(1) };
+  const same = measuredTotalFor([{ town: "petawawa", at: at(-3), cm: 7 }, { town: "petawawa", at: at(-1), cm: 7 }], "petawawa", win, NOW);
+  assert.deepEqual(same, { used: { town: "petawawa", at: at(-1), cm: 7 }, ignored: null });
+  const higher = measuredTotalFor([{ town: "petawawa", at: at(-3), cm: 7 }, { town: "petawawa", at: at(-1), cm: 9 }], "petawawa", win, NOW);
+  assert.equal(higher?.used.cm, 9);
+  assert.equal(higher?.ignored, null);
+});
+
+test("of several earlier measurements the highest one stands against a lower newest one", () => {
+  const win = { startAt: at(-8), endAt: at(1) };
+  const measurements: Measurement[] = [
+    { town: "petawawa", at: at(-6), cm: 3 },
+    { town: "petawawa", at: at(-4), cm: 8 },
+    { town: "petawawa", at: at(-2), cm: 6 },
+    { town: "petawawa", at: at(-1), cm: 2 },
+    { town: "pembroke", at: at(-3), cm: 30 },
+  ];
+  const result = measuredTotalFor(measurements, "petawawa", win, NOW);
+  assert.deepEqual(result?.used, { town: "petawawa", at: at(-4), cm: 8 });
+  assert.deepEqual(result?.ignored, { town: "petawawa", at: at(-1), cm: 2 });
+});
+
+test("an old measurement from long before the event does not stand against a new one", () => {
+  const win = { startAt: at(-5), endAt: at(1) };
+  const longBefore = at(-5 - WEATHER_FIXED.measurementBeforeHours - 1);
+  const result = measuredTotalFor([{ town: "petawawa", at: longBefore, cm: 20 }, { town: "petawawa", at: at(-1), cm: 2 }], "petawawa", win, NOW);
+  assert.equal(result?.used.cm, 2);
+  assert.equal(result?.ignored, null);
+});
+
+test("with no measurement for the event there is no measured total", () => {
+  assert.equal(measuredTotalFor([], "petawawa", { startAt: at(-5), endAt: at(1) }, NOW), null);
+  assert.equal(measuredTotalFor(null, "petawawa", { startAt: at(-5), endAt: at(1) }, NOW), null);
+});
+
+// ---------------------------------------------------------------------------
+// A look-back that reaches to the open storm's start
+// ---------------------------------------------------------------------------
+
+test("with no open storm the look-back is the last 24 hours", () => {
+  assert.equal(lookBackFrom(NOW), at(-24));
+  assert.equal(lookBackFrom(NOW + 20 * MINUTE), at(-24));
+  assert.equal(lookBackFrom(NOW, null), at(-24));
+});
+
+test("an open storm that began earlier pulls the look-back to its start hour", () => {
+  assert.equal(lookBackFrom(NOW, at(-40)), at(-40));
+  assert.equal(lookBackFrom(NOW, at(-40) + 25 * MINUTE), at(-40));
+});
+
+test("a storm that began inside the last 24 hours leaves the look-back alone, and the look-back never passes 96 hours", () => {
+  assert.equal(lookBackFrom(NOW, at(-5)), at(-24));
+  assert.equal(lookBackFrom(NOW, at(3)), at(-24));
+  assert.equal(lookBackFrom(NOW, at(-200)), at(-WEATHER_FIXED.maxLookbackHours));
+});
+
+/** A made-up 40 hour snowfall: half a centimetre an hour, starting ten hours before NOW. */
+const LONG_STORM_START = at(-10);
+const longStorm = (): SourceSeries[] => [A(run(-12, [0, 0, ...Array.from({ length: 40 }, () => 0.5), 0, 0, 0, 0, 0, 0]))];
+
+test("a 40 hour storm keeps one event id on every hourly check when the storm's start is passed in", () => {
+  const ids = new Set<string>();
+  const starts = new Set<number>();
+  for (let k = 0; k <= 45; k++) {
+    const o = outlook(longStorm(), { now: at(k), earliestAt: LONG_STORM_START });
+    assert.equal(o.events.length, 1, `one event at hour ${k}`);
+    ids.add(o.events[0].id);
+    starts.add(o.events[0].startAt);
+  }
+  assert.deepEqual([...ids], [eventId("petawawa", LONG_STORM_START, CONFIG.timezone)]);
+  assert.deepEqual([...starts], [LONG_STORM_START]);
+});
+
+test("the same storm without its start passed in changes id once its first hours are more than a day old", () => {
+  const before = onlyEvent(outlook(longStorm(), { now: at(14) }));
+  const after = onlyEvent(outlook(longStorm(), { now: at(16) }));
+  assert.equal(before.id, eventId("petawawa", LONG_STORM_START, CONFIG.timezone));
+  assert.notEqual(after.id, before.id);
+});
+
+test("a long storm's total keeps the snow from its first hours", () => {
+  const e = onlyEvent(outlook(longStorm(), { now: at(28), earliestAt: LONG_STORM_START }));
+  assert.equal(e.totalCm.likely, 20);
+  assert.equal(e.fallenCm, 19);
+});
+
+test("a town whose passes are all done does not go back to GO 25 hours after the snow began", () => {
+  const config = makeConfig();
+  const stormStart = at(-20);
+  const series = [A(run(-22, [0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0]))];
+  const planAt = (now: number, donePassIds: string[]) => {
+    const petawawa = buildOutlook({ now, town: "petawawa", config, series, alerts: [], measurements: [], earliestAt: stormStart });
+    const plan = buildPlan({
+      now, config, outlooks: { petawawa, pembroke: makeOutlook("pembroke") },
+      down: [], donePassIds, onCall: [], saltCustomers: { petawawa: 0, pembroke: 0 },
+    });
+    return { event: petawawa.events[0], town: plan.towns.petawawa };
+  };
+
+  const first = planAt(NOW, []);
+  const passIds = first.town.passes.map((p) => p.id);
+  assert.ok(passIds.length > 0, "the made-up storm has passes to do");
+  assert.equal(planAt(NOW, passIds).town.status, "STAND_DOWN");
+
+  // Hours 24 to 30 after the first flake: the snow ended long ago and everything is ticked.
+  for (let k = 4; k <= 10; k++) {
+    const later = planAt(at(k), passIds);
+    assert.equal(later.event?.id, first.event.id, `same event id at hour ${k}`);
+    assert.notEqual(later.town.status, "GO", `not GO at hour ${k}`);
+    assert.equal(later.town.passes.filter((p) => !p.done).length, 0, `nothing left to do at hour ${k}`);
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -8,20 +8,23 @@ import { SCOUT_NAME, SCOUT_PATH } from "../brand";
 import { comparePlans } from "../diff";
 import { buildPlan } from "../engine";
 import {
-  RUN_FIXED, assembleWeather, carriedAiWords, dropClosedEvents, duePulls, housekeepingDue, matchStorm, mergeAiWords,
-  nextEventStartAt, plannedEvents, pullPayload, shouldAlert, shouldStoreRun, shouldTryAi,
+  MARK_KEYS, RUN_FIXED, alertLines, anyTownActive, assembleWeather, backfillPullTimes, carriedAiWords, dropClosedEvents, duePulls,
+  housekeepingDue, markDay, markTime, matchStorm, mergeAiWords, newCriticalFlags, nextEventStartAt, nextPinnedRolls, pinStartedRolls,
+  plannedEvents, pullPayload, samePins, shouldAlert, shouldStoreRun, shouldTryAi, statusChanged, stormLookBackStart,
+  withStaleForecastFlags,
 } from "../run-shared";
-import type { ClosedStormWindow, FeedKey, StoredPull, Words } from "../run-shared";
+import type { ClosedStormWindow, FeedKey, StormWindow, StoredPull, Words } from "../run-shared";
 import { checkAiText, customerDrafts, explainPlan } from "../text";
 import { HOUR, MINUTE, localYmd } from "../time";
 import { TOWNS } from "../types";
 import type { Config, Plan, PlanChange, PlanSignature, PullResult, TownId, TownOutlook } from "../types";
 import { applyOfficialConditions, pullDueMinutes, stitchSeries } from "../weather-parse";
-import { WEATHER_FIXED, buildOutlook } from "../weather-shared";
+import { WEATHER_FIXED, buildOutlook, lookBackFrom } from "../weather-shared";
 import { aiWords } from "./ai";
 import type { PlanWords, RunRecord, RunTrigger, StormState } from "./records";
 import {
-  getConfig, newestPulls, openStorm, recentMeasurements, saltCounts, saveRun, setStormWindow, toJson, toRunRecord, toStormRecord,
+  getConfig, newestPulls, openStorm, readMark, recentMeasurements, saltCounts, saveRun, setStormPins, setStormWindow, syncStormShadow,
+  toJson, toRunRecord, toStormRecord, writeMark,
 } from "./store";
 import { pullAlerts, pullCityPage, pullObservation, pullOpenMeteo } from "./weather-fetch";
 
@@ -74,35 +77,52 @@ async function runOnce(
   // 1. Pull the feeds that are due.
   const pulled = await pullDue(db, config, now, previous ? previous.plan : null, a.forcePull);
 
-  // 2. The outlooks, from what is stored.
-  const weather = assembleWeather({ now, pulls: await storedPulls(db, now), stitch: stitchSeries, applyOfficial: applyOfficialConditions });
+  // 2. The outlooks, from what is stored. While a storm is open the look-back reaches to its start, so its
+  // event keeps one start (and its passes their ids) however long the storm runs.
+  const open = await openStormWindows(db);
+  const earliestAt = stormLookBackStart(open, now);
+  const weather = assembleWeather({
+    now, pulls: await storedPulls(db, now, earliestAt), stitch: stitchSeries, applyOfficial: applyOfficialConditions, earliestAt,
+  });
   const measurements = await recentMeasurements(db, now);
-  const closed = await closedStormWindows(db, now);
+  const closed = await closedStormWindows(db, now, earliestAt);
   const outlooks = {} as Record<TownId, TownOutlook>;
   for (const town of TOWNS) {
-    const outlook = buildOutlook({ now, town, config, series: weather.series[town], alerts: weather.alerts[town], measurements });
+    const outlook = buildOutlook({ now, town, config, series: weather.series[town], alerts: weather.alerts[town], measurements, earliestAt });
     outlooks[town] = dropClosedEvents(outlook, closed);
   }
 
   // 3. The storm.
-  const storm = await stormFor(db, config, outlooks, a.by);
-  const state: StormState = storm ? storm.state : { down: [], donePassIds: [], onCall: [] };
+  const storm = await stormFor(db, config, outlooks, open, a.by);
+  const state: StormState = storm ? storm.state : { down: [], donePassIds: [], onCall: [], pinnedRolls: {} };
+  const stormId = storm ? storm.id : null;
+  if (stormId) await syncStormShadow(stormId);
 
-  // 4. The plan. Rules only.
-  const plan: Plan = buildPlan({
+  // 4. The plan. Rules only. A pass whose roll time went by since the plan before keeps that time.
+  const sameStorm = previous != null && stormId != null && previous.stormId === stormId;
+  const pinned = sameStorm ? pinStartedRolls(state.pinnedRolls, previous.plan, now) : state.pinnedRolls;
+  const planned: Plan = buildPlan({
     now, config, outlooks,
-    down: state.down, donePassIds: state.donePassIds, onCall: state.onCall,
+    down: state.down, donePassIds: state.donePassIds, onCall: state.onCall, pinnedRolls: pinned,
     saltCustomers: await saltCounts(now, config),
   });
-  const stormId = storm ? storm.id : null;
+  const plan = withStaleForecastFlags(planned, outlooks, config, now);
+  if (stormId) {
+    const pins = nextPinnedRolls(pinned, plan, now, state.donePassIds);
+    if (!samePins(pins, state.pinnedRolls)) await setStormPins(stormId, pins);
+  }
 
-  // 5. What changed, and whether this run is worth keeping.
-  const change: PlanChange = comparePlans(previousSignature, plan.signature, config);
-  const store = shouldStoreRun({
+  // 5. What changed, and whether this run is worth keeping. A new critical flag is always kept.
+  const change: PlanChange = comparePlans(previousSignature, plan.signature, config, now);
+  const critical = newCriticalFlags(previous ? previous.plan : null, plan);
+  const store = critical.length > 0 || shouldStoreRun({
     trigger, pulled, now, signature: plan.signature, stormId,
     previous: previous ? { createdAt: previous.createdAt, signature: previousSignature, stormId: previous.stormId } : null,
   });
-  if (!store && previous) return { ok: true, run: previous, pulled };
+  if (!store && previous) {
+    await tidyOnceADay(db, trigger, now, config.timezone, previous.id);
+    return { ok: true, run: previous, pulled };
+  }
 
   const words = await wordsFor({ plan, config, outlooks, now, change, previous, stormId });
 
@@ -111,8 +131,19 @@ async function runOnce(
     createdAt: now, trigger, stormId, plan, outlooks, change, words,
     official: weather.official, observation: weather.observation,
   });
-  if (shouldAlert(change, plan.signature, previousSignature)) await alertDispatcher(db, change, now);
-  if (housekeepingDue(trigger, now, config.timezone)) await housekeeping(db, now, run.id);
+  const alert = shouldAlert({
+    trigger, now,
+    material: change.material === true,
+    statusChanged: statusChanged(previousSignature, plan.signature),
+    newCritical: critical.length > 0,
+    active: anyTownActive(plan.signature) || anyTownActive(previousSignature),
+    lastAlertAt: markTime(await readMark(MARK_KEYS.lastAlert)),
+  });
+  if (alert) {
+    await alertDispatcher(db, alertLines(change, critical, config), now);
+    await writeMark(MARK_KEYS.lastAlert, { at: now });
+  }
+  await tidyOnceADay(db, trigger, now, config.timezone, run.id);
   return { ok: true, run, pulled };
 }
 
@@ -170,7 +201,7 @@ function toStoredPull(row: PullRow): StoredPull {
  * and for a town whose model forecast has not worked in that window, its last
  * good one however old, with the pulls from the look-back before it.
  */
-async function storedPulls(db: PrismaClient, now: number): Promise<StoredPull[]> {
+async function storedPulls(db: PrismaClient, now: number, earliestAt: number | null): Promise<StoredPull[]> {
   const look = RUN_FIXED.lookBackHours * HOUR;
   const select = { feed: true, town: true, ok: true, fetchedAt: true, data: true } as const;
   const rows: PullRow[] = await db.snowWeatherPull.findMany({
@@ -193,16 +224,51 @@ async function storedPulls(db: PrismaClient, now: number): Promise<StoredPull[]>
     });
     rows.push(...older);
   }
+  if (earliestAt != null) rows.push(...(await backfillPulls(db, rows, now, earliestAt)));
   return rows.map(toStoredPull);
+}
+
+/**
+ * While a storm is open: the older model pulls that hold the hours between
+ * the storm's start and the day the pulls above cover, one pull for each day
+ * further back. Each pull carries a day of history, so that is enough.
+ */
+async function backfillPulls(db: PrismaClient, rows: PullRow[], now: number, earliestAt: number): Promise<PullRow[]> {
+  const look = RUN_FIXED.lookBackHours * HOUR;
+  const fromT = lookBackFrom(now, earliestAt);
+  const out: PullRow[] = [];
+  for (const town of TOWNS) {
+    const have = rows.filter((r) => r.feed === "open-meteo" && r.town === town).map((r) => r.fetchedAt.getTime());
+    if (have.length === 0) continue;
+    const coveredFrom = Math.max(...have) - look;
+    if (coveredFrom <= fromT) continue;
+    const oldestRead = new Date(Math.min(...have));
+    const older = await db.snowWeatherPull.findMany({
+      where: { feed: "open-meteo", town, ok: true, fetchedAt: { gte: new Date(fromT - look), lt: oldestRead } },
+      orderBy: { fetchedAt: "desc" },
+      select: { fetchedAt: true },
+    });
+    const times = backfillPullTimes({ times: [...have, ...older.map((r) => r.fetchedAt.getTime())], coveredFrom, fromT });
+    const wanted = times.filter((t) => !have.includes(t)).map((t) => new Date(t));
+    if (wanted.length === 0) continue;
+    const found: PullRow[] = await db.snowWeatherPull.findMany({
+      where: { feed: "open-meteo", town, ok: true, fetchedAt: { in: wanted } },
+      orderBy: { fetchedAt: "desc" },
+      select: { feed: true, town: true, ok: true, fetchedAt: true, data: true },
+    });
+    out.push(...found);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
 // 3. Storms
 // ---------------------------------------------------------------------------
 
-/** Closed storms recent enough that their snow can still be inside the outlook's look-back. */
-async function closedStormWindows(db: PrismaClient, now: number): Promise<ClosedStormWindow[]> {
-  const reach = (WEATHER_FIXED.lookbackHours + RUN_FIXED.stormMatchHours) * HOUR;
+/** Closed storms recent enough that their snow can still be inside the outlook's look-back, however far back that reaches. */
+async function closedStormWindows(db: PrismaClient, now: number, earliestAt: number | null): Promise<ClosedStormWindow[]> {
+  const lookBack = Math.max(WEATHER_FIXED.lookbackHours * HOUR, now - lookBackFrom(now, earliestAt));
+  const reach = lookBack + RUN_FIXED.stormMatchHours * HOUR;
   const rows = await db.snowStorm.findMany({
     where: { status: "closed", endAt: { gte: new Date(now - reach) } },
     select: { id: true, startAt: true, endAt: true, closedAt: true },
@@ -212,10 +278,16 @@ async function closedStormWindows(db: PrismaClient, now: number): Promise<Closed
   );
 }
 
+/** Every open storm's window. Read once a check: the look-back and the storm match both use it. */
+async function openStormWindows(db: PrismaClient): Promise<StormWindow[]> {
+  const rows = await db.snowStorm.findMany({ where: { status: "open" }, select: { id: true, startAt: true, endAt: true } });
+  return rows.map((r) => ({ id: r.id, startAt: r.startAt.getTime(), endAt: r.endAt.getTime() }));
+}
+
 /** The open storm this forecast belongs to: an existing one (its window follows the forecast), a new one, or none. */
-async function stormFor(db: PrismaClient, config: Config, outlooks: Record<TownId, TownOutlook>, by: string | undefined) {
-  const openRows = await db.snowStorm.findMany({ where: { status: "open" }, select: { id: true, startAt: true, endAt: true } });
-  const open = openRows.map((r) => ({ id: r.id, startAt: r.startAt.getTime(), endAt: r.endAt.getTime() }));
+async function stormFor(
+  db: PrismaClient, config: Config, outlooks: Record<TownId, TownOutlook>, open: StormWindow[], by: string | undefined
+) {
   const match = matchStorm({ events: plannedEvents(outlooks, config), open, tz: config.timezone });
   if (match.kind === "none") return null;
 
@@ -323,8 +395,8 @@ const ALERT_TITLE = `${SCOUT_NAME}: the snow plan changed`;
  * at Scout instead of adding a second one. Best effort: an alert that cannot
  * be sent never fails the run.
  */
-async function alertDispatcher(db: PrismaClient, change: PlanChange, now: number): Promise<void> {
-  const body = (change.lines ?? []).join("\n");
+async function alertDispatcher(db: PrismaClient, lines: string[], now: number): Promise<void> {
+  const body = lines.join("\n");
   const started = new Date(Math.min(now, Date.now()) - MINUTE);
   try {
     await notifyOwner({ kind: "other", subject: ALERT_TITLE, text: body });
@@ -340,6 +412,20 @@ async function alertDispatcher(db: PrismaClient, change: PlanChange, now: number
   } catch {
     // The feed line is a convenience; the run is already stored.
   }
+}
+
+/**
+ * Runs the housekeeping on the first scheduled check of the local day at or
+ * after four in the morning, whether or not that check stored a new plan, and
+ * notes the day so it runs once. A note that cannot be read or written never
+ * stops a check.
+ */
+async function tidyOnceADay(db: PrismaClient, trigger: RunTrigger, now: number, tz: string, newestRunId: string): Promise<void> {
+  if (trigger !== "cron") return;
+  const lastDay = markDay(await readMark(MARK_KEYS.housekeeping));
+  if (!housekeepingDue({ trigger, now, tz, lastDay })) return;
+  await housekeeping(db, now, newestRunId);
+  await writeMark(MARK_KEYS.housekeeping, { day: localYmd(now, tz) });
 }
 
 /**

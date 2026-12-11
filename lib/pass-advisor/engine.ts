@@ -27,7 +27,7 @@ import { signatureOf } from "./diff";
 // They are listed here so the lead can move them into Config.
 // ---------------------------------------------------------------------------
 
-/** A trigger reached this many hours or less before the morning deadline is a night case (snow from about 5 p.m. on). */
+/** Evening snow (from about 5 p.m. on): a trigger reached this many hours or less before a morning deadline waits for that morning's pass instead of rolling at once. */
 const NIGHT_CASE_MAX_HOURS = 14;
 /** Platinum gets its own return pass only when Pass 2 is more than this many hours after Pass 1 finishes. */
 const PLATINUM_RETURN_MIN_GAP_HOURS = 3;
@@ -183,8 +183,13 @@ function assignFleet(config: Config, down: string[]): Fleet {
 
 type Busy = { from: number; to: number };
 type Calendar = Map<string, Busy[]>;
-/** Where runs are booked and the earliest moment they may start: the shared calendar from `now` for live passes, a blank one for a pass already done. */
-type Clock = { cal: Calendar; floor: number };
+/**
+ * Where a pass's runs are booked and the earliest moment they may start: the
+ * shared calendar from `now` for a pass still to come, a blank calendar for a
+ * pass already done. A pass that has started is `pinned`: its floor is the
+ * roll time it was first planned for, and it rolls then, not at `now`.
+ */
+type Clock = { cal: Calendar; floor: number; pinned: boolean };
 
 function book(cal: Calendar, unit: string, from: number, to: number): void {
   // A run of no length (a route not set up yet) is still booked, so nothing is planned across it.
@@ -193,6 +198,13 @@ function book(cal: Calendar, unit: string, from: number, to: number): void {
   list.push({ from, to });
   list.sort((a, b) => a.from - b.from);
   cal.set(unit, list);
+}
+
+/** Take one booking back off the calendar: a pass that was pencilled in and turned out not to be needed. */
+function unbook(cal: Calendar, unit: string, from: number, to: number): void {
+  const list = cal.get(unit) ?? [];
+  const i = list.findIndex((b) => b.from === from && b.to === to);
+  if (i >= 0) list.splice(i, 1);
 }
 
 function cloneCalendar(cal: Calendar): Calendar {
@@ -316,22 +328,35 @@ type EventCtx = {
   curve: SnowCurve;
   live: Clock;
   done: Set<string>;
-  onCallStops: number;
+  /** Passes that have started, with the roll time each was first planned for. */
+  pinned: Map<string, number>;
+  /** On-call stops each tractor takes on the pass after the snow. */
+  onCallByUnit: Map<string, number>;
   flags: Flag[];
   cityPlowAt: number;
   /** When slush has to be gone: the freeze after a changeover or rain on snow. Null when there is no slush to worry about. */
   slushFreezeAt: number | null;
   /** Set when the last Gold + Platinum leg could not wait for the city plows, with the reason. */
   ridgeForcedBy: string | null;
+  /** The latest morning Gold + Platinum will not be clear for, if any. */
+  missedMorningAt: number | null;
 };
 
 type Leg = { route: RouteConfig; extraStops: number; notBefore: number };
 
 const passId = (ctx: EventCtx, kind: PassKind, seq: number): string => `${ctx.event.id}:${kind}:${seq}`;
 
-/** A pass already done is worked out on a blank calendar at its planned time, so it is not re-timed and blocks nothing. */
+/**
+ * A pass still to come is planned on the shared calendar from now. A pass that
+ * has started keeps the roll time it was first planned for and still holds its
+ * tractors. A pass already done is worked out on a blank calendar, so it blocks
+ * nothing, at its pinned roll time when the storm record has one.
+ */
 function clockFor(ctx: EventCtx, id: string): Clock {
-  return ctx.done.has(id) ? { cal: new Map(), floor: 0 } : ctx.live;
+  const pinnedRollAt = ctx.pinned.get(id);
+  if (ctx.done.has(id)) return { cal: new Map(), floor: pinnedRollAt ?? 0, pinned: pinnedRollAt != null };
+  if (pinnedRollAt != null) return { cal: ctx.live.cal, floor: pinnedRollAt, pinned: true };
+  return ctx.live;
 }
 
 function tiersOfSets(ctx: EventCtx, sets: RouteSet[]): Tier[] {
@@ -378,10 +403,14 @@ function buildRun(ctx: EventCtx, job: Job, legs: Leg[], start: number): UnitRun 
   };
 }
 
+/** Where a forward run wants to start: the time asked for, not before the clock's floor. A pinned pass starts at its pinned roll. */
+function wantedStart(clock: Clock, notBefore: number): number {
+  return clock.pinned ? clock.floor : Math.max(floorTo(notBefore, ROUND_MIN), clock.floor);
+}
+
 /** Where a run would land going forward from `notBefore`, without booking it. */
 function fitForward(ctx: EventCtx, clock: Clock, job: Job, legs: Leg[], notBefore: number): UnitRun {
-  const want = Math.max(floorTo(notBefore, ROUND_MIN), clock.floor);
-  const start = earliestStart(clock.cal, job.unit.id, want, (s) => {
+  const start = earliestStart(clock.cal, job.unit.id, wantedStart(clock, notBefore), (s) => {
     const run = buildRun(ctx, job, legs, s);
     return { from: run.rollAt, to: run.finishAt };
   });
@@ -396,14 +425,13 @@ function placeForward(ctx: EventCtx, clock: Clock, job: Job, legs: Leg[], notBef
 
 /**
  * Working backwards: the latest start that finishes by `finishBy`. When that
- * start is already in the past the run starts now instead, and it never starts
- * before the snow does: there is nothing to plow yet. `idealRollAt` is the
- * backward answer before those corrections.
+ * start is before the clock's floor (now, or the pinned roll of a pass that
+ * has started) the run starts at the floor instead. `idealRollAt` is the
+ * backward answer before that correction.
  */
 function placeBackward(ctx: EventCtx, clock: Clock, job: Job, legs: Leg[], finishBy: number): { run: UnitRun; idealRollAt: number } {
   const idealRollAt = latestStart(clock.cal, job.unit.id, finishBy, legMinutes(ctx, legs));
-  const earliest = Math.max(clock.floor, ctx.event.startAt);
-  if (idealRollAt < earliest) return { run: placeForward(ctx, clock, job, legs, earliest), idealRollAt };
+  if (idealRollAt < clock.floor) return { run: placeForward(ctx, clock, job, legs, clock.floor), idealRollAt };
   const run = buildRun(ctx, job, legs, idealRollAt);
   book(clock.cal, run.unit, run.rollAt, run.finishAt);
   return { run, idealRollAt };
@@ -411,7 +439,7 @@ function placeBackward(ctx: EventCtx, clock: Clock, job: Job, legs: Leg[], finis
 
 /** The first moment every tractor can start a pass together without running into something already booked. */
 function commonStart(ctx: EventCtx, clock: Clock, sets: RouteSet[], notBefore: number): number {
-  let start = Math.max(floorTo(notBefore, ROUND_MIN), clock.floor);
+  let start = wantedStart(clock, notBefore);
   for (;;) {
     let next = start;
     const seen = new Set<string>();
@@ -419,7 +447,10 @@ function commonStart(ctx: EventCtx, clock: Clock, sets: RouteSet[], notBefore: n
       const legs = legsOf(job, sets);
       if (legs.length === 0 || seen.has(job.unit.id)) continue;
       seen.add(job.unit.id);
-      next = Math.max(next, fitForward(ctx, clock, job, legs, start).rollAt);
+      next = Math.max(next, earliestStart(clock.cal, job.unit.id, start, (s) => {
+        const run = buildRun(ctx, job, legs, s);
+        return { from: run.rollAt, to: run.finishAt };
+      }));
     }
     if (next === start) return start;
     start = next;
@@ -437,18 +468,23 @@ type PassDraft = {
   /** Used for the pass times when no tractor has a run in it. */
   wantRollAt: number;
   deadlineAt?: number | null;
+  /** When the work the deadline is about is finished, if that is not the end of the whole pass. */
+  deadlineWorkDoneAt?: number;
 };
 
 function makePass(ctx: EventCtx, d: PassDraft): PlannedPass {
-  const isDone = ctx.done.has(passId(ctx, d.kind, d.seq));
+  const id = passId(ctx, d.kind, d.seq);
+  const clock = clockFor(ctx, id);
   // With no tractor to run it (every unit down) the pass still shows when it should roll.
-  const wanted = isDone ? floorTo(d.wantRollAt, ROUND_MIN) : Math.max(floorTo(d.wantRollAt, ROUND_MIN), ctx.now);
-  const rollAt = d.units.length > 0 ? Math.min(...d.units.map((u) => u.rollAt)) : wanted;
+  const firstRollAt = d.units.length > 0 ? Math.min(...d.units.map((u) => u.rollAt)) : wantedStart(clock, d.wantRollAt);
+  // A pass that has started keeps the roll time it was first planned for.
+  const rollAt = clock.pinned ? clock.floor : firstRollAt;
   const finishAt = d.units.length > 0 ? Math.max(...d.units.map((u) => u.finishAt)) : rollAt;
   const deadlineAt = d.deadlineAt ?? null;
-  const late = deadlineAt != null && finishAt > deadlineAt;
+  const doneAt = d.deadlineWorkDoneAt ?? finishAt;
+  const late = deadlineAt != null && doneAt > deadlineAt;
   return {
-    id: passId(ctx, d.kind, d.seq),
+    id,
     town: ctx.town,
     eventId: ctx.event.id,
     seq: d.seq,
@@ -461,10 +497,10 @@ function makePass(ctx: EventCtx, d: PassDraft): PlannedPass {
     finishAt,
     deadlineAt,
     late,
-    lateByMin: late && deadlineAt != null ? Math.round((finishAt - deadlineAt) / MINUTE) : 0,
+    lateByMin: late && deadlineAt != null ? Math.round((doneAt - deadlineAt) / MINUTE) : 0,
     depthAtRollCm: 0,
     snowStillFalling: ctx.event.endAt > rollAt,
-    done: isDone,
+    done: ctx.done.has(id),
     units: d.units,
   };
 }
@@ -477,84 +513,236 @@ function rolledAt(ctx: EventCtx, pass: PlannedPass): number {
 function holdsUntil(pass: PlannedPass | null): number {
   return pass && !pass.done ? pass.finishAt : 0;
 }
+/** A pass that is done, or has rolled already, stays in the plan whatever the forecast says now. */
+function isUnderWay(ctx: EventCtx, id: string): boolean {
+  return ctx.done.has(id) || ctx.pinned.has(id);
+}
 
-// ---- The morning deadline -------------------------------------------------
+// ---- New snow on a route set ----------------------------------------------
 
-type Morning = { trigger: { tier: Tier; cm: number }; triggerAt: number; deadlineAt: number; night: boolean };
+/** A pass covers a route set when it serves every serviced tier on it. */
+function covers(ctx: EventCtx, pass: PlannedPass, set: RouteSet): boolean {
+  return tiersOfSets(ctx, [set]).every((t) => pass.tiers.includes(t));
+}
 
-/** When the trigger depth is reached, the next "clear by" time after it, and whether that makes it a night case. */
-function morningCase(ctx: EventCtx, tiers: Tier[]): Morning {
-  const trigger = lowestTrigger(ctx, tiers);
-  const triggerAt = ctx.curve.whenTotalReaches(trigger.cm) ?? ctx.event.endAt;
-  const deadlineAt = nextLocal(triggerAt, ctx.config.rules.clearBy, ctx.tz);
-  return { trigger, triggerAt, deadlineAt, night: deadlineAt - triggerAt <= NIGHT_CASE_MAX_HOURS * HOUR };
+/** When the tractors are finished with this set's driveways on a pass. */
+function setDoneAt(pass: PlannedPass, set: RouteSet): number {
+  const ends = pass.units.flatMap((u) => u.routes.filter((r) => r.set === set).map((r) => r.finishAt));
+  return ends.length > 0 ? Math.max(...ends) : pass.finishAt;
+}
+
+type NewSnow = { cm: number; since: number | null };
+
+/** New snow on a route set at a moment: what has fallen since the last of these passes rolled on it. With none, everything that is down. */
+function newSnowSince(ctx: EventCtx, set: RouteSet, passes: PlannedPass[], at: number): NewSnow {
+  const rolls = passes.filter((p) => covers(ctx, p, set)).map((p) => rolledAt(ctx, p)).filter((t) => t <= at);
+  const since = rolls.length > 0 ? Math.max(...rolls) : null;
+  return { cm: since == null ? ctx.curve.totalAt(at) : ctx.curve.between(since, at), since };
+}
+
+/** "3 cm is down" or "3 cm has fallen since the last Gold + Platinum pass rolled at ...". */
+function sayNewSnow(ctx: EventCtx, set: RouteSet, snow: NewSnow): string {
+  if (snow.since == null) return `${cm(snow.cm)} is down`;
+  return `${cm(snow.cm)} has fallen since the last ${setLabel(ctx.config, ctx.town, set)} pass rolled at ${fmtDayTime(snow.since, ctx.tz)}`;
+}
+
+// ---- The morning deadlines ------------------------------------------------
+
+/** The trigger a route set works to: the lowest among its serviced tiers, and when the event total reaches it. */
+type Trigger = { tier: Tier; cm: number; reachedAt: number };
+
+function triggerFor(ctx: EventCtx, set: RouteSet): Trigger {
+  const lowest = lowestTrigger(ctx, tiersOfSets(ctx, [set]));
+  return { ...lowest, reachedAt: ctx.curve.whenTotalReaches(lowest.cm) ?? ctx.event.endAt };
+}
+
+/** One "clear by" time the event has to answer for. `seq` counts mornings from the start of the event, so a morning's pass keeps its id from one plan to the next. */
+type Morning = { seq: number; deadlineAt: number };
+
+function longestRouteMinutes(ctx: EventCtx, set: RouteSet): number {
+  return Math.max(0, ...ctx.jobs.map((job) => legMinutes(ctx, legsOf(job, [set]))));
+}
+
+/** Evening snow: the trigger is reached close enough before a morning that the routes wait for that morning's pass instead of rolling at once. */
+function waitsForMorning(trigger: Trigger, deadlineAt: number): boolean {
+  return deadlineAt >= trigger.reachedAt && deadlineAt - trigger.reachedAt <= NIGHT_CASE_MAX_HOURS * HOUR;
+}
+
+/** The first "clear by" time at or after the trigger depth is reached. */
+function morningAfterTrigger(ctx: EventCtx, trigger: Trigger): number {
+  return nextLocal(trigger.reachedAt, ctx.config.rules.clearBy, ctx.tz);
+}
+
+/** The last moment a morning pass could still be the answer: a pass that starts when the snow ends is finished by here. */
+function lastMorningToCheck(ctx: EventCtx, set: RouteSet): number {
+  return ctx.event.endAt + longestRouteMinutes(ctx, set) * MINUTE;
 }
 
 /**
- * A pass that must be finished by the morning deadline. Each tractor rolls at
- * the deadline, less its route, less the buffer. A roll already in the past
- * becomes now, and a tractor that then misses the deadline is flagged loudly.
+ * Every morning this event has to answer for with a pass timed backwards, in
+ * order: each "clear by" time after the snow starts and no later than the snow
+ * end plus the route time. Evening snow that ends early in the night keeps its
+ * morning too. The morning after that is the business of the pass after the snow.
  */
-function planDeadlinePass(ctx: EventCtx, a: { kind: "night" | "platinum_only"; seq: number; set: RouteSet; title: string; morning: Morning }): PlannedPass {
+function morningsToCheck(ctx: EventCtx, set: RouteSet, trigger: Trigger): Morning[] {
+  const { clearBy } = ctx.config.rules;
+  let last = lastMorningToCheck(ctx, set);
+  const afterTrigger = morningAfterTrigger(ctx, trigger);
+  if (waitsForMorning(trigger, afterTrigger)) last = Math.max(last, afterTrigger);
+  const mornings: Morning[] = [];
+  let deadlineAt = nextLocal(ctx.event.startAt + MINUTE, clearBy, ctx.tz);
+  for (let seq = 1; deadlineAt <= last; seq++) {
+    mornings.push({ seq, deadlineAt });
+    deadlineAt = nextLocal(deadlineAt + MINUTE, clearBy, ctx.tz);
+  }
+  return mornings;
+}
+
+/** The first "clear by" time after the ones a morning pass answers for: the promise the pass after the snow has to keep. */
+function morningAfterTheSnow(ctx: EventCtx, set: RouteSet): number {
+  return nextLocal(lastMorningToCheck(ctx, set) + MINUTE, ctx.config.rules.clearBy, ctx.tz);
+}
+
+type MorningAsk = { morning: Morning; set: RouteSet; kind: "night" | "platinum_only"; title: string; trigger: Trigger };
+type Pencilled = { ask: MorningAsk; pass: PlannedPass; clock: Clock; flags: Flag[] };
+/** How one morning came out: the pass that was kept (or none), when it would have had to roll, and the new snow at that moment. */
+type MorningResult = { ask: MorningAsk; kept: PlannedPass | null; wouldRollAt: number; atRoll: NewSnow };
+
+/** One tractor will miss a morning deadline: the loud flag, with fixes. */
+function lateFlag(ctx: EventCtx, a: { unit: string; label: string; deadlineAt: number; run: UnitRun; doneAt: number; neededRollAt: number | null; routeTime: string }): Flag {
+  const deadline = fmtTime(a.deadlineAt, ctx.tz);
+  const lateBy = Math.round((a.doneAt - a.deadlineAt) / MINUTE);
+  const fixes = [
+    ...(a.run.rollAt > ctx.now ? [`free ${a.unit} to start earlier than ${fmtTime(a.run.rollAt, ctx.tz)}`] : []),
+    "split the route",
+    "pull the plow truck in",
+  ];
+  const needed = a.neededRollAt != null ? ` It needed to roll by ${fmtDayTime(a.neededRollAt, ctx.tz)}.` : "";
+  return {
+    level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
+    text: `LATE FOR ${deadline.toUpperCase()}: ${a.unit} will not finish ${a.label} until ${fmtTime(a.doneAt, ctx.tz)}, ${fmtDuration(lateBy)} late.`,
+    why: `${a.unit} rolls at ${fmtDayTime(a.run.rollAt, ctx.tz)} and ${a.routeTime}.${needed} Fixes, best first: ${fixes.join(", then ")}.`,
+  };
+}
+
+/**
+ * Pencil in the pass that must be finished by a morning deadline. Each tractor
+ * rolls at the deadline, less its route, less the buffer. A roll already in
+ * the past becomes now, and a tractor that then misses the deadline gets a
+ * loud flag. The flags are held back until the pass is kept.
+ */
+function pencilMorningPass(ctx: EventCtx, ask: MorningAsk): Pencilled {
   const { rules } = ctx.config;
-  const { morning } = a;
-  const id = passId(ctx, a.kind, a.seq);
+  const { deadlineAt } = ask.morning;
+  const id = passId(ctx, ask.kind, ask.morning.seq);
   const clock = clockFor(ctx, id);
-  const isDone = ctx.done.has(id);
-  const finishBy = morning.deadlineAt - rules.bufferMin * MINUTE;
-  const windowOpens = prevLocal(morning.deadlineAt, rules.nightWindow.start, ctx.tz);
-  const label = setLabel(ctx.config, ctx.town, a.set);
-  const deadline = fmtTime(morning.deadlineAt, ctx.tz);
+  const finishBy = deadlineAt - rules.bufferMin * MINUTE;
+  const windowOpens = prevLocal(deadlineAt, rules.nightWindow.start, ctx.tz);
+  const label = setLabel(ctx.config, ctx.town, ask.set);
+  const deadline = fmtTime(deadlineAt, ctx.tz);
   const units: UnitRun[] = [];
+  const flags: Flag[] = [];
 
   for (const job of ctx.jobs) {
-    const legs = legsOf(job, [a.set]);
+    const legs = legsOf(job, [ask.set]);
     if (legs.length === 0) continue;
     const { run, idealRollAt } = placeBackward(ctx, clock, job, legs, finishBy);
     units.push(run);
-    if (isDone) continue;
+    if (ctx.done.has(id)) continue;
     const routeTime = `${run.routes[0].name} takes ${fmtDuration(run.minutes)}`;
     // With nothing else booked the tractor would roll here. An earlier answer means another run is in the way.
     const rollIfFree = floorTo(floorTo(finishBy, ROUND_MIN) - run.minutes * MINUTE, ROUND_MIN);
     const alsoBooked = idealRollAt < rollIfFree ? `, and ${job.unit.id} is booked on another route before ${deadline}` : "";
     if (idealRollAt < windowOpens) {
-      ctx.flags.push({
+      flags.push({
         level: "critical", code: "NIGHT_WINDOW_TOO_SHORT", town: ctx.town,
         text: `${job.unit.id} cannot fit ${label} between ${fmtTime(windowOpens, ctx.tz)} and ${deadline}.`,
         why: `${routeTime} plus the ${rules.bufferMin} minute buffer${alsoBooked}, so it has to roll at ${fmtDayTime(idealRollAt, ctx.tz)}, before the night window opens. The earlier start is in the plan. Other fixes: split the route, or pull the plow truck in.`,
       });
     }
-    if (run.finishAt > morning.deadlineAt) {
-      const lateBy = Math.round((run.finishAt - morning.deadlineAt) / MINUTE);
-      const snowStartsTooLate = idealRollAt < ctx.event.startAt;
-      const couldStartEarlier = run.rollAt > Math.max(ctx.now, ctx.event.startAt);
-      const fixes = [
-        ...(couldStartEarlier ? [`free ${job.unit.id} to start earlier than ${fmtTime(run.rollAt, ctx.tz)}`] : []),
-        "split the route",
-        "pull the plow truck in",
-      ];
-      const needed = snowStartsTooLate
-        ? `It needed to roll by ${fmtDayTime(idealRollAt, ctx.tz)}, but the snow does not start until ${fmtDayTime(ctx.event.startAt, ctx.tz)}.`
-        : `It needed to roll by ${fmtDayTime(idealRollAt, ctx.tz)}.`;
-      ctx.flags.push({
-        level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
-        text: `LATE FOR ${deadline.toUpperCase()}: ${job.unit.id} will not finish ${label} until ${fmtTime(run.finishAt, ctx.tz)}, ${fmtDuration(lateBy)} late.`,
-        why: `${job.unit.id} rolls at ${fmtDayTime(run.rollAt, ctx.tz)} and ${routeTime}. ${needed} Fixes, best first: ${fixes.join(", then ")}.`,
-      });
+    if (run.finishAt > deadlineAt) {
+      flags.push(lateFlag(ctx, { unit: job.unit.id, label, deadlineAt, run, doneAt: run.finishAt, neededRollAt: idealRollAt, routeTime }));
     }
   }
 
-  const reason =
-    `${cm(morning.trigger.cm)} (the ${cap(morning.trigger.tier)} trigger) is down by ${fmtDayTime(morning.triggerAt, ctx.tz)} and ${cm(ctx.event.planCm)} is expected in all. `
-    + `${label} must be clear by ${deadline}: each unit rolls at ${deadline} less its route time less the ${rules.bufferMin} minute buffer, and not before the snow starts.`;
-  return makePass(ctx, {
-    kind: a.kind, seq: a.seq, title: a.title, reason, tiers: tiersOfSets(ctx, [a.set]), units,
-    wantRollAt: Math.max(finishBy, clock.floor), deadlineAt: morning.deadlineAt,
+  const pass = makePass(ctx, {
+    kind: ask.kind, seq: ask.morning.seq, title: ask.title, reason: "", tiers: tiersOfSets(ctx, [ask.set]), units,
+    wantRollAt: Math.max(finishBy, clock.floor), deadlineAt,
   });
+  return { ask, pass, clock, flags };
 }
 
-/** Pass 1 on a daytime event: Gold + Platinum roll as soon as the trigger depth is down. No deadline. */
-function planPriorityPass(ctx: EventCtx, morning: Morning): PlannedPass {
+function morningReason(ctx: EventCtx, ask: MorningAsk, atRoll: NewSnow): string {
+  const label = setLabel(ctx.config, ctx.town, ask.set);
+  const deadline = fmtTime(ask.morning.deadlineAt, ctx.tz);
+  const trigger = `the ${cap(ask.trigger.tier)} trigger`;
+  const why = atRoll.since == null
+    ? `${cm(ask.trigger.cm)} (${trigger}) is down by ${fmtDayTime(ask.trigger.reachedAt, ctx.tz)} and ${cm(ctx.event.planCm)} is expected in all.`
+    : `${cap(sayNewSnow(ctx, ask.set, atRoll))} by the time this pass rolls, at or over ${trigger} of ${cm(ask.trigger.cm)}.`;
+  return `${why} ${label} must be clear by ${deadline}: each unit rolls at ${deadline} less its route time less the ${ctx.config.rules.bufferMin} minute buffer.`;
+}
+
+/**
+ * Keep a pencilled morning pass only when it is needed: at least the trigger
+ * depth of new snow has fallen on its routes since they were last rolled, by
+ * the time it rolls. Otherwise it is rubbed out again. A pass that is done or
+ * has already rolled always stays.
+ */
+function settleMorningPass(ctx: EventCtx, p: Pencilled, earlier: PlannedPass[]): MorningResult {
+  const { ask, pass } = p;
+  const atRoll = newSnowSince(ctx, ask.set, earlier, rolledAt(ctx, pass));
+  if (isUnderWay(ctx, pass.id) || atRoll.cm + EPS >= ask.trigger.cm) {
+    pass.reason = morningReason(ctx, ask, atRoll);
+    ctx.flags.push(...p.flags);
+    return { ask, kept: pass, wouldRollAt: pass.rollAt, atRoll };
+  }
+  for (const run of pass.units) unbook(p.clock.cal, run.unit, run.rollAt, run.finishAt);
+  return { ask, kept: null, wouldRollAt: pass.rollAt, atRoll };
+}
+
+/**
+ * Once the passes that run while it snows are planned, look at every morning
+ * again: what will be on these driveways at the deadline itself? Under the
+ * trigger with no pass: say why none is needed. At or over the trigger: say
+ * loudly that the promise is not kept, and send the next pass there first.
+ */
+function reviewMornings(ctx: EventCtx, results: MorningResult[], passes: PlannedPass[]): void {
+  for (const r of results) {
+    const { ask, kept } = r;
+    const { deadlineAt } = ask.morning;
+    const label = setLabel(ctx.config, ctx.town, ask.set);
+    const morning = fmtDayTime(deadlineAt, ctx.tz);
+    const trigger = `the ${cap(ask.trigger.tier)} trigger of ${cm(ask.trigger.cm)}`;
+    const finishedInTime = passes.filter((p) => setDoneAt(p, ask.set) <= deadlineAt);
+    const atDeadline = newSnowSince(ctx, ask.set, finishedInTime, deadlineAt);
+    const underTrigger = atDeadline.cm + EPS < ask.trigger.cm;
+    if (kept && kept.late) continue; // its own late flags say it all
+    if (!underTrigger) ctx.missedMorningAt = Math.max(ctx.missedMorningAt ?? 0, deadlineAt);
+    if (deadlineAt <= ctx.now) continue;
+    if (kept && !underTrigger) {
+      ctx.flags.push({
+        level: "critical", code: "MORE_SNOW_BEFORE_7AM", town: ctx.town,
+        text: `${cm(atDeadline.cm)} more falls on ${label} between the pass rolling and ${morning}: the first driveways will not be clear then.`,
+        why: `The pass rolls at ${fmtDayTime(kept.rollAt, ctx.tz)} to finish by ${fmtTime(deadlineAt, ctx.tz)}. ${cm(atDeadline.cm)} falls after that and before ${fmtTime(deadlineAt, ctx.tz)}, at or over ${trigger}. The next pass takes ${label} first, as soon as the tractors are free.`,
+      });
+    } else if (!kept && !underTrigger) {
+      ctx.flags.push({
+        level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
+        text: `LATE FOR ${fmtTime(deadlineAt, ctx.tz).toUpperCase()}: ${label} will not be clear by ${morning}, the snow comes too late to work back from.`,
+        why: `By ${morning} ${sayNewSnow(ctx, ask.set, atDeadline)}, at or over ${trigger}. A pass would have to roll at ${fmtDayTime(r.wouldRollAt, ctx.tz)} to finish in time, and by then only ${sayNewSnow(ctx, ask.set, r.atRoll)}. The next pass takes ${label} first, as soon as the tractors are free.`,
+      });
+    } else if (!kept) {
+      ctx.flags.push({
+        level: "info", code: "NO_7AM_PASS_NEEDED", town: ctx.town,
+        text: `No ${atDeadline.since == null ? "" : "extra "}${label} pass is needed for ${morning}.`,
+        why: `By then only ${sayNewSnow(ctx, ask.set, atDeadline)}, under ${trigger}.`,
+      });
+    }
+  }
+}
+
+/** Pass 1 when the trigger is reached in the daytime: Gold + Platinum roll as soon as it is down. */
+function planPriorityPass(ctx: EventCtx, trigger: Trigger): PlannedPass {
   const id = passId(ctx, "priority", 1);
   const clock = clockFor(ctx, id);
   const set: RouteSet = "gold_platinum";
@@ -562,26 +750,45 @@ function planPriorityPass(ctx: EventCtx, morning: Morning): PlannedPass {
   const units: UnitRun[] = [];
   for (const job of ctx.jobs) {
     const legs = legsOf(job, [set]);
-    if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, morning.triggerAt));
+    if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, trigger.reachedAt));
   }
-  const reason =
-    `${cm(morning.trigger.cm)} (the ${cap(morning.trigger.tier)} trigger) is down by ${fmtDayTime(morning.triggerAt, ctx.tz)}, a daytime trigger: `
-    + `${label} roll as soon as it is reached. No ${fmtTime(morning.deadlineAt, ctx.tz)} deadline applies.`;
+  const morning = morningAfterTrigger(ctx, trigger);
+  const down = `${cm(trigger.cm)} (the ${cap(trigger.tier)} trigger) is down by ${fmtDayTime(trigger.reachedAt, ctx.tz)}`;
+  const reason = waitsForMorning(trigger, morning)
+    ? `${down}, too late to work back from ${fmtTime(morning, ctx.tz)}: ${label} roll as soon as it is reached.`
+    : `${down}, a daytime trigger: ${label} roll as soon as it is reached. No ${fmtTime(morning, ctx.tz)} deadline applies.`;
   return makePass(ctx, {
     kind: "priority", seq: 1, title: `${label} priority pass`, reason, tiers: tiersOfSets(ctx, [set]), units,
-    wantRollAt: Math.max(morning.triggerAt, clock.floor),
+    wantRollAt: Math.max(trigger.reachedAt, clock.floor),
+    deadlineAt: waitsForMorning(trigger, morning) ? morning : null,
   });
 }
 
-/** Pass 1 for Gold + Platinum: a night pass in a night case, a priority pass on a plain daytime event. A daytime storm starts with its first storm pass instead. */
-function planFirstPass(ctx: EventCtx): PlannedPass | null {
+type WhileSnowing = { passes: PlannedPass[]; mornings: MorningResult[] };
+
+/**
+ * A plain event, before the pass after the snow: Gold + Platinum get a pass
+ * timed backwards from every morning that needs one. Evening snow waits for
+ * its morning pass. A daytime trigger does not wait: they roll as soon as it
+ * is reached.
+ */
+function planFirstPasses(ctx: EventCtx): WhileSnowing {
   const set: RouteSet = "gold_platinum";
-  if (!ctx.sets.includes(set)) return null;
-  const morning = morningCase(ctx, tiersOfSets(ctx, [set]));
-  if (morning.night) {
-    return planDeadlinePass(ctx, { kind: "night", seq: 1, set, title: `${setLabel(ctx.config, ctx.town, set)} night pass`, morning });
+  const out: WhileSnowing = { passes: [], mornings: [] };
+  if (!ctx.sets.includes(set)) return out;
+  const trigger = triggerFor(ctx, set);
+  const title = `${setLabel(ctx.config, ctx.town, set)} night pass`;
+  const afterTrigger = morningAfterTrigger(ctx, trigger);
+  for (const morning of morningsToCheck(ctx, set, trigger)) {
+    const notRolledYet = out.passes.length === 0 && morning.deadlineAt >= trigger.reachedAt;
+    const waits = morning.deadlineAt === afterTrigger && waitsForMorning(trigger, morning.deadlineAt);
+    if (notRolledYet && !waits) out.passes.push(planPriorityPass(ctx, trigger));
+    const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger }), out.passes);
+    out.mornings.push(result);
+    if (result.kept) out.passes.push(result.kept);
   }
-  return ctx.storm ? null : planPriorityPass(ctx, morning);
+  if (out.passes.length === 0) out.passes.push(planPriorityPass(ctx, trigger));
+  return out;
 }
 
 // ---- Platinum return pass -------------------------------------------------
@@ -620,122 +827,268 @@ function depthLimit(ctx: EventCtx): number {
   return limits.length > 0 ? Math.min(...limits) : Number.POSITIVE_INFINITY;
 }
 
-/**
- * Paced passes while a heavy or long event is still snowing. The first rolls
- * when the lowest serviced trigger is down. Each next one rolls when the fleet
- * is back and that much new snow has fallen, and none rolls once the snow has
- * ended. A pass that would run into a tractor's night run is moved to after
- * it, and dropped when that is past the end of the snow.
- */
-function planStormPasses(ctx: EventCtx): PlannedPass[] {
-  const passes: PlannedPass[] = [];
+/** Where the storm passes have got to: the last one planned and the number of the next. */
+type StormPace = { lowest: { tier: Tier; cm: number }; paceCm: number; prev: PlannedPass | null; seq: number };
+
+function startStormPace(ctx: EventCtx): StormPace {
   const lowest = lowestTrigger(ctx, ctx.serviced);
   // Never let more than the blower limit build up between passes when the limit is the smaller number.
-  const paceCm = Math.min(lowest.cm, depthLimit(ctx));
-  const tiers = tiersOfSets(ctx, ctx.sets);
-  let prev: PlannedPass | null = null;
+  return { lowest, paceCm: Math.min(lowest.cm, depthLimit(ctx)), prev: null, seq: 1 };
+}
 
-  for (let seq = 1; seq <= MAX_STORM_PASSES; seq++) {
-    const reachedAt: number | null = prev == null
-      ? ctx.curve.whenTotalReaches(lowest.cm)
-      : ctx.curve.whenNewSnowReaches(rolledAt(ctx, prev), paceCm);
-    if (reachedAt == null) break;
-    const clock = clockFor(ctx, passId(ctx, "storm", seq));
-    const rollAt = commonStart(ctx, clock, ctx.sets, Math.max(reachedAt, holdsUntil(prev)));
-    if (rollAt >= ctx.event.endAt) break;
+/** When the next storm pass is due: the first one when the lowest serviced trigger is down, each next one when that much new snow has fallen since the last. */
+function nextStormDueAt(ctx: EventCtx, pace: StormPace): number | null {
+  const reachedAt = pace.prev == null
+    ? ctx.curve.whenTotalReaches(pace.lowest.cm)
+    : ctx.curve.whenNewSnowReaches(rolledAt(ctx, pace.prev), pace.paceCm);
+  return reachedAt == null ? null : Math.max(reachedAt, holdsUntil(pace.prev));
+}
 
-    const units: UnitRun[] = [];
-    for (const job of ctx.jobs) {
-      const legs = legsOf(job, ctx.sets);
-      if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, rollAt));
+function placeStormPass(ctx: EventCtx, pace: StormPace, sets: RouteSet[], rollAt: number, dueAt: number): PlannedPass {
+  const clock = clockFor(ctx, passId(ctx, "storm", pace.seq));
+  const units: UnitRun[] = [];
+  for (const job of ctx.jobs) {
+    const legs = legsOf(job, sets);
+    if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, rollAt));
+  }
+  const premiumOnly = sets.length < ctx.sets.length;
+  const label = setLabel(ctx.config, ctx.town, "gold_platinum");
+  const why: string = pace.prev == null
+    ? `Storm pass: ${cm(pace.lowest.cm)} (the ${cap(pace.lowest.tier)} trigger, the lowest in service) is down by ${fmtDayTime(dueAt, ctx.tz)}, with ${cm(ctx.event.planCm)} expected over ${ctx.event.durationHours} hours.`
+    : `Storm pass: ${cm(ctx.curve.between(rolledAt(ctx, pace.prev), rollAt))} of new snow since the last storm pass rolled at ${fmtDayTime(rolledAt(ctx, pace.prev), ctx.tz)} (pace ${cm(pace.paceCm)}). It rolls as soon as the fleet is back and that much is down.`;
+  const short = premiumOnly ? ` ${label} only: a pass over every tier would not be back in time for the morning pass.` : "";
+  const pass = makePass(ctx, {
+    kind: "storm", seq: pace.seq, title: premiumOnly ? `storm pass, ${label} only` : "storm pass, every serviced tier",
+    reason: why + short, tiers: tiersOfSets(ctx, sets), units, wantRollAt: rollAt,
+  });
+  pace.prev = pass;
+  pace.seq += 1;
+  return pass;
+}
+
+/**
+ * Paced storm passes that roll before `before` (the next morning pass, or the
+ * end of the snow) and before the snow ends. A pass over every tier that would
+ * run into the morning pass is cut down to Gold + Platinum when that fits, so
+ * the tractors do not sit idle ahead of it.
+ */
+function stormPassesBefore(ctx: EventCtx, pace: StormPace, before: number): PlannedPass[] {
+  const passes: PlannedPass[] = [];
+  const premium: RouteSet = "gold_platinum";
+  const stopAt = Math.min(before, ctx.event.endAt);
+  while (pace.seq <= MAX_STORM_PASSES) {
+    const id = passId(ctx, "storm", pace.seq);
+    // A storm pass that has already rolled stays in the plan even if the forecast no longer calls for it.
+    const dueAt = nextStormDueAt(ctx, pace) ?? ctx.pinned.get(id) ?? null;
+    if (dueAt == null) break;
+    const clock = clockFor(ctx, id);
+    const fullAt = commonStart(ctx, clock, ctx.sets, dueAt);
+    if (fullAt < stopAt) {
+      passes.push(placeStormPass(ctx, pace, ctx.sets, fullAt, dueAt));
+      continue;
     }
-    const reason: string = prev == null
-      ? `Storm pass: ${cm(lowest.cm)} (the ${cap(lowest.tier)} trigger, the lowest in service) is down by ${fmtDayTime(reachedAt, ctx.tz)}, with ${cm(ctx.event.planCm)} expected over ${ctx.event.durationHours} hours.`
-      : `Storm pass: ${cm(ctx.curve.between(rolledAt(ctx, prev), rollAt))} of new snow since the last storm pass rolled at ${fmtDayTime(rolledAt(ctx, prev), ctx.tz)} (pace ${cm(paceCm)}). It rolls as soon as the fleet is back and that much is down.`;
-    prev = makePass(ctx, { kind: "storm", seq, title: "storm pass, every serviced tier", reason, tiers, units, wantRollAt: rollAt });
-    passes.push(prev);
+    const shortAt = ctx.sets.includes(premium) && ctx.sets.length > 1 ? commonStart(ctx, clock, [premium], dueAt) : stopAt;
+    if (shortAt >= stopAt) break;
+    passes.push(placeStormPass(ctx, pace, [premium], shortAt, dueAt));
   }
   return passes;
 }
 
-// ---- Pass 2 and the cleanup pass ------------------------------------------
+type Hold = { unit: string; from: number; to: number };
 
-/** Share on-call stops out over the jobs, as evenly as whole stops allow. */
-function spreadStops(stops: number, jobs: number): number[] {
-  if (jobs <= 0) return [];
-  return Array.from({ length: jobs }, (_, i) => Math.floor(stops / jobs) + (i < stops % jobs ? 1 : 0));
+/**
+ * Book the time each tractor needs to have Gold + Platinum clear by the
+ * morning after the snow. A storm pass that would still be out then is cut
+ * down or left out, so the cleanup pass can keep that morning.
+ */
+function holdForTheMorningAfter(ctx: EventCtx, set: RouteSet): Hold[] {
+  const finishBy = morningAfterTheSnow(ctx, set) - ctx.config.rules.bufferMin * MINUTE;
+  const held: Hold[] = [];
+  for (const job of ctx.jobs) {
+    const legs = legsOf(job, [set]);
+    if (legs.length === 0) continue;
+    const minutes = legMinutes(ctx, legs);
+    const from = latestStart(ctx.live.cal, job.unit.id, finishBy, minutes);
+    const to = ceilTo(from + minutes * MINUTE, ROUND_MIN);
+    book(ctx.live.cal, job.unit.id, from, to);
+    held.push({ unit: job.unit.id, from, to });
+  }
+  return held;
 }
 
 /**
- * The pass after the snow ends: Silver + Bronze first, then Gold + Platinum
- * again. It rolls when the snow ends, not before now and not before the
- * tractor is back from its earlier runs. The Gold + Platinum leg waits for the
- * city plows unless a follow-up event would start before it could finish.
- * On-call stops ride on the first leg of this pass and nowhere else.
+ * A heavy or long event while it snows. Each morning's pass is pencilled in
+ * first, the storm passes are fitted ahead of it, and then the morning pass
+ * is kept only if it is still needed.
  */
-function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", first: PlannedPass | null): PlannedPass {
-  const id = passId(ctx, kind, 1);
-  const clock = clockFor(ctx, id);
-  const order = [...ctx.sets].reverse();
-  const working = ctx.jobs.filter((j) => legsOf(j, order).length > 0);
-  const extras = spreadStops(ctx.onCallStops, working.length);
-  const followUpAt = ctx.event.followUp.likely ? ctx.event.followUp.startAt : null;
-  const units: UnitRun[] = [];
-
-  working.forEach((job, i) => {
-    const legs = legsOf(job, order);
-    legs[0].extraStops = extras[i];
-    const waiting = legs.map((leg) => (leg.route.set === "gold_platinum" ? { ...leg, notBefore: ctx.cityPlowAt } : leg));
-    const notBefore = Math.max(ctx.event.endAt, lastBusyEnd(clock.cal, job.unit.id));
-    const cannotWait = followUpAt != null && fitForward(ctx, clock, job, waiting, notBefore).finishAt > followUpAt;
-    const run = placeForward(ctx, clock, job, cannotWait ? legs : waiting, notBefore);
-    units.push(run);
-    const gp = run.routes.find((r) => r.set === "gold_platinum");
-    if (gp && gp.startAt < ctx.cityPlowAt && followUpAt != null) {
-      ctx.ridgeForcedBy = `a follow-up event is likely from ${fmtDayTime(followUpAt, ctx.tz)}`;
+function planStormPasses(ctx: EventCtx): WhileSnowing {
+  const set: RouteSet = "gold_platinum";
+  const out: WhileSnowing = { passes: [], mornings: [] };
+  const pace = startStormPace(ctx);
+  if (ctx.sets.includes(set)) {
+    const trigger = triggerFor(ctx, set);
+    const title = `${setLabel(ctx.config, ctx.town, set)} night pass`;
+    for (const morning of morningsToCheck(ctx, set, trigger)) {
+      const pencilled = pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger });
+      out.passes.push(...stormPassesBefore(ctx, pace, pencilled.pass.rollAt));
+      const result = settleMorningPass(ctx, pencilled, out.passes);
+      out.mornings.push(result);
+      if (result.kept) out.passes.push(result.kept);
     }
-  });
+  }
+  // The morning after the snow is the cleanup pass's to keep: hold each tractor's time for it while the last storm passes are placed.
+  const held = ctx.sets.includes(set) ? holdForTheMorningAfter(ctx, set) : [];
+  out.passes.push(...stormPassesBefore(ctx, pace, ctx.event.endAt));
+  for (const h of held) unbook(ctx.live.cal, h.unit, h.from, h.to);
+  return out;
+}
 
-  const labels = order.map((s) => setLabel(ctx.config, ctx.town, s));
-  const gpLabel = setLabel(ctx.config, ctx.town, "gold_platinum");
+// ---- Pass 2 and the cleanup pass ------------------------------------------
+
+/** How the pass after the snow runs its legs. */
+type FinalOrder = "usual" | "no_wait" | "premium_first";
+
+/**
+ * The pass after the snow ends. The usual order is Silver + Bronze first, then
+ * Gold + Platinum again once the city plows have been through. It rolls when
+ * the snow ends, not before now and not before the tractor is back.
+ *
+ * When at least their trigger depth has fallen on Gold + Platinum since they
+ * were last rolled, that leg is owed by the next morning: it stops waiting for
+ * the city if waiting would miss it, and goes first if it has to. After a
+ * storm, or when a morning has already been missed, it always goes first.
+ * On-call stops ride on the Silver + Bronze leg of this pass and nowhere else.
+ */
+function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", earlier: PlannedPass[]): PlannedPass {
+  const { rules } = ctx.config;
+  const clock = clockFor(ctx, passId(ctx, kind, 1));
+  const premium: RouteSet = "gold_platinum";
+  const hasPremium = ctx.sets.includes(premium);
+  const gpLabel = setLabel(ctx.config, ctx.town, premium);
+  const working = ctx.jobs.filter((j) => legsOf(j, ctx.sets).length > 0);
+  const followUpAt = ctx.event.followUp.likely ? ctx.event.followUp.startAt : null;
+
+  // What sits on Gold + Platinum when this pass rolls: the snow since their last pass.
+  const lastRollSoFar = Math.max(ctx.event.endAt, ...earlier.map((p) => rolledAt(ctx, p)));
+  const waited = newSnowSince(ctx, premium, earlier, lastRollSoFar);
+  const trigger = hasPremium ? lowestTrigger(ctx, tiersOfSets(ctx, [premium])) : null;
+  const owed = trigger != null && waited.cm + EPS >= trigger.cm;
+  const deadlineAt = owed ? morningAfterTheSnow(ctx, premium) : null;
+
+  // On-call stops: each tractor's share rides on the first job it has here.
+  const stops = new Map<Job, number>();
+  const given = new Set<string>();
+  for (const job of working) {
+    stops.set(job, given.has(job.unit.id) ? 0 : ctx.onCallByUnit.get(job.unit.id) ?? 0);
+    given.add(job.unit.id);
+  }
+  const legsFor = (job: Job, order: FinalOrder): Leg[] => {
+    const legs = legsOf(job, order === "premium_first" ? ctx.sets : [...ctx.sets].reverse());
+    const carrier = legs.find((leg) => leg.route.set === "silver_bronze") ?? legs[0];
+    carrier.extraStops = stops.get(job) ?? 0;
+    if (order === "usual") for (const leg of legs) if (leg.route.set === premium) leg.notBefore = ctx.cityPlowAt;
+    return legs;
+  };
+  const startOf = (job: Job): number => Math.max(ctx.event.endAt, lastBusyEnd(clock.cal, job.unit.id));
+  const premiumDoneAt = (run: UnitRun): number => Math.max(0, ...run.routes.filter((r) => r.set === premium).map((r) => r.finishAt));
+  const everyoneMakes = (order: FinalOrder, by: number): boolean =>
+    working.every((job) => premiumDoneAt(fitForward(ctx, clock, job, legsFor(job, order), startOf(job))) <= by);
+
+  // A morning that was missed and that no pass has made good since: Gold + Platinum cannot wait any longer.
+  const missedAt = ctx.missedMorningAt;
+  const overdue = missedAt != null && !earlier.some((p) => covers(ctx, p, premium) && setDoneAt(p, premium) > missedAt);
+
+  let order: FinalOrder = "usual";
+  if (deadlineAt != null) {
+    const inTime = deadlineAt - rules.bufferMin * MINUTE;
+    if (kind === "cleanup" || overdue) order = "premium_first";
+    else if (everyoneMakes("usual", inTime)) order = "usual";
+    else if (everyoneMakes("no_wait", inTime)) order = "no_wait";
+    else order = "premium_first";
+  }
+
+  const units: UnitRun[] = [];
+  let followUpInTheWay = false;
+  for (const job of working) {
+    const legs = legsFor(job, order);
+    const cannotWait = order === "usual" && followUpAt != null && fitForward(ctx, clock, job, legs, startOf(job)).finishAt > followUpAt;
+    if (cannotWait) followUpInTheWay = true;
+    const run = placeForward(ctx, clock, job, cannotWait ? legsFor(job, "no_wait") : legs, startOf(job));
+    units.push(run);
+    if (deadlineAt != null && !ctx.done.has(passId(ctx, kind, 1)) && premiumDoneAt(run) > deadlineAt) {
+      const gp = run.routes.find((r) => r.set === premium);
+      ctx.flags.push(lateFlag(ctx, {
+        unit: job.unit.id, label: gpLabel, deadlineAt, run, doneAt: premiumDoneAt(run), neededRollAt: null,
+        routeTime: gp ? `${gp.name} takes ${fmtDuration(gp.minutes)}, finishing at ${fmtDayTime(gp.finishAt, ctx.tz)}` : "its route runs past the deadline",
+      }));
+    }
+  }
+
+  const waitedText = `${cap(sayNewSnow(ctx, premium, waited))}, at or over the ${trigger ? cap(trigger.tier) : ""} trigger of ${cm(trigger ? trigger.cm : 0)}`;
+  const ranBeforeCity = units.some((u) => u.routes.some((r) => r.set === premium && r.startAt < ctx.cityPlowAt));
+  if (ranBeforeCity) {
+    if (order === "premium_first") ctx.ridgeForcedBy = `${sayNewSnow(ctx, premium, waited)}, so they could not wait`;
+    else if (order === "no_wait") ctx.ridgeForcedBy = `waiting would have missed ${fmtDayTime(deadlineAt ?? ctx.cityPlowAt, ctx.tz)}`;
+    else if (followUpInTheWay && followUpAt != null) ctx.ridgeForcedBy = `a follow-up event is likely from ${fmtDayTime(followUpAt, ctx.tz)}`;
+  }
+
+  const sbLabel = setLabel(ctx.config, ctx.town, "silver_bronze");
+  const labels = (order === "premium_first" ? ctx.sets : [...ctx.sets].reverse()).map((s) => setLabel(ctx.config, ctx.town, s));
   const parts: string[] = [];
   parts.push(kind === "cleanup"
     ? `Full cleanup: the snow ends about ${fmtDayTime(ctx.event.endAt, ctx.tz)} with ${cm(ctx.event.planCm)} down.`
     : `The snow ends about ${fmtDayTime(ctx.event.endAt, ctx.tz)} with ${cm(ctx.event.planCm)} down.`);
-  parts.push(`Order: ${labels.join(", then ")}.`);
-  if (order.includes("gold_platinum")) {
-    parts.push(ctx.ridgeForcedBy
-      ? `${gpLabel} does not wait for the city plows because ${ctx.ridgeForcedBy}.`
-      : `${gpLabel} waits for the city plows, expected about ${fmtDayTime(ctx.cityPlowAt, ctx.tz)}.`);
+  if (order === "premium_first" && deadlineAt != null) {
+    parts.push(`Order changed: ${labels.join(" first, then ")}. ${waitedText}, so ${gpLabel} do not sit under it while the lower tiers are cleared, and they do not wait for the city plows.`);
+    parts.push(`They are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}.`);
+  } else {
+    parts.push(`Order: ${labels.join(", then ")}.`);
+    if (hasPremium && order === "no_wait" && deadlineAt != null) {
+      parts.push(`${waitedText}, so ${gpLabel} are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}: they do not wait for the city plows, because waiting would miss it.`);
+    } else if (hasPremium) {
+      parts.push(ctx.ridgeForcedBy
+        ? `${gpLabel} does not wait for the city plows because ${ctx.ridgeForcedBy}.`
+        : `${gpLabel} waits for the city plows, expected about ${fmtDayTime(ctx.cityPlowAt, ctx.tz)}.`);
+      if (deadlineAt != null) parts.push(`${waitedText}, so they are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}, and this still makes it.`);
+    }
   }
-  if (first && first.snowStillFalling) {
-    const firstName = first.kind === "night" ? "night pass" : "priority pass";
-    parts.push(`This is the return pass for ${gpLabel}: ${cm(ctx.curve.between(rolledAt(ctx, first), ctx.event.endAt))} falls after the ${firstName} rolls at ${fmtDayTime(rolledAt(ctx, first), ctx.tz)}.`);
+  const last = earlier.filter((p) => covers(ctx, p, premium)).sort((a, b) => a.rollAt - b.rollAt).pop();
+  if (hasPremium && kind === "main" && order !== "premium_first" && last && last.snowStillFalling) {
+    const lastName = last.kind === "night" ? "night pass" : last.kind === "priority" ? "priority pass" : "last pass";
+    parts.push(`This is the return pass for ${gpLabel}: ${cm(waited.cm)} falls after the ${lastName} rolls at ${fmtDayTime(rolledAt(ctx, last), ctx.tz)}.`);
   }
-  if (ctx.onCallStops > 0) parts.push(`${plural(ctx.onCallStops, "on-call stop rides", "on-call stops ride")} on the ${labels[0]} leg.`);
+  const onCall = [...stops.values()].reduce((sum, n) => sum + n, 0);
+  if (onCall > 0) parts.push(`${plural(onCall, "on-call stop rides", "on-call stops ride")} on the ${sbLabel} leg.`);
 
+  const title = kind === "cleanup" ? `full cleanup, ${labels.join(" then ")}` : labels.join(", then ");
   return makePass(ctx, {
-    kind, seq: 1, title: kind === "cleanup" ? `full cleanup, ${labels.join(" then ")}` : labels.join(", then "),
-    reason: parts.join(" "), tiers: tiersOfSets(ctx, ctx.sets), units, wantRollAt: Math.max(ctx.event.endAt, clock.floor),
+    kind, seq: 1, title, reason: parts.join(" "), tiers: tiersOfSets(ctx, ctx.sets), units,
+    wantRollAt: Math.max(ctx.event.endAt, clock.floor), deadlineAt,
+    deadlineWorkDoneAt: units.length > 0 ? Math.max(...units.map(premiumDoneAt)) : undefined,
   });
 }
 
 // ---- Light event ----------------------------------------------------------
 
 /**
- * Only Platinum is serviced: one pass on the Platinum routes, timed against
- * the morning deadline in a night case and at the end of the snow otherwise,
- * and a second one when the Platinum trigger falls again after the first rolls.
+ * Only Platinum is serviced: a pass on the Platinum routes timed backwards
+ * from each morning that needs one, or with no such morning one pass when the
+ * snow ends, and a return pass when the Platinum trigger falls again after
+ * the last of them rolls.
  */
 function planLightEvent(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
   const set: RouteSet = "platinum";
-  const triggerCm = ctx.config.tiers.platinum.triggerCm;
-  const morning = morningCase(ctx, ["platinum"]);
+  const trigger = triggerFor(ctx, set);
+  const title = "Platinum only, light event";
   const passes: PlannedPass[] = [];
-  let first: PlannedPass;
-  if (morning.night) {
-    first = planDeadlinePass(ctx, { kind: "platinum_only", seq: 1, set, title: "Platinum only, light event", morning });
-  } else {
+  const results: MorningResult[] = [];
+  const mornings = morningsToCheck(ctx, set, trigger);
+  for (const morning of mornings) {
+    const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "platinum_only", title, trigger }), passes);
+    results.push(result);
+    if (result.kept) passes.push(result.kept);
+  }
+  if (passes.length === 0) {
     const clock = clockFor(ctx, passId(ctx, "platinum_only", 1));
     const units: UnitRun[] = [];
     for (const job of ctx.jobs) {
@@ -743,24 +1096,26 @@ function planLightEvent(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
       if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, ctx.event.endAt));
     }
     const reason =
-      `Light event: ${cm(ctx.event.planCm)} reaches only the Platinum trigger of ${cm(triggerCm)}, at ${fmtDayTime(morning.triggerAt, ctx.tz)}, a daytime trigger. `
+      `Light event: ${cm(ctx.event.planCm)} reaches only the Platinum trigger of ${cm(trigger.cm)}, at ${fmtDayTime(trigger.reachedAt, ctx.tz)}. `
       + `One Platinum pass when the snow ends about ${fmtDayTime(ctx.event.endAt, ctx.tz)}.`;
-    first = makePass(ctx, { kind: "platinum_only", seq: 1, title: "Platinum only, light event", reason, tiers: ["platinum"], units, wantRollAt: Math.max(ctx.event.endAt, clock.floor) });
+    passes.push(makePass(ctx, { kind: "platinum_only", seq: 1, title, reason, tiers: ["platinum"], units, wantRollAt: Math.max(ctx.event.endAt, clock.floor) }));
   }
-  passes.push(first);
+  reviewMornings(ctx, results, passes);
+  const last = passes[passes.length - 1];
   if (withSlushPass) passes.push(planSlushPass(ctx));
 
-  const againAt = ctx.curve.whenNewSnowReaches(rolledAt(ctx, first), triggerCm);
+  const againAt = ctx.curve.whenNewSnowReaches(rolledAt(ctx, last), trigger.cm);
   if (againAt != null) {
-    const clock = clockFor(ctx, passId(ctx, "platinum_only", 2));
-    const wantRollAt = Math.max(againAt, holdsUntil(first));
+    const seq = Math.max(1, ...mornings.map((m) => m.seq)) + 1;
+    const clock = clockFor(ctx, passId(ctx, "platinum_only", seq));
+    const wantRollAt = Math.max(againAt, holdsUntil(last));
     const units: UnitRun[] = [];
     for (const job of ctx.jobs) {
       const legs = legsOf(job, [set]);
       if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, wantRollAt));
     }
-    const reason = `Another ${cm(triggerCm)} (the Platinum trigger) falls after the first Platinum pass rolls at ${fmtDayTime(rolledAt(ctx, first), ctx.tz)}: it is down again by ${fmtDayTime(againAt, ctx.tz)}, so Platinum gets a return pass.`;
-    passes.push(makePass(ctx, { kind: "platinum_only", seq: 2, title: "Platinum return pass", reason, tiers: ["platinum"], units, wantRollAt: Math.max(wantRollAt, clock.floor) }));
+    const reason = `Another ${cm(trigger.cm)} (the Platinum trigger) falls after the last Platinum pass rolls at ${fmtDayTime(rolledAt(ctx, last), ctx.tz)}: it is down again by ${fmtDayTime(againAt, ctx.tz)}, so Platinum gets a return pass.`;
+    passes.push(makePass(ctx, { kind: "platinum_only", seq, title: "Platinum return pass", reason, tiers: ["platinum"], units, wantRollAt: Math.max(wantRollAt, clock.floor) }));
   }
   return passes;
 }
@@ -778,7 +1133,7 @@ function firstFreezeAt(event: SnowEvent): number | null {
   return times.length > 0 ? Math.min(...times) : null;
 }
 
-/** Every serviced tier cleared of slush before the freeze: each tractor rolls at the freeze less its routes less the buffer, not before now. */
+/** Every serviced tier cleared of slush before the freeze: each tractor rolls at the freeze less its routes less the buffer, not before now and not before it is free. */
 function planSlushPass(ctx: EventCtx): PlannedPass {
   const freezeAt = ctx.slushFreezeAt ?? ctx.event.endAt;
   const { bufferMin } = ctx.config.rules;
@@ -791,11 +1146,24 @@ function planSlushPass(ctx: EventCtx): PlannedPass {
   }
   const reason =
     `Slush has to be gone before the freeze at ${fmtDayTime(freezeAt, ctx.tz)}, and the pass after the snow would not finish by then. `
-    + `Each unit rolls at the freeze time less its route time less the ${bufferMin} minute buffer, and not before now.`;
+    + `Each unit rolls at the freeze time less its route time less the ${bufferMin} minute buffer, not before now and not before it is free.`;
   return makePass(ctx, {
     kind: "slush_clear", seq: 1, title: "slush clear before the freeze", reason, tiers: tiersOfSets(ctx, ctx.sets), units,
     wantRollAt: Math.max(finishBy, clock.floor), deadlineAt: freezeAt,
   });
+}
+
+/**
+ * A slush pass that rolls after the snow has ended has every serviced route
+ * under it at their final depth: it is Pass 2. Say so, and if it runs Gold +
+ * Platinum before the city plows, leave the ridge to a return pass.
+ */
+function slushStandsInForPassTwo(ctx: EventCtx, slush: PlannedPass): void {
+  const premium: RouteSet = "gold_platinum";
+  slush.label = `${slush.label}, in place of Pass 2`;
+  slush.reason += " It rolls after the snow has ended and covers every serviced tier, so it stands in for Pass 2: no second pass over the same routes is planned.";
+  const ranBeforeCity = slush.units.some((u) => u.routes.some((r) => r.set === premium && r.startAt < ctx.cityPlowAt));
+  if (ranBeforeCity) ctx.ridgeForcedBy = "the slush had to be cleared before the freeze";
 }
 
 /** A forward pass for these route sets, each tractor starting once it is free. */
@@ -863,27 +1231,40 @@ function planRidgeReturn(ctx: EventCtx): PlannedPass | null {
 
 // ---- Putting the passes together ------------------------------------------
 
-/** The passes that clear new snow, in planning order: the deadline pass first so everything else fits around it. */
+/**
+ * The passes that clear new snow, in planning order: the passes while it
+ * snows (morning passes first, storm passes around them), then the slush
+ * pass, then the pass after the snow.
+ */
 function planCorePasses(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
   if (ctx.sets.length === 1 && ctx.sets[0] === "platinum") return planLightEvent(ctx, withSlushPass);
-  const passes: PlannedPass[] = [];
-  const first = planFirstPass(ctx);
-  if (first) passes.push(first);
-  if (withSlushPass) passes.push(planSlushPass(ctx));
-  if (ctx.storm) {
-    passes.push(...planStormPasses(ctx));
-  } else {
-    const platinumReturn = planPlatinumReturn(ctx, first);
+  const premium: RouteSet = "gold_platinum";
+  const snowing = ctx.storm ? planStormPasses(ctx) : planFirstPasses(ctx);
+  const passes = [...snowing.passes];
+  const lastPremium = passes.filter((p) => covers(ctx, p, premium)).sort((a, b) => a.rollAt - b.rollAt).pop() ?? null;
+  const slush = withSlushPass ? planSlushPass(ctx) : null;
+  if (slush) passes.push(slush);
+  reviewMornings(ctx, snowing.mornings, passes);
+  if (!ctx.storm) {
+    const platinumReturn = planPlatinumReturn(ctx, lastPremium);
     if (platinumReturn) passes.push(platinumReturn);
   }
-  passes.push(planFinalPass(ctx, ctx.storm ? "cleanup" : "main", first));
+  // No wasted pass: a slush pass after the snow has ended is the pass after the snow.
+  if (slush && !slush.snowStillFalling) slushStandsInForPassTwo(ctx, slush);
+  else passes.push(planFinalPass(ctx, ctx.storm ? "cleanup" : "main", passes));
   return passes;
 }
 
-/** Would the passes, planned without a slush pass, be finished before the freeze? Tried on a copy so nothing is booked. */
+/**
+ * Does slush need a pass of its own? Not once the freeze has happened. Yes
+ * when one has already rolled. Otherwise only when the passes, planned without
+ * it, would not be finished before the freeze: tried on a copy so nothing is booked.
+ */
 function slushNeedsOwnPass(ctx: EventCtx): boolean {
   if (ctx.slushFreezeAt == null) return false;
-  const trial: EventCtx = { ...ctx, live: { cal: cloneCalendar(ctx.live.cal), floor: ctx.live.floor }, flags: [], ridgeForcedBy: null };
+  if (isUnderWay(ctx, passId(ctx, "slush_clear", 1))) return true;
+  if (ctx.slushFreezeAt <= ctx.now) return false;
+  const trial: EventCtx = { ...ctx, live: { ...ctx.live, cal: cloneCalendar(ctx.live.cal) }, flags: [], ridgeForcedBy: null, missedMorningAt: null };
   const passes = planCorePasses(trial, false);
   return passes.length > 0 && Math.max(...passes.map((p) => p.finishAt)) > ctx.slushFreezeAt;
 }
@@ -930,6 +1311,7 @@ function planPasses(ctx: EventCtx): PlannedPass[] {
   if (ridge) passes.push(ridge);
   return finishPasses(ctx, passes);
 }
+
 
 // ---------------------------------------------------------------------------
 // Salt and slush
@@ -1005,6 +1387,7 @@ function saltCall(a: {
     const by = fmtDayTime(a.slushFreeze, tz);
     if (a.passes.length === 0) slushNote = ` Slush will freeze about ${by}: no tier is in service, so no slush pass is planned.`;
     else if (a.slushPass) slushNote = ` Slush has to be cleared before it freezes about ${by}: a slush clear pass is planned for that.`;
+    else if (a.slushFreeze <= a.now) slushNote = ` Slush froze about ${by}. That is past, so no slush pass is planned: treat what is left as ice.`;
     else slushNote = ` Slush has to be cleared before it freezes about ${by}: ${lastPassName} already finishes before then, so no extra pass is needed.`;
   }
 
@@ -1014,7 +1397,7 @@ function saltCall(a: {
   return { recommended, causes, applyAt, customers: a.customers, reason, slushClearBy: a.slushFreeze };
 }
 
-function iceFlags(config: Config, town: TownId, event: SnowEvent | null, salt: SaltCall, slushPass: PlannedPass | null, hasPasses: boolean): Flag[] {
+function iceFlags(config: Config, now: number, town: TownId, event: SnowEvent | null, salt: SaltCall, slushPass: PlannedPass | null, hasPasses: boolean): Flag[] {
   const flags: Flag[] = [];
   const tz = config.timezone;
   const name = config.towns[town].name;
@@ -1035,12 +1418,19 @@ function iceFlags(config: Config, town: TownId, event: SnowEvent | null, salt: S
   }
   if (salt.slushClearBy != null) {
     const by = fmtDayTime(salt.slushClearBy, tz);
+    const tooLate = slushPass != null && slushPass.late && !slushPass.done;
+    let text = `Clear slush in ${name} before it freezes about ${by}.`;
     let why: string;
     if (!hasPasses) why = `A changeover or rain on snow makes slush, and it freezes about ${by}. No tier is in service on this plan, so nothing is planned to clear it.`;
-    else if (!slushPass) why = `A changeover or rain on snow makes slush, and it freezes about ${by}. The pass after the snow already finishes before then, so no extra pass is needed.`;
-    else if (slushPass.late) why = `A changeover or rain on snow makes slush, and it freezes about ${by}. The slush clear pass cannot finish until ${fmtDayTime(slushPass.finishAt, tz)}, ${fmtDuration(slushPass.lateByMin)} after the freeze: start it sooner by hand, split routes or add a unit.`;
-    else why = `A changeover or rain on snow makes slush, and it freezes about ${by}. The slush clear pass rolls at ${fmtDayTime(slushPass.rollAt, tz)} and finishes at ${fmtDayTime(slushPass.finishAt, tz)}.`;
-    flags.push({ level: "warn", code: "SLUSH_BEFORE_FREEZE", town, text: `Clear slush in ${name} before it freezes about ${by}.`, why });
+    else if (!slushPass && salt.slushClearBy <= now) {
+      text = `Slush in ${name} froze about ${by}.`;
+      why = `A changeover or rain on snow made slush, and it froze about ${by}. That is past, so no slush pass is planned: treat what is left as ice.`;
+    } else if (!slushPass) why = `A changeover or rain on snow makes slush, and it freezes about ${by}. The pass after the snow already finishes before then, so no extra pass is needed.`;
+    else if (slushPass.late) {
+      if (tooLate) text = `Slush in ${name} cannot be cleared before it freezes about ${by}.`;
+      why = `A changeover or rain on snow makes slush, and it freezes about ${by}. The slush clear pass cannot finish until ${fmtDayTime(slushPass.finishAt, tz)}, ${fmtDuration(slushPass.lateByMin)} after the freeze: start it sooner by hand, split routes or add a unit.`;
+    } else why = `A changeover or rain on snow makes slush, and it freezes about ${by}. The slush clear pass rolls at ${fmtDayTime(slushPass.rollAt, tz)} and finishes at ${fmtDayTime(slushPass.finishAt, tz)}.`;
+    flags.push({ level: tooLate ? "critical" : "warn", code: "SLUSH_BEFORE_FREEZE", town, text, why });
   }
   return flags;
 }
@@ -1065,7 +1455,10 @@ function walkwayRuns(config: Config, town: TownId, event: SnowEvent | null, pass
     }
     const minutes = walkwayMinutes(w);
     const startAt = anchor.rollAt + rules.startAfterRollMin * MINUTE;
-    const second = storm ? " On a heavy or long event a second walkway visit goes with the cleanup pass." : "";
+    const afterSnow = passes.find((p) => p.kind === "cleanup") ?? passes.find((p) => p.kind === "slush_clear" && !p.snowStillFalling);
+    const second = storm && afterSnow
+      ? ` On a heavy or long event a second walkway visit goes with the ${afterSnow.kind === "cleanup" ? "cleanup pass" : "slush clear pass"}.`
+      : "";
     return {
       routeId: w.id, name: w.name, town, serviced: true,
       reportAt: startAt - config.rules.reportBeforeRollMin * MINUTE,
@@ -1224,15 +1617,21 @@ function fleetFlags(config: Config, town: TownId, fleet: Fleet, down: string[], 
       });
     }
   }
+  // Not set up: a route that takes no time, or one with no driveways and no total time (its minutes would be the yard drive alone).
+  const notSetUp = (run: RouteRun): boolean => {
+    if (run.minutes <= 0) return true;
+    const route = config.routes.find((r) => r.id === run.routeId);
+    return route != null && routeStops(route) === 0 && route.totalMinutes == null;
+  };
   const blank = new Set<string>();
-  for (const pass of passes) for (const u of pass.units) for (const r of u.routes) if (r.minutes <= 0) blank.add(r.name);
+  for (const pass of passes) for (const u of pass.units) for (const r of u.routes) if (notSetUp(r)) blank.add(r.name);
   // Tractors are assigned but no pass has a run: the route table has nothing for them. (No tractor at all is UNIT_SHORT, not this.)
   if (hasWork && fleet.jobs[town].length > 0 && passes.every((p) => p.units.length === 0)) blank.add(`every route in ${name}`);
   if (blank.size > 0) {
     flags.push({
       level: "critical", code: "ROUTES_NOT_SET", town,
       text: `Routes not set up in ${name}: the times in this plan cannot be trusted.`,
-      why: `These routes count as 0 minutes because they have no stops or times yet: ${[...blank].join(", ")}. Fill in the route table.`,
+      why: `These routes have no stops or times yet, so the plan has nothing real to time them with: ${[...blank].join(", ")}. Fill in the route table.`,
     });
   }
   return flags;
@@ -1253,7 +1652,60 @@ type TownArgs = {
   town: TownId;
   fleet: Fleet;
   calendar: Calendar;
+  /** On-call stops each tractor takes in this town. */
+  onCall: Map<string, number>;
 };
+
+/**
+ * Passes that count as started, with the roll time each was first planned
+ * for: a pinned roll at or before now, or the pinned roll of a pass already
+ * done. A pinned roll still to come is ignored: that pass is free to move.
+ */
+function startedRolls(input: PlanInput): Map<string, number> {
+  const done = new Set(input.donePassIds);
+  const started = new Map<string, number>();
+  for (const [id, rollAt] of Object.entries(input.pinnedRolls ?? {})) {
+    if (Number.isFinite(rollAt) && (rollAt <= input.now || done.has(id))) started.set(id, rollAt);
+  }
+  return started;
+}
+
+/** The pass on-call stops ride on: Pass 2 or the cleanup pass, while it is still to do. */
+function onCallCarrier(passes: PlannedPass[]): PlannedPass | null {
+  return passes.find((p) => (p.kind === "main" || p.kind === "cleanup") && !p.done) ?? null;
+}
+
+/** On-call stops are booked and nothing in the plan can carry them: say so instead of dropping them. */
+function onCallNoPassFlag(config: Config, town: TownId, booked: number, passes: PlannedPass[], light: boolean): Flag {
+  const name = config.towns[town].name;
+  let because: string;
+  if (passes.length === 0) because = "No pass is planned.";
+  else if (light) because = "Only Platinum is serviced on this plan, and on-call stops ride on the Silver + Bronze leg of the pass after the snow.";
+  else if (passes.some((p) => p.kind === "slush_clear" && !p.snowStillFalling)) because = "The slush clear pass stands in for Pass 2 and has to beat the freeze, so it takes no extra stops.";
+  else because = "The pass after the snow is already done.";
+  return {
+    level: "warn", code: "ON_CALL_NO_PASS", town,
+    text: `${plural(booked, "on-call stop is", "on-call stops are")} booked in ${name} and no pass in this plan can take them.`,
+    why: `${because} Plan these stops by hand or call the customers.`,
+  };
+}
+
+/** What a heavy or long event actually got, in words: "2 storm passes while it snows, 1 morning deadline pass and a full cleanup after the snow". */
+function stormPlanInWords(config: Config, town: TownId, passes: PlannedPass[]): string {
+  const storms = passes.filter((p) => p.kind === "storm");
+  const premiumOnly = storms.filter((p) => !p.tiers.some((t) => SET_TIERS.silver_bronze.includes(t))).length;
+  const mornings = passes.filter((p) => p.kind === "night").length;
+  const parts: string[] = [];
+  if (storms.length === 0) parts.push("no storm pass fits while it snows");
+  else {
+    const only = premiumOnly > 0 ? ` (${premiumOnly} for ${setLabel(config, town, "gold_platinum")} only)` : "";
+    parts.push(`${plural(storms.length, "storm pass", "storm passes")} while it snows${only}`);
+  }
+  if (mornings > 0) parts.push(plural(mornings, "morning deadline pass", "morning deadline passes"));
+  if (passes.some((p) => p.kind === "cleanup")) parts.push("a full cleanup after the snow");
+  else if (passes.some((p) => p.kind === "slush_clear" && !p.snowStillFalling)) parts.push("a slush clear pass in place of the cleanup");
+  return listWords(parts);
+}
 
 /** Plan one candidate event for a town. The caller decides whether this is the event to show. */
 function planEvent(a: TownArgs, event: SnowEvent | null, laterEvents: SnowEvent[]): TownPlan {
@@ -1281,13 +1733,15 @@ function planEvent(a: TownArgs, event: SnowEvent | null, laterEvents: SnowEvent[
       now, config, tz, town, event, serviced, sets, storm,
       jobs: fleet.jobs[town],
       curve: snowCurve(event, now),
-      live: { cal: a.calendar, floor: now },
+      live: { cal: a.calendar, floor: now, pinned: false },
       done: new Set(input.donePassIds),
-      onCallStops: input.onCall.filter((b: OnCallBooking) => b.town === town).length,
+      pinned: startedRolls(input),
+      onCallByUnit: a.onCall,
       flags,
       cityPlowAt: event.endAt + config.rules.ridge.cityPlowHoursAfterEnd[town] * HOUR,
       slushFreezeAt: slushFreeze,
       ridgeForcedBy: null,
+      missedMorningAt: null,
     };
     passes = planPasses(ctx);
 
@@ -1312,10 +1766,11 @@ function planEvent(a: TownArgs, event: SnowEvent | null, laterEvents: SnowEvent[
           ...(heavy ? [`${cm(event.planCm)} is at or over the heavy line of ${cm(config.rules.heavyCm)}`] : []),
           ...(long ? [`${event.durationHours} hours of snow is at or over the long event line of ${config.rules.longEventHours} hours`] : []),
         ];
+        const planned = stormPlanInWords(config, town, passes);
         flags.push({
           level: "warn", code: "HEAVY_EVENT", town,
-          text: `Heavy event in ${config.towns[town].name}: paced storm passes while it snows, then a full cleanup.`,
-          why: `${because.join(" and ")}. Passes run as often as the fleet can manage, and a cleanup pass follows the end of the snow.`,
+          text: `Heavy event in ${config.towns[town].name}: ${planned}.`,
+          why: `${because.join(" and ")}. Storm passes roll as often as the fleet can manage around the passes timed back from each morning. This plan has ${planned}.`,
         });
       }
     } else if (event.wind.drift !== "none") {
@@ -1327,12 +1782,17 @@ function planEvent(a: TownArgs, event: SnowEvent | null, laterEvents: SnowEvent[
     }
   }
 
+  const booked = input.onCall.filter((b: OnCallBooking) => b.town === town).length;
+  if (booked > 0 && !onCallCarrier(passes)) {
+    flags.push(onCallNoPassFlag(config, town, booked, passes, serviced.length === 1 && serviced[0] === "platinum"));
+  }
+
   const slushPass = passes.find((p) => p.kind === "slush_clear") ?? null;
   const salt = saltCall({
     config, now, town, event, outlook, passes, customers: input.saltCustomers[town] ?? 0,
     slushFreeze, slushPass: slushPass != null,
   });
-  flags.push(...iceFlags(config, town, event, salt, slushPass, passes.length > 0));
+  flags.push(...iceFlags(config, now, town, event, salt, slushPass, passes.length > 0));
   flags.push(...forecastFlags(config, town, event, outlook, verdicts));
   flags.push(...fleetFlags(config, town, fleet, input.down, passes, serviced.length > 0));
 
@@ -1492,31 +1952,129 @@ function planCrew(config: Config, towns: Record<TownId, TownPlan>): { crew: Crew
 }
 
 // ---------------------------------------------------------------------------
-// On-call capacity
+// On-call stops: how many fit, and which tractor takes them
 // ---------------------------------------------------------------------------
 
+/** Why no on-call stop can be recommended in a town right now. Null when they can. */
+function onCallClosedBecause(plan: TownPlan): string | null {
+  if (plan.status === "STAND_DOWN") return "Nothing is being plowed.";
+  if (plan.flags.some((f) => f.code === "ROUTES_NOT_SET")) return "The routes are not set up, so the times in this plan cannot be trusted.";
+  if (plan.passes.some((p) => p.late) || plan.flags.some((f) => f.code === "LATE_FOR_7AM")) return "A pass is already late.";
+  return null;
+}
+
 /**
- * How many more on-call stops the town's tractors can take on Pass 2 or the
- * cleanup pass. For each tractor on that pass: its shift headroom in stops,
- * and when a follow-up event is likely, no more than fit before it starts.
- * Zero when a Gold or Platinum pass is late, or there is no such pass.
+ * Minutes an on-call stop can add to a tractor's Silver + Bronze leg before
+ * its next Gold + Platinum leg would start later than planned: the waiting
+ * time between the two. With no Gold + Platinum leg after it there is no limit.
  */
-function onCallCapacity(config: Config, plan: TownPlan, shifts: ShiftPlan[]): number {
-  if (plan.status === "STAND_DOWN" || plan.passes.some((p) => p.late)) return 0;
-  const final = plan.passes.find((p) => (p.kind === "main" || p.kind === "cleanup") && !p.done);
-  if (!final) return 0;
-  const minPerStop = config.money.onCall.minPerStop ?? STAND_INS.onCallMinPerStop;
-  if (minPerStop <= 0) return 0;
-  const followUpAt = plan.event && plan.event.followUp.likely ? plan.event.followUp.startAt : null;
-  let stops = 0;
-  for (const unit of new Set(final.units.map((u) => u.unit))) {
-    const shift = shifts.find((s) => s.who === unit);
-    if (!shift) continue;
-    let roomMin = Math.round((shift.limitHours - shift.hours) * 60);
-    if (followUpAt != null) roomMin = Math.min(roomMin, Math.floor((followUpAt - shift.endAt) / MINUTE));
-    stops += Math.max(0, Math.floor(roomMin / minPerStop));
+function slackBeforeNextPremiumLeg(towns: Record<TownId, TownPlan>, carrier: PlannedPass, unit: string): number {
+  const isPremium = (r: RouteRun): boolean => r.set !== "silver_bronze";
+  const run = carrier.units.find((u) => u.unit === unit);
+  if (!run || run.routes.length === 0) return 0;
+  const rideOn = Math.max(0, run.routes.findIndex((r) => r.set === "silver_bronze"));
+  let slackMs = 0;
+  for (let i = rideOn + 1; i < run.routes.length; i++) {
+    slackMs += run.routes[i].startAt - run.routes[i - 1].finishAt;
+    if (isPremium(run.routes[i])) return slackMs / MINUTE;
   }
-  return stops;
+  // The tractor's later runs, in either town.
+  const later = TOWNS.flatMap((t) => towns[t].passes.filter((p) => !p.done).flatMap((p) => p.units))
+    .filter((u) => u.unit === unit && u !== run && u.rollAt >= run.finishAt)
+    .sort((a, b) => a.rollAt - b.rollAt);
+  let freeAt = run.finishAt;
+  for (const next of later) {
+    slackMs += Math.max(0, next.rollAt - freeAt);
+    for (let i = 0; i < next.routes.length; i++) {
+      if (i > 0) slackMs += next.routes[i].startAt - next.routes[i - 1].finishAt;
+      if (isPremium(next.routes[i])) return slackMs / MINUTE;
+    }
+    freeAt = next.finishAt;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+type OnCallRoom = { unit: string; stops: number };
+
+/**
+ * How many on-call stops each tractor can take on Pass 2 or the cleanup pass:
+ * what fits in its shift limit, before a likely follow-up event starts, and
+ * without making any Gold + Platinum leg start later than planned.
+ */
+function onCallRooms(a: {
+  towns: Record<TownId, TownPlan>; town: TownId; carrier: PlannedPass; shifts: ShiftPlan[];
+  shiftLeftMin: Map<string, number>; minPerStop: number;
+}): OnCallRoom[] {
+  const event = a.towns[a.town].event;
+  const followUpAt = event && event.followUp.likely ? event.followUp.startAt : null;
+  const rooms: OnCallRoom[] = [];
+  for (const unit of new Set(a.carrier.units.map((u) => u.unit))) {
+    const shift = a.shifts.find((s) => s.who === unit);
+    if (!shift) continue;
+    let roomMin = a.shiftLeftMin.get(unit) ?? 0;
+    if (followUpAt != null) roomMin = Math.min(roomMin, Math.floor((followUpAt - shift.endAt) / MINUTE));
+    roomMin = Math.min(roomMin, slackBeforeNextPremiumLeg(a.towns, a.carrier, unit));
+    rooms.push({ unit, stops: Math.max(0, Math.floor(roomMin / a.minPerStop)) });
+  }
+  return rooms;
+}
+
+type OnCallShare = {
+  /** Booked stops given to each tractor, by town. */
+  byUnit: Record<TownId, Map<string, number>>;
+  /** Stops that still fit once the booked ones are placed. */
+  left: Record<TownId, number>;
+  /** Booked stops that found a tractor, both towns together. */
+  placed: number;
+  flags: Record<TownId, Flag[]>;
+};
+
+/**
+ * Share the booked on-call stops out, working from the plan with none in it.
+ * The tractor with the most room is filled first and no tractor takes more
+ * than its room. Stops that do not fit are left off the plan and flagged.
+ */
+function shareOnCall(input: PlanInput, towns: Record<TownId, TownPlan>, shifts: ShiftPlan[]): OnCallShare {
+  const { config } = input;
+  const minPerStop = config.money.onCall.minPerStop ?? STAND_INS.onCallMinPerStop;
+  // A tractor lent across towns has one shift: what Petawawa uses is gone for Pembroke.
+  const shiftLeftMin = new Map(shifts.map((s): [string, number] => [s.who, Math.round((s.limitHours - s.hours) * 60)]));
+  const share: OnCallShare = {
+    byUnit: { petawawa: new Map(), pembroke: new Map() }, left: { petawawa: 0, pembroke: 0 }, placed: 0, flags: { petawawa: [], pembroke: [] },
+  };
+  for (const town of TOWNS) {
+    const plan = towns[town];
+    const carrier = onCallCarrier(plan.passes);
+    if (!carrier) continue; // booked stops with no pass to ride are flagged with the town's own flags
+    const closed = onCallClosedBecause(plan);
+    const rooms = closed == null && minPerStop > 0 ? onCallRooms({ towns, town, carrier, shifts, shiftLeftMin, minPerStop }) : [];
+    const capacity = rooms.reduce((sum, r) => sum + r.stops, 0);
+    const booked = input.onCall.filter((b) => b.town === town).length;
+    let waiting = booked;
+    const mostRoomFirst = [...rooms].sort((x, y) => y.stops - x.stops || x.unit.localeCompare(y.unit, "en", { numeric: true }));
+    for (const room of mostRoomFirst) {
+      const take = Math.min(room.stops, waiting);
+      if (take <= 0) continue;
+      share.byUnit[town].set(room.unit, take);
+      shiftLeftMin.set(room.unit, (shiftLeftMin.get(room.unit) ?? 0) - take * minPerStop);
+      waiting -= take;
+    }
+    const placed = booked - waiting;
+    share.placed += placed;
+    share.left[town] = capacity - placed;
+    if (waiting > 0) {
+      const onPlan = [...share.byUnit[town]].map(([unit, n]) => `${unit} takes ${n}`);
+      const room = closed != null
+        ? `${closed} No on-call stop is recommended while that stands.`
+        : `${carrier.label} has room for ${capacity}: what fits inside each tractor's shift limit without making a Gold or Platinum leg start later. ${onPlan.length > 0 ? `${listWords(onPlan)}.` : "None are on the plan."}`;
+      share.flags[town].push({
+        level: "warn", code: "ON_CALL_OVER_CAPACITY", town,
+        text: `${plural(booked, "on-call stop is", "on-call stops are")} booked in ${config.towns[town].name}, ${waiting} more than the plan can take.`,
+        why: `${room} ${plural(waiting, "stop is", "stops are")} left off: move them to another pass, add a unit or call the customers.`,
+      });
+    }
+  }
+  return share;
 }
 
 // ---------------------------------------------------------------------------
@@ -1541,20 +2099,28 @@ function tidyTownText(town: TownPlan): void {
   }
 }
 
+/** Both towns on one calendar, Petawawa first, so a tractor lent across towns is never double booked. */
+function planTowns(input: PlanInput, fleet: Fleet, onCall: Record<TownId, Map<string, number>>): Record<TownId, TownPlan> {
+  const calendar: Calendar = new Map();
+  return {
+    petawawa: planTown({ input, town: "petawawa", fleet, calendar, onCall: onCall.petawawa }),
+    pembroke: planTown({ input, town: "pembroke", fleet, calendar, onCall: onCall.pembroke }),
+  };
+}
+
 export function buildPlan(input: PlanInput): Plan {
   const { config, now } = input;
   const fleet = assignFleet(config, input.down);
-  // One calendar for both towns, Petawawa first, so a tractor lent across towns is never double booked.
-  const calendar: Calendar = new Map();
-  const towns: Record<TownId, TownPlan> = {
-    petawawa: planTown({ input, town: "petawawa", fleet, calendar }),
-    pembroke: planTown({ input, town: "pembroke", fleet, calendar }),
-  };
+  // Planned first with no on-call stops, to see how much room each tractor has.
+  // Then, when stops are booked, planned again with them shared out by that room.
+  const bare = planTowns(input, fleet, { petawawa: new Map(), pembroke: new Map() });
+  const share = shareOnCall(input, bare, planCrew(config, bare).crew.shifts);
+  const towns = share.placed > 0 ? planTowns(input, fleet, share.byUnit) : bare;
 
   const { crew, flags } = planCrew(config, towns);
   for (const town of TOWNS) {
-    towns[town].flags = sortFlags([...towns[town].flags, ...flags[town]]);
-    towns[town].onCallCapacity = onCallCapacity(config, towns[town], crew.shifts);
+    towns[town].flags = sortFlags([...towns[town].flags, ...flags[town], ...share.flags[town]]);
+    towns[town].onCallCapacity = onCallClosedBecause(towns[town]) == null ? share.left[town] : 0;
     tidyTownText(towns[town]);
   }
   crew.secondCrew.reason = onePeriod(crew.secondCrew.reason);

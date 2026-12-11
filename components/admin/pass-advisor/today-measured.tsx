@@ -49,7 +49,7 @@ export function TodayMeasured({
           </div>
           <div>
             <label htmlFor="measure-cm" className={label}>
-              New snow, cm
+              Total snow since it started, cm
             </label>
             <input
               id="measure-cm"
@@ -76,6 +76,7 @@ export function TodayMeasured({
             <input id="measure-note" name="note" maxLength={200} className={field} />
           </div>
         </div>
+        <p className={hint}>Measure the full depth at the yard on an uncleared spot. Not the depth since the last pass.</p>
         <p className={hint}>Leave the time empty to use right now. Saving it plans again from the measured depth.</p>
         <SubmitButton className={cn(tapBtn.primary, "mt-3 w-full sm:w-auto")}>Save measurement</SubmitButton>
       </ActionForm>

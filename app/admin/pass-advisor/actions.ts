@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/admin/crm/actions";
 import { requireRole } from "@/lib/auth";
 import { SCOUT_NAME, SCOUT_PATH } from "@/lib/pass-advisor/brand";
-import { prevLocal } from "@/lib/pass-advisor/time";
+import { measurementTime } from "@/lib/pass-advisor/run-shared";
 import { TOWNS } from "@/lib/pass-advisor/types";
 import type { OnCallBooking, TownId } from "@/lib/pass-advisor/types";
 import type { RunTrigger, ScoutView, StormRecord } from "@/lib/pass-advisor/server/records";
@@ -154,7 +154,7 @@ export async function addMeasurementAction(_prev: FormState, fd: FormData): Prom
     const raw = s(fd, "cm").replace(",", ".");
     const cm = Number(raw);
     if (raw === "" || !Number.isFinite(cm) || cm < 0 || cm > MAX_MEASURED_CM) {
-      return { ok: false, message: `Enter the new snow in centimetres, from 0 to ${MAX_MEASURED_CM}.` };
+      return { ok: false, message: `Enter the total snow since it started, in centimetres, from 0 to ${MAX_MEASURED_CM}.` };
     }
     const note = s(fd, "note").slice(0, MAX_NOTE_CHARS);
     const clock = s(fd, "time");
@@ -163,8 +163,10 @@ export async function addMeasurementAction(_prev: FormState, fd: FormData): Prom
     const now = Date.now();
     const view = await loadView(now);
     if (!view) return { ok: false, message: "The database is not set up, so nothing can be saved." };
-    // A typed time is the last time the local clock read it: 11:50 p.m. typed just after midnight is yesterday's.
-    const at = clock ? prevLocal(now, clock, view.config.timezone) : now;
+    // 11:50 p.m. typed just after midnight is last night's. A time well ahead of the clock is refused, not dated a day back.
+    const when = measurementTime(now, clock, view.config.timezone);
+    if (!when.ok) return { ok: false, message: when.message };
+    const at = when.at;
     const depth = Math.round(cm * 10) / 10;
     await addMeasurement(note ? { town, cm: depth, at, note } : { town, cm: depth, at }, by);
     return await replan("measured", by, `Saved: ${depth} cm in ${view.config.towns[town].name}.`);

@@ -420,20 +420,44 @@ test("a run is stored when the weather was pulled, when the plan changed, when t
   }
 });
 
-test("the dispatcher is alerted on a material change while a town is GO or STANDBY", () => {
-  const change = { material: true, lines: ["Petawawa: STANDBY to GO."] };
-  assert.equal(shouldAlert(change, sig("GO", "STAND_DOWN"), sig("STANDBY", "STAND_DOWN")), true);
+/** A scheduled check that found a material change, with a town active and no alert sent before. */
+const alertBase = { trigger: "cron", material: true, statusChanged: false, newCritical: false, active: true, lastAlertAt: null as number | null, now: NOW };
+
+test("the dispatcher is alerted on a material change found by a scheduled check or a look at the page", () => {
+  assert.equal(shouldAlert(alertBase), true);
+  assert.equal(shouldAlert({ ...alertBase, trigger: "view" }), true);
 });
 
-test("the dispatcher is alerted when a town that was GO stands down", () => {
-  const change = { material: true, lines: ["Petawawa: GO to STAND DOWN."] };
-  assert.equal(shouldAlert(change, sig("STAND_DOWN", "STAND_DOWN"), sig("GO", "STAND_DOWN")), true);
+test("a plan made because the dispatcher did something never alerts them", () => {
+  for (const trigger of ["manual", "breakdown", "measured", "state"]) {
+    assert.equal(shouldAlert({ ...alertBase, trigger, statusChanged: true, newCritical: true }), false, trigger);
+  }
+});
+
+test("a second material change inside 60 minutes of the last alert is held back", () => {
+  assert.equal(shouldAlert({ ...alertBase, lastAlertAt: NOW - 59 * MINUTE }), false);
+});
+
+test("a material change alerts again once the last alert is 60 minutes old", () => {
+  assert.equal(shouldAlert({ ...alertBase, lastAlertAt: NOW - 60 * MINUTE }), true);
+});
+
+test("a town changing status always alerts, even right after another alert", () => {
+  assert.equal(shouldAlert({ ...alertBase, statusChanged: true, lastAlertAt: NOW - 5 * MINUTE }), true);
+  assert.equal(shouldAlert({ ...alertBase, statusChanged: true, active: false, lastAlertAt: NOW - 5 * MINUTE }), true);
+});
+
+test("a new critical flag always alerts, even when nothing else changed", () => {
+  assert.equal(shouldAlert({ ...alertBase, material: false, newCritical: true, lastAlertAt: NOW - 5 * MINUTE }), true);
 });
 
 test("there is no alert for a change that is not material, or while every town stands down before and after", () => {
-  assert.equal(shouldAlert({ material: false, lines: [] }, sig("GO", "GO"), sig("GO", "GO")), false);
-  assert.equal(shouldAlert({ material: true, lines: ["Breakdown set switched on."] }, sig("STAND_DOWN", "STAND_DOWN"), sig("STAND_DOWN", "STAND_DOWN")), false);
-  assert.equal(shouldAlert({ material: true, lines: [] }, sig("STAND_DOWN", "STAND_DOWN"), null), false);
+  assert.equal(shouldAlert({ ...alertBase, material: false }), false);
+  assert.equal(shouldAlert({ ...alertBase, active: false }), false);
+});
+
+test("an alert time that could not be read does not hold an alert back", () => {
+  assert.equal(shouldAlert({ ...alertBase, lastAlertAt: Number.NaN }), true);
 });
 
 test("a town counts as active on GO or STANDBY only", () => {
@@ -508,11 +532,19 @@ test("AI words are not kept when the set of customer drafts changed", () => {
   assert.equal(carriedAiWords({ ...carryBase, rulesDrafts: other }), null);
 });
 
-test("housekeeping runs only on the scheduled check in the four o'clock local hour", () => {
-  assert.equal(housekeepingDue("cron", at("2027-01-12", "04:07"), TZ), true);
-  assert.equal(housekeepingDue("cron", at("2027-07-12", "04:59"), TZ), true);
-  assert.equal(housekeepingDue("cron", at("2027-01-12", "05:07"), TZ), false);
-  assert.equal(housekeepingDue("view", at("2027-01-12", "04:07"), TZ), false);
+test("housekeeping runs on the first scheduled check at or after four in the morning on a day it has not run", () => {
+  assert.equal(housekeepingDue({ trigger: "cron", now: at("2027-01-12", "04:07"), tz: TZ, lastDay: "2027-01-11" }), true);
+  assert.equal(housekeepingDue({ trigger: "cron", now: at("2027-07-12", "04:59"), tz: TZ, lastDay: null }), true);
+});
+
+test("housekeeping still runs later in the day when the four o'clock check was missed", () => {
+  assert.equal(housekeepingDue({ trigger: "cron", now: at("2027-01-12", "13:20"), tz: TZ, lastDay: "2027-01-11" }), true);
+});
+
+test("housekeeping does not run twice in one local day, before four in the morning, or on a look at the page", () => {
+  assert.equal(housekeepingDue({ trigger: "cron", now: at("2027-01-12", "05:07"), tz: TZ, lastDay: "2027-01-12" }), false);
+  assert.equal(housekeepingDue({ trigger: "cron", now: at("2027-01-12", "03:59"), tz: TZ, lastDay: "2027-01-11" }), false);
+  assert.equal(housekeepingDue({ trigger: "view", now: at("2027-01-12", "04:07"), tz: TZ, lastDay: null }), false);
 });
 
 // --- salt add-on customers -------------------------------------------------
@@ -592,21 +624,28 @@ test("a season start that cannot be read gives no season start", () => {
 // --- storm state, versions, learning ---------------------------------------
 
 test("a storm state read from the database comes back whole even when parts are missing or wrong", () => {
-  assert.deepEqual(cleanStormState(null), { down: [], donePassIds: [], onCall: [] });
+  assert.deepEqual(cleanStormState(null), { down: [], donePassIds: [], onCall: [], pinnedRolls: {} });
   assert.deepEqual(cleanStormState({ down: ["TR2", "TR2", 7, " "], donePassIds: "x", onCall: [{ town: "pembroke", size: "two_car", when: "during" }, { town: "ottawa", size: "two_car" }, { town: "petawawa", size: "huge" }] }), {
-    down: ["TR2"], donePassIds: [], onCall: [{ town: "pembroke", size: "two_car", when: "during" }],
+    down: ["TR2"], donePassIds: [], onCall: [{ town: "pembroke", size: "two_car", when: "during" }], pinnedRolls: {},
   });
 });
 
+test("pinned roll times read from the database keep only real times", () => {
+  const read = cleanStormState({ pinnedRolls: { "a:night:1": NOW, "a:main:2": "soon", "a:main:3": Number.NaN, " ": NOW } });
+  assert.deepEqual(read.pinnedRolls, { "a:night:1": NOW });
+  assert.deepEqual(cleanStormState({ pinnedRolls: [NOW] }).pinnedRolls, {});
+});
+
 test("a state change replaces only the parts it names", () => {
-  const before = { down: ["TR2"], donePassIds: ["a:night:1"], onCall: [] };
-  assert.deepEqual(patchStormState(before, { donePassIds: ["a:night:1", "a:main:2"] }), { down: ["TR2"], donePassIds: ["a:night:1", "a:main:2"], onCall: [] });
-  assert.deepEqual(patchStormState(before, { down: [] }), { down: [], donePassIds: ["a:night:1"], onCall: [] });
+  const before = { down: ["TR2"], donePassIds: ["a:night:1"], onCall: [], pinnedRolls: { "a:night:1": NOW } };
+  assert.deepEqual(patchStormState(before, { donePassIds: ["a:night:1", "a:main:2"] }), { down: ["TR2"], donePassIds: ["a:night:1", "a:main:2"], onCall: [], pinnedRolls: { "a:night:1": NOW } });
+  assert.deepEqual(patchStormState(before, { down: [] }), { down: [], donePassIds: ["a:night:1"], onCall: [], pinnedRolls: { "a:night:1": NOW } });
+  assert.deepEqual(patchStormState(before, { pinnedRolls: {} }), { down: ["TR2"], donePassIds: ["a:night:1"], onCall: [], pinnedRolls: {} });
 });
 
 test("a state change is described in one plain line, and no change gives no line", () => {
-  const before = { down: [], donePassIds: [], onCall: [] };
-  const after = { down: ["TR2"], donePassIds: ["a:night:1"], onCall: [{ town: "petawawa" as TownId, size: "one_car" as const, when: "pre" as const }] };
+  const before = { down: [], donePassIds: [], onCall: [], pinnedRolls: {} };
+  const after = { down: ["TR2"], donePassIds: ["a:night:1"], onCall: [{ town: "petawawa" as TownId, size: "one_car" as const, when: "pre" as const }], pinnedRolls: {} };
   assert.equal(describeStateChange(before, after), "Units down: none to TR2. Passes marked done: 0 to 1. On-call stops booked: 0 to 1");
   assert.equal(describeStateChange(before, before), "");
 });
@@ -672,7 +711,7 @@ test("no line the run loop writes for people contains an em dash or an en dash",
   const lines = [
     stormLabel(NOW, TZ),
     describeConfigChange(makeConfig(), after),
-    describeStateChange({ down: [], donePassIds: [], onCall: [] }, { down: ["TR1"], donePassIds: ["x"], onCall: [] }),
+    describeStateChange({ down: [], donePassIds: [], onCall: [], pinnedRolls: {} }, { down: ["TR1"], donePassIds: ["x"], onCall: [], pinnedRolls: {} }),
   ];
   for (const line of lines) assert.doesNotMatch(line, /[\u2013\u2014]/);
 });

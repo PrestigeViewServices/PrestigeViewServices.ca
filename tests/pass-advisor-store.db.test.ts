@@ -197,14 +197,14 @@ test("a new storm starts in shadow mode, takes state changes, and cannot be appr
   firstStormId = storm.id;
   assert.equal(storm.status, "open");
   assert.equal(storm.shadow, true);
-  assert.deepEqual(storm.state, { down: [], donePassIds: [], onCall: [] });
+  assert.deepEqual(storm.state, { down: [], donePassIds: [], onCall: [], pinnedRolls: {} });
   assert.equal(storm.dispatch, null);
 
   await store.setStormState(storm.id, { down: ["TR2"] }, BY);
   await store.setStormState(storm.id, { donePassIds: ["test-pass-1"] }, BY);
   await store.setStormState(storm.id, { onCall: [{ town: "pembroke", size: "two_car", when: "pre" }] }, BY);
   const after = await store.getStorm(storm.id);
-  assert.deepEqual(after?.state, { down: ["TR2"], donePassIds: ["test-pass-1"], onCall: [{ town: "pembroke", size: "two_car", when: "pre" }] });
+  assert.deepEqual(after?.state, { down: ["TR2"], donePassIds: ["test-pass-1"], onCall: [{ town: "pembroke", size: "two_car", when: "pre" }], pinnedRolls: {} });
   await assert.rejects(() => store.setStormState("no-such-storm", { down: [] }, BY));
 
   const run = await saveRunFor(storm.id, config, NOW);
