@@ -839,6 +839,22 @@ function morningIsGone(ctx: EventCtx, kind: PassKind, morning: Morning): boolean
 type WhileSnowing = { passes: PlannedPass[]; mornings: MorningResult[] };
 
 /**
+ * The pass after the snow is done or has rolled: everything that fell is
+ * spoken for. A slush pass that first rolled after the snow ended counts, it
+ * stood in for that pass.
+ */
+function lastPassIsUnderWay(ctx: EventCtx): boolean {
+  if (isUnderWay(ctx, passId(ctx, "main", 1)) || isUnderWay(ctx, passId(ctx, "cleanup", 1))) return true;
+  const slushRolledAt = ctx.pinned.get(passId(ctx, "slush_clear", 1));
+  return slushRolledAt != null && slushRolledAt >= ctx.event.endAt;
+}
+
+/** No new pass is planned ahead of a last pass that is under way: only one that is itself done or has rolled is still shown. */
+function mayStillPlan(ctx: EventCtx, id: string): boolean {
+  return isUnderWay(ctx, id) || !lastPassIsUnderWay(ctx);
+}
+
+/**
  * A plain event, before the pass after the snow: Gold + Platinum get a pass
  * timed backwards from every morning that needs one. Evening snow waits for
  * its morning pass. A daytime trigger does not wait: they roll as soon as it
@@ -851,17 +867,20 @@ function planFirstPasses(ctx: EventCtx): WhileSnowing {
   const trigger = triggerFor(ctx, set);
   const title = `${setLabel(ctx.config, ctx.town, set)} night pass`;
   const afterTrigger = morningAfterTrigger(ctx, trigger);
+  const priorityId = passId(ctx, "priority", 1);
   for (const morning of morningsToCheck(ctx, set, trigger)) {
     const notRolledYet = out.passes.length === 0 && morning.deadlineAt >= trigger.reachedAt;
     const waits = morning.deadlineAt === afterTrigger && waitsForMorning(trigger, morning.deadlineAt);
     const gone = morningIsGone(ctx, "night", morning);
-    if (notRolledYet && (!waits || gone)) out.passes.push(planPriorityPass(ctx, trigger));
-    if (gone) continue;
+    // A priority pass that is done or has rolled is the first pass, whatever the mornings would say now.
+    const priorityFirst = !waits || gone || isUnderWay(ctx, priorityId);
+    if (notRolledYet && priorityFirst && mayStillPlan(ctx, priorityId)) out.passes.push(planPriorityPass(ctx, trigger));
+    if (gone || !mayStillPlan(ctx, passId(ctx, "night", morning.seq))) continue;
     const result = settleMorningPass(ctx, pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger }), out.passes);
     out.mornings.push(result);
     if (result.kept) out.passes.push(result.kept);
   }
-  if (out.passes.length === 0) out.passes.push(planPriorityPass(ctx, trigger));
+  if (out.passes.length === 0 && mayStillPlan(ctx, priorityId)) out.passes.push(planPriorityPass(ctx, trigger));
   return out;
 }
 
@@ -879,7 +898,7 @@ function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTak
   const triggerCm = ctx.config.tiers.platinum.triggerCm;
   const id = passId(ctx, "platinum_only", 1);
   // Once Pass 2 is done or has rolled there is no gap left to fill: a new return pass would find bare driveways.
-  if (isUnderWay(ctx, passId(ctx, "main", 1)) && !isUnderWay(ctx, id)) return null;
+  if (!mayStillPlan(ctx, id)) return null;
   const clock = clockFor(ctx, id);
   const pass1RolledAt = rolledAt(ctx, first);
   const pass2RollAt = Math.max(ctx.event.endAt, clock.floor, holdsUntil(first));
@@ -1014,7 +1033,7 @@ function planStormPasses(ctx: EventCtx): WhileSnowing {
     const trigger = triggerFor(ctx, set);
     const title = `${setLabel(ctx.config, ctx.town, set)} night pass`;
     for (const morning of morningsToCheck(ctx, set, trigger)) {
-      if (morningIsGone(ctx, "night", morning)) continue;
+      if (morningIsGone(ctx, "night", morning) || !mayStillPlan(ctx, passId(ctx, "night", morning.seq))) continue;
       const pencilled = pencilMorningPass(ctx, { morning, set, kind: "night", title, trigger });
       out.passes.push(...stormPassesBefore(ctx, pace, pencilled.pass.rollAt));
       const result = settleMorningPass(ctx, pencilled, out.passes);
