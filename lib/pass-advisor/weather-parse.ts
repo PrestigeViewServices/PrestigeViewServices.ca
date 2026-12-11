@@ -584,7 +584,8 @@ export function parseAlerts(json: unknown, now: number, towns?: Partial<Record<T
       firstOf(p, ["alert_name_en", "alert_short_name_en", "alert_name", "headline_en", "headline", "name_en", "name"], words) ??
       firstMatching(p, /alert.*name/i, words) ??
       "";
-    if (!name) continue;
+    // A name with no letter in it (empty, or a bare number) is not an alert name.
+    if (!/\p{L}/u.test(name)) continue;
     const type =
       firstOf(p, ["alert_type", "alert_type_en", "type_en", "type"], words) ??
       firstMatching(p, /(^|_)type(_en)?$/i, (v) => alertTypeFromWords(text(v)) || null) ??
