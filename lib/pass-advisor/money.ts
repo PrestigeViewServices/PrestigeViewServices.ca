@@ -208,15 +208,16 @@ function onCallAdvice(a: EventMoneyInput, money: Money): string {
   const { capacity, booked, openBookingAt, potentialRevenueCents } = money.onCall;
   const startAt = firstPlannedEventStart(a);
   if (startAt == null || openBookingAt == null) return "No on-call booking to open: no passes are planned.";
-  const bookedPart = booked > 0 ? ` ${booked} on-call ${booked === 1 ? "stop is" : "stops are"} already booked on Pass 2.` : "";
+  const bookedPart = booked > 0 ? ` ${booked} on-call ${booked === 1 ? "stop is" : "stops are"} already booked on that pass.` : "";
   if (capacity <= 0) {
-    return `Do not take more on-call stops for this event: none fit without risk to Gold and Platinum or to shift limits.${bookedPart}`;
+    const alreadyBooked = booked > 0 ? ` ${booked} on-call ${booked === 1 ? "stop is" : "stops are"} already booked.` : "";
+    return `Do not take more on-call stops for this event: none fit without risk to Gold and Platinum or to shift limits.${alreadyBooked}`;
   }
   const tz = a.config.timezone;
   const when = openBookingAt >= startAt
     ? `Open on-call booking at ${fmtDayTime(openBookingAt, tz)}, after quiet hours. The event will have started, so the during-event price applies.`
     : `Open on-call booking at ${fmtDayTime(openBookingAt, tz)}.`;
-  return `${when} ${capacity} more ${capacity === 1 ? "stop fits" : "stops fit"} on Pass 2, worth ${fmtMoney(potentialRevenueCents.low)} to ${fmtMoney(potentialRevenueCents.high)} if they all sell at the pre-event price.${bookedPart}`;
+  return `${when} ${capacity} more ${capacity === 1 ? "stop fits" : "stops fit"} on the pass after the snow ends, worth ${fmtMoney(potentialRevenueCents.low)} to ${fmtMoney(potentialRevenueCents.high)} if they all sell at the pre-event price.${bookedPart}`;
 }
 
 /** One honest line: what it costs, what it brings in, and whether that covers it. */

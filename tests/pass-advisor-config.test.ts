@@ -417,7 +417,7 @@ test("stops must be whole numbers, 0 or more", () => {
 });
 
 test("route distance cannot be negative", () => {
-  assert.deepEqual(problemsAfter((c) => { c.routes[1].km = -2; }), ["TR1 Gold + Platinum km must be 0 km or more."]);
+  assert.deepEqual(problemsAfter((c) => { c.routes[1].km = -2; }), ["TR1 Gold + Platinum distance must be 0 km or more."]);
 });
 
 test("a setting that may be blank must be more than 0 when it is filled in", () => {

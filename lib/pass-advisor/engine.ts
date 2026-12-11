@@ -396,12 +396,14 @@ function placeForward(ctx: EventCtx, clock: Clock, job: Job, legs: Leg[], notBef
 
 /**
  * Working backwards: the latest start that finishes by `finishBy`. When that
- * start is already in the past the run starts now instead. `idealRollAt` is
- * the backward answer before that correction.
+ * start is already in the past the run starts now instead, and it never starts
+ * before the snow does: there is nothing to plow yet. `idealRollAt` is the
+ * backward answer before those corrections.
  */
 function placeBackward(ctx: EventCtx, clock: Clock, job: Job, legs: Leg[], finishBy: number): { run: UnitRun; idealRollAt: number } {
   const idealRollAt = latestStart(clock.cal, job.unit.id, finishBy, legMinutes(ctx, legs));
-  if (idealRollAt < clock.floor) return { run: placeForward(ctx, clock, job, legs, clock.floor), idealRollAt };
+  const earliest = Math.max(clock.floor, ctx.event.startAt);
+  if (idealRollAt < earliest) return { run: placeForward(ctx, clock, job, legs, earliest), idealRollAt };
   const run = buildRun(ctx, job, legs, idealRollAt);
   book(clock.cal, run.unit, run.rollAt, run.finishAt);
   return { run, idealRollAt };
@@ -509,31 +511,39 @@ function planDeadlinePass(ctx: EventCtx, a: { kind: "night" | "platinum_only"; s
     units.push(run);
     if (isDone) continue;
     const routeTime = `${run.routes[0].name} takes ${fmtDuration(run.minutes)}`;
+    // With nothing else booked the tractor would roll here. An earlier answer means another run is in the way.
+    const rollIfFree = floorTo(floorTo(finishBy, ROUND_MIN) - run.minutes * MINUTE, ROUND_MIN);
+    const alsoBooked = idealRollAt < rollIfFree ? `, and ${job.unit.id} is booked on another route before ${deadline}` : "";
     if (idealRollAt < windowOpens) {
       ctx.flags.push({
         level: "critical", code: "NIGHT_WINDOW_TOO_SHORT", town: ctx.town,
         text: `${job.unit.id} cannot fit ${label} between ${fmtTime(windowOpens, ctx.tz)} and ${deadline}.`,
-        why: `${routeTime} plus the ${rules.bufferMin} minute buffer, so it has to roll at ${fmtDayTime(idealRollAt, ctx.tz)}, before the night window opens. The earlier start is in the plan. Other fixes: split the route, or pull the plow truck in.`,
+        why: `${routeTime} plus the ${rules.bufferMin} minute buffer${alsoBooked}, so it has to roll at ${fmtDayTime(idealRollAt, ctx.tz)}, before the night window opens. The earlier start is in the plan. Other fixes: split the route, or pull the plow truck in.`,
       });
     }
     if (run.finishAt > morning.deadlineAt) {
       const lateBy = Math.round((run.finishAt - morning.deadlineAt) / MINUTE);
+      const snowStartsTooLate = idealRollAt < ctx.event.startAt;
+      const couldStartEarlier = run.rollAt > Math.max(ctx.now, ctx.event.startAt);
       const fixes = [
-        ...(run.rollAt > ctx.now ? [`free ${job.unit.id} to start earlier than ${fmtTime(run.rollAt, ctx.tz)}`] : []),
+        ...(couldStartEarlier ? [`free ${job.unit.id} to start earlier than ${fmtTime(run.rollAt, ctx.tz)}`] : []),
         "split the route",
         "pull the plow truck in",
       ];
+      const needed = snowStartsTooLate
+        ? `It needed to roll by ${fmtDayTime(idealRollAt, ctx.tz)}, but the snow does not start until ${fmtDayTime(ctx.event.startAt, ctx.tz)}.`
+        : `It needed to roll by ${fmtDayTime(idealRollAt, ctx.tz)}.`;
       ctx.flags.push({
         level: "critical", code: "LATE_FOR_7AM", town: ctx.town,
         text: `LATE FOR ${deadline.toUpperCase()}: ${job.unit.id} will not finish ${label} until ${fmtTime(run.finishAt, ctx.tz)}, ${fmtDuration(lateBy)} late.`,
-        why: `${job.unit.id} rolls at ${fmtDayTime(run.rollAt, ctx.tz)} and ${routeTime}. It needed to roll by ${fmtDayTime(idealRollAt, ctx.tz)}. Fixes, best first: ${fixes.join(", then ")}.`,
+        why: `${job.unit.id} rolls at ${fmtDayTime(run.rollAt, ctx.tz)} and ${routeTime}. ${needed} Fixes, best first: ${fixes.join(", then ")}.`,
       });
     }
   }
 
   const reason =
     `${cm(morning.trigger.cm)} (the ${cap(morning.trigger.tier)} trigger) is down by ${fmtDayTime(morning.triggerAt, ctx.tz)} and ${cm(ctx.event.planCm)} is expected in all. `
-    + `${label} must be clear by ${deadline}: each unit rolls at ${deadline} less its route time less the ${rules.bufferMin} minute buffer.`;
+    + `${label} must be clear by ${deadline}: each unit rolls at ${deadline} less its route time less the ${rules.bufferMin} minute buffer, and not before the snow starts.`;
   return makePass(ctx, {
     kind: a.kind, seq: a.seq, title: a.title, reason, tiers: tiersOfSets(ctx, [a.set]), units,
     wantRollAt: Math.max(finishBy, clock.floor), deadlineAt: morning.deadlineAt,
@@ -592,9 +602,10 @@ function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null): PlannedPa
     const legs = legsOf(job, [set]);
     if (legs.length > 0) units.push(placeForward(ctx, clock, job, legs, wantRollAt));
   }
+  const firstName = first.kind === "night" ? "night pass" : "priority pass";
   const reason =
-    `${cm(newSnowCm)} more falls between Pass 1 rolling at ${fmtDayTime(pass1RolledAt, ctx.tz)} and Pass 2 at ${fmtDayTime(pass2RollAt, ctx.tz)}. `
-    + `That is at or over the Platinum trigger of ${cm(triggerCm)}, and Pass 2 is more than ${PLATINUM_RETURN_MIN_GAP_HOURS} hours after Pass 1 finishes, so Platinum gets a return pass of its own.`;
+    `${cm(newSnowCm)} more falls between the ${firstName} rolling at ${fmtDayTime(pass1RolledAt, ctx.tz)} and the pass after the snow ends, at ${fmtDayTime(pass2RollAt, ctx.tz)}. `
+    + `That is at or over the Platinum trigger of ${cm(triggerCm)}, and that pass rolls more than ${PLATINUM_RETURN_MIN_GAP_HOURS} hours after the ${firstName} finishes, so Platinum gets a return pass of its own.`;
   return makePass(ctx, { kind: "platinum_only", seq: 1, title: "Platinum return pass", reason, tiers: ["platinum"], units, wantRollAt: Math.max(wantRollAt, clock.floor) });
 }
 
@@ -695,7 +706,8 @@ function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", first: PlannedPa
       : `${gpLabel} waits for the city plows, expected about ${fmtDayTime(ctx.cityPlowAt, ctx.tz)}.`);
   }
   if (first && first.snowStillFalling) {
-    parts.push(`This is the return pass for ${gpLabel}: ${cm(ctx.curve.between(rolledAt(ctx, first), ctx.event.endAt))} falls after Pass 1 rolls at ${fmtDayTime(rolledAt(ctx, first), ctx.tz)}.`);
+    const firstName = first.kind === "night" ? "night pass" : "priority pass";
+    parts.push(`This is the return pass for ${gpLabel}: ${cm(ctx.curve.between(rolledAt(ctx, first), ctx.event.endAt))} falls after the ${firstName} rolls at ${fmtDayTime(rolledAt(ctx, first), ctx.tz)}.`);
   }
   if (ctx.onCallStops > 0) parts.push(`${plural(ctx.onCallStops, "on-call stop rides", "on-call stops ride")} on the ${labels[0]} leg.`);
 
@@ -841,8 +853,8 @@ function planRidgeReturn(ctx: EventCtx): PlannedPass | null {
   const lateAt = ctx.event.endAt + ctx.config.rules.ridge.lateAfterHours * HOUR;
   const label = setLabel(ctx.config, ctx.town, set);
   const reason = heavy
-    ? `Heavy event (${cm(ctx.event.planCm)}): cities run late in big storms, so ${label} get a ridge return at ${fmtDayTime(lateAt, ctx.tz)}, ${ctx.config.rules.ridge.lateAfterHours} hours after the snow ends.`
-    : `The last ${label} leg ran before the city plows because ${ctx.ridgeForcedBy}. Back for the ridge once the city has been through, expected about ${fmtDayTime(ctx.cityPlowAt, ctx.tz)}.`;
+    ? `Heavy event (${cm(ctx.event.planCm)}): cities run late in big storms, so ${label} get a ridge return once the city has had ${ctx.config.rules.ridge.lateAfterHours} hours after the snow ends (${fmtDayTime(lateAt, ctx.tz)}) and the tractors are free.`
+    : `The last ${label} leg ran before the city plows because ${ctx.ridgeForcedBy}. Back for the ridge once the city has been through, expected about ${fmtDayTime(ctx.cityPlowAt, ctx.tz)}, and the tractors are free.`;
   return planFollowOnPass(ctx, { kind: "ridge_return", sets: [set], wantRollAt: heavy ? lateAt : ctx.cityPlowAt, title: "city plow ridge return", reason });
 }
 
@@ -924,6 +936,9 @@ function saltCall(a: {
   config: Config; now: number; town: TownId; event: SnowEvent | null; outlook: TownOutlook;
   passes: PlannedPass[]; customers: number; slushFreeze: number | null; slushPass: boolean;
 }): SaltCall {
+  // "Pass 2" on a plain event: the pass after the snow ends, by the number it carries in this plan.
+  const afterSnow = a.passes.findIndex((p) => p.kind === "main" || p.kind === "cleanup");
+  const lastPassName = afterSnow >= 0 ? `Pass ${afterSnow + 1}` : "the last pass";
   const { config, event, outlook } = a;
   const tz = config.timezone;
   const ice = config.rules.ice;
@@ -987,7 +1002,7 @@ function saltCall(a: {
     const by = fmtDayTime(a.slushFreeze, tz);
     if (a.passes.length === 0) slushNote = ` Slush will freeze about ${by}: no tier is in service, so no slush pass is planned.`;
     else if (a.slushPass) slushNote = ` Slush has to be cleared before it freezes about ${by}: a slush clear pass is planned for that.`;
-    else slushNote = ` Slush has to be cleared before it freezes about ${by}: Pass 2 already finishes before then, so no extra pass is needed.`;
+    else slushNote = ` Slush has to be cleared before it freezes about ${by}: ${lastPassName} already finishes before then, so no extra pass is needed.`;
   }
 
   const reason = recommended
@@ -1422,8 +1437,14 @@ function planCrew(config: Config, towns: Record<TownId, TownPlan>): { crew: Crew
   const needs: string[] = [];
   const rests: string[] = [];
 
+  /** "TR1" for a tractor, "Petawawa walkways crew" for shovellers. */
+  const nameOf = (who: string): string => {
+    const walk = config.walkways.routes.find((w) => `shovel:${w.id}` === who);
+    return walk ? `${walk.name} crew` : who;
+  };
+
   for (const s of shifts.filter((x) => x.overLimit)) {
-    const who = s.who.startsWith("shovel:") ? `The shovelling crew on ${s.who.slice("shovel:".length)}` : s.who;
+    const who = nameOf(s.who);
     flags[s.town].push({
       level: "warn", code: "SHIFT_OVER_LIMIT", town: s.town,
       text: `${who} is planned for ${s.hours} hours, over the ${s.limitHours} hour limit.`,
@@ -1441,7 +1462,7 @@ function planCrew(config: Config, towns: Record<TownId, TownPlan>): { crew: Crew
     const gapHours = follow.gapHours ?? (follow.startAt != null ? round1((follow.startAt - event.endAt) / HOUR) : null);
     const townShifts = shifts.filter((s) => s.town === t);
     const planned = townShifts.length > 0
-      ? `Hours already planned: ${townShifts.map((s) => `${s.who} ${s.hours}`).join(", ")}.`
+      ? `Hours already planned: ${townShifts.map((s) => `${nameOf(s.who)} ${s.hours}`).join(", ")}.`
       : "No shifts are planned yet.";
     const starts = follow.startAt != null ? `starting ${fmtDayTime(follow.startAt, tz)}` : "start time not known yet";
     flags[t].push({

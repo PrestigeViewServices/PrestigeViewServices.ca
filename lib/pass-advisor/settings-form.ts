@@ -106,7 +106,7 @@ export type Read<T> = { ok: true; value: T } | { ok: false; problem: string };
  * decimal comma, as a French keyboard types it.
  */
 export function cleanNumber(raw: string): string | null {
-  let s = raw.trim().replace(/\s+/g, "").replace(/−/g, "-");
+  let s = raw.trim().replace(/\s+/g, "").replace(/\u2212/g, "-");
   if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
   else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(",", ".");
   return /^-?(\d+(\.\d*)?|\.\d+)$/.test(s) ? s : null;
@@ -132,7 +132,7 @@ export function readBlankNumber(raw: string | undefined, label: string, whole = 
 export function readDollars(raw: string | undefined, label: string): Read<number> {
   if (raw === undefined || isBlank(raw)) return { ok: false, problem: `${label} cannot be left blank.` };
   const s = raw.replace(/\$/g, "").trim();
-  if (/^[-−]/.test(s)) return { ok: false, problem: `${label} cannot be negative.` };
+  if (/^[-\u2212]/.test(s)) return { ok: false, problem: `${label} cannot be negative.` };
   const clean = cleanNumber(s);
   if (clean === null) return { ok: false, problem: `${label} must be an amount in dollars, like 45 or 45.50. ${quote(raw)} is not one.` };
   if (/\.\d{3,}$/.test(clean)) return { ok: false, problem: `${label} can have at most two digits after the dot. ${quote(raw)} has more.` };

@@ -531,7 +531,10 @@ function riskBlocks(plan: Plan, config: Config): Block[] {
   if (flags.length === 0) return [["No risks flagged."]];
   return flags.map((f) => {
     const lines = [`${LEVEL_WORD[f.level]}${f.town ? `, ${townName(f.town, config)}` : ""}: ${sentence(f.text)}`];
-    if (tidy(f.why) !== "") lines.push(`Why: ${sentence(f.why)}`);
+    // The salt reason is already printed in full under Salting list: do not repeat a paragraph in a group chat.
+    const saltReason = f.town ? tidy(plan.towns[f.town]?.salt.reason) : "";
+    if (tidy(f.why) !== "" && tidy(f.why) === saltReason && plan.towns[f.town ?? "petawawa"].salt.recommended) lines.push("Why: see the Salting list.");
+    else if (tidy(f.why) !== "") lines.push(`Why: ${sentence(f.why)}`);
     return lines;
   });
 }

@@ -531,7 +531,7 @@ test("The page lists each section once, with a title and a plain description", (
 });
 
 test("No label, hint, description or problem line contains a long dash", () => {
-  const dash = /[‒–—―]/;
+  const dash = /[\u2012\u2013\u2014\u2015]/;
   const lines: string[] = [];
   for (const s of SETTINGS_SECTIONS) lines.push(s.title, s.blurb);
   for (const config of [DEFAULT_CONFIG, OTHER]) {

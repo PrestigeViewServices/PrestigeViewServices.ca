@@ -412,7 +412,7 @@ export function validateConfig(config: Config): string[] {
       const n = r?.stops?.[tier];
       if (!isNum(n) || !Number.isInteger(n) || n < 0) say(`${name} ${cap(tier)} stops must be a whole number, 0 or more.`);
     }
-    range(r?.km, `${name} km`, "km", { min: 0 });
+    range(r?.km, `${name} distance`, "km", { min: 0 });
     blankOr(r?.minPerDriveway, `${name} minutes per driveway`, "", "positive");
     blankOr(r?.totalMinutes, `${name} total route minutes`, "", "positive");
   });

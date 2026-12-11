@@ -26,7 +26,7 @@ export async function GET() {
     const config = await getConfig();
     const stamp = new Date().toLocaleDateString("en-CA", { timeZone: config.timezone });
     // The mark at the front tells Excel the file is UTF-8, so accents in a route name survive. The import skips it.
-    return new NextResponse(`﻿${routesToCsv(config.routes)}`, {
+    return new NextResponse(`\uFEFF${routesToCsv(config.routes)}`, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="snow-routes-${stamp}.csv"`,

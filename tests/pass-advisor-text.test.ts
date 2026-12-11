@@ -662,6 +662,34 @@ test("the money section gives the cost, what is not counted, the on-call advice 
   ]);
 });
 
+test("a headline that already opens with the town and the status does not say them twice", () => {
+  const s = normalNight();
+  s.plan.towns.petawawa.headline = "Petawawa GO: 9 cm. Next: Pass 1, rolling Wed Jan 13, 2:35 a.m.";
+  s.plan.towns.pembroke.headline = "Pembroke STAND DOWN: 1 cm likely, not enough to plow.";
+  assert.deepEqual(section(s, "Status"), [
+    "Petawawa: GO, starts soon",
+    "9 cm. Next: Pass 1, rolling Wed Jan 13, 2:35 a.m.",
+    "Pembroke: STAND DOWN. 1 cm likely, not enough to plow.",
+  ]);
+});
+
+test("each forecast source gets its own line only when the sources disagree", () => {
+  assert.ok(!section(normalNight(), "Weather next 24 and 48 hours").some((l) => l.startsWith("Test Model")));
+  const lines = section(kitchenSink(), "Weather next 24 and 48 hours");
+  assert.ok(lines.includes("Test Model A: 16 cm"));
+  assert.ok(lines.includes("Test Model B: 22 cm"));
+});
+
+test("a salt flag points to the salting list instead of repeating the whole salt reason", () => {
+  const s = kitchenSink();
+  s.plan.towns.petawawa.flags.push({ level: "warn", code: "SALT_CALL", text: "Salt call for Petawawa: 14 add-on customers.", why: s.plan.towns.petawawa.salt.reason, town: "petawawa" });
+  const lines = section(s, "Risks");
+  const i = lines.indexOf("WARNING, Petawawa: Salt call for Petawawa: 14 add-on customers.");
+  assert.notEqual(i, -1);
+  assert.equal(lines[i + 1], "Why: see the Salting list.");
+  assert.equal(dispatch(s).split(s.plan.towns.petawawa.salt.reason).length - 1, 1);
+});
+
 test("the group chat text and the sections carry the same lines", () => {
   for (const [, build] of SCENARIOS) {
     const s = build();
@@ -778,6 +806,22 @@ test("the explanation says when the morning promise will be missed", () => {
   const text = explainPlan(kitchenSink().plan, kitchenSink().config);
   assert.match(text, /Petawawa has 2 passes still to run, but Platinum and Gold are planned to finish 20 min after the Wed 7:00 a\.m\. deadline/);
   assert.match(text, /If the snow comes in at the high end, Gold, Silver and Bronze in Pembroke would be called as well\./);
+});
+
+test("one package on the morning promise reads is clear, not are clear", () => {
+  const s = normalNight();
+  s.plan.towns.petawawa.passes[0].tiers = ["gold"];
+  assert.match(explainPlan(s.plan, s.config), /wheels roll Wed 2:35 a\.m\. so Gold is clear by Wed 7:00 a\.m\./);
+});
+
+test("a status reason that opens with the status word is not read out twice", () => {
+  const s = allQuiet();
+  s.plan.towns.petawawa.statusReason = "STAND DOWN: 2 cm likely, under the lowest trigger of 3 cm (Platinum).";
+  s.plan.towns.pembroke.statusReason = "STAND DOWN: 2 cm likely, under the lowest trigger of 5 cm (Gold).";
+  assert.deepEqual(explainSentences(s.plan, s.config).slice(1, 3), [
+    "Petawawa: 2 cm likely, under the lowest trigger of 3 cm (Platinum).",
+    "Pembroke: 2 cm likely, under the lowest trigger of 5 cm (Gold).",
+  ]);
 });
 
 test("the explanation of a quiet forecast says nobody is called", () => {

@@ -1563,7 +1563,7 @@ describe("Ninth: the same inputs give the same plan twice", () => {
 });
 
 describe("Tenth: no text in any plan contains an em dash or an en dash", () => {
-  const DASHES = /[‒–—―]/;
+  const DASHES = /[\u2012\u2013\u2014\u2015]/;
   for (const sc of ALL) {
     test(`no long dash anywhere in the plan: ${sc.name}`, () => {
       const found = stringsIn(sc.run().plan).filter((x) => DASHES.test(x.text));

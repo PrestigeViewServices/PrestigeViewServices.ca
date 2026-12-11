@@ -279,6 +279,19 @@ test("the Gold + Platinum leg of Pass 2 waits for the city plows", () => {
   assert.ok(!t.passes.some((p) => p.kind === "ridge_return"));
 });
 
+test("a deadline pass never rolls before the snow starts, and says so when that makes it late", () => {
+  // 3 cm an hour from 6 a.m.: the 3 cm trigger is reached at 7 a.m. sharp, far too late to work back from.
+  const ev = makeEvent({ startAt: at("2027-01-12", "06:00"), hourlyCm: Array(12).fill(3) });
+  const t = pet({ now: at("2027-01-11", "20:00"), petawawa: [ev] });
+  const night = passOf(t, "night");
+  assert.equal(night.deadlineAt, at("2027-01-12", "07:00"));
+  for (const u of night.units) assert.equal(u.rollAt, ev.startAt, `${u.unit} waits for the snow`);
+  assert.equal(night.late, true);
+  const f = flag(t, "LATE_FOR_7AM");
+  assert.match(f.why, /the snow does not start until Tue Jan 12, 6:00 a\.m\./);
+  assert.doesNotMatch(f.why, /start earlier/);
+});
+
 test("on a daytime event Pass 2 rolls at the end of the snowfall", () => {
   const t = pet({ now: EARLY, petawawa: [daytime()] });
   assert.equal(passOf(t, "main").rollAt, at("2027-01-12", "14:00"));
