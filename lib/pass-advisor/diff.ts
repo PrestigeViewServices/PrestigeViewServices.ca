@@ -78,7 +78,12 @@ export function comparePlans(prev: PlanSignature | null, next: PlanSignature, co
   }
 
   if (lines.length === 0) lines.push("No change from the last plan.");
-  return { material, lines };
+  return { material, lines: lines.map(onePeriod) };
+}
+
+/** A sentence that ends on a time would read "3:00 a.m..": keep one period. */
+function onePeriod(text: string): string {
+  return text.replace(/([ap]\.m\.)\./g, "$1");
 }
 
 function words(status: string): string {

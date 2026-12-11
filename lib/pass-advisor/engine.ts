@@ -63,6 +63,9 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+/** A sentence that ends on a time would read "3:00 a.m..": keep one period. */
+const onePeriod = (text: string): string => text.replace(/([ap]\.m\.)\./g, "$1");
+
 /** "Gold", "Gold and Silver", "Gold, Silver and Bronze". */
 function listWords(words: string[]): string {
   if (words.length <= 1) return words.join("");
@@ -1495,6 +1498,24 @@ function onCallCapacity(config: Config, plan: TownPlan, shifts: ShiftPlan[]): nu
 // The plan
 // ---------------------------------------------------------------------------
 
+/** Last step for a town: every sentence the engine wrote gets its doubled periods removed. */
+function tidyTownText(town: TownPlan): void {
+  town.headline = onePeriod(town.headline);
+  town.statusReason = onePeriod(town.statusReason);
+  for (const call of town.tiers) call.reason = onePeriod(call.reason);
+  for (const pass of town.passes) {
+    pass.label = onePeriod(pass.label);
+    pass.reason = onePeriod(pass.reason);
+  }
+  town.salt.reason = onePeriod(town.salt.reason);
+  town.ridge.note = onePeriod(town.ridge.note);
+  for (const walk of town.walkways) walk.reason = onePeriod(walk.reason);
+  for (const flag of town.flags) {
+    flag.text = onePeriod(flag.text);
+    flag.why = onePeriod(flag.why);
+  }
+}
+
 export function buildPlan(input: PlanInput): Plan {
   const { config, now } = input;
   const fleet = assignFleet(config, input.down);
@@ -1509,7 +1530,9 @@ export function buildPlan(input: PlanInput): Plan {
   for (const town of TOWNS) {
     towns[town].flags = sortFlags([...towns[town].flags, ...flags[town]]);
     towns[town].onCallCapacity = onCallCapacity(config, towns[town], crew.shifts);
+    tidyTownText(towns[town]);
   }
+  crew.secondCrew.reason = onePeriod(crew.secondCrew.reason);
 
   return {
     generatedAt: now,

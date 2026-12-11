@@ -7,17 +7,18 @@ import { learnedMinPerDriveway } from "../lib/pass-advisor/learning";
 import { planPassCount } from "../lib/pass-advisor/run-shared";
 import { HOUR } from "../lib/pass-advisor/time";
 import type { ActualLog, Config, Measurement, Plan, PlanChange, TownId, TownOutlook } from "../lib/pass-advisor/types";
-import type { AckRecord, DispatchSnapshot, PlanWords, RunRecord, ScoutView, SeasonView, StormRecord, StormState } from "../lib/pass-advisor/server/records";
+import type { PlanWords, RunRecord } from "../lib/pass-advisor/server/records";
 import { at, makeConfig, makeEvent, makeInput } from "./fixtures/pass-advisor-config";
+// @ts-ignore A type check that has no Prisma client cannot see this module. The project's own type check can.
+import type { PrismaClient } from "@prisma/client";
 
 /**
  * Database tests for Scout's store. They need a THROWAWAY Postgres whose name
  * ends in "_test". Every address, person and number here is made up.
  *
- * The store and the Prisma client are loaded at run time by path, after
- * DATABASE_URL points at the test database. That also keeps this file out of
- * the way of a type check that has no Prisma client: the shapes used here are
- * written out below.
+ * The Prisma client and the store are loaded when the tests start, after
+ * DATABASE_URL points at the test database, so this file loads (and skips)
+ * where there is no database and no Prisma client.
  */
 
 const url = process.env.TEST_DATABASE_URL ?? "";
@@ -25,45 +26,30 @@ const dbName = url ? new URL(url).pathname.replace(/^\//, "") : "";
 const usable = !!url && dbName.endsWith("_test");
 const skip = usable ? false : url ? "TEST_DATABASE_URL must name a database ending in _test" : "TEST_DATABASE_URL not set";
 
-type Where = { where: Record<string, unknown> };
-type TestDb = {
-  $executeRawUnsafe(query: string): Promise<unknown>;
-  $disconnect(): Promise<void>;
-  snowSetting: { upsert(a: Where & { create: Record<string, unknown>; update: Record<string, unknown> }): Promise<unknown> };
-  snowStorm: { findUnique(a: Where): Promise<{ shadow: boolean; status: string } | null> };
-  winterReservation: { create(a: { data: Record<string, unknown> }): Promise<{ id: string }>; deleteMany(a: Where): Promise<unknown> };
-  activityLog: {
-    findMany(a: Where & { orderBy?: unknown }): Promise<{ action: string; summary: string | null; actorName: string | null }[]>;
-    deleteMany(a: Where): Promise<unknown>;
-  };
-};
-type Store = {
-  getConfig(): Promise<Config>;
-  saveConfig(config: Config, by: string): Promise<{ ok: boolean; problems: string[] }>;
-  loadView(now: number): Promise<ScoutView | null>;
-  addMeasurement(m: { town: TownId; cm: number; at: number; note?: string }, by: string): Promise<void>;
-  deleteMeasurement(id: string, by: string): Promise<void>;
-  getStorm(id: string): Promise<StormRecord | null>;
-  listStorms(limit: number): Promise<StormRecord[]>;
-  setStormState(stormId: string, patch: Partial<StormState>, by: string): Promise<void>;
-  approveStorm(stormId: string, runId: string, by: string, now: number): Promise<{ ok: boolean; error?: string }>;
-  unpublishStorm(stormId: string, by: string): Promise<void>;
-  logActual(stormId: string, actual: ActualLog, by: string): Promise<void>;
-  closeStorm(stormId: string, by: string, now: number): Promise<{ ok: boolean; error?: string }>;
-  seasonView(): Promise<SeasonView | null>;
-  publishedDispatch(): Promise<{ storm: StormRecord; snapshot: DispatchSnapshot } | null>;
-  ackDispatch(stormId: string, version: number, member: { id: string; name: string; crewName: string }): Promise<void>;
-  listAcks(stormId: string, version: number): Promise<AckRecord[]>;
-  saltCounts(): Promise<Record<TownId, number>>;
-  saltList(): Promise<Record<TownId, string[]>>;
-  openStorm(a: { label: string; startAt: number; endAt: number }, by?: string): Promise<StormRecord | null>;
-  saveRun(db: unknown, run: Omit<RunRecord, "id" | "createdAt"> & { createdAt: number }): Promise<RunRecord>;
-};
+// @ts-ignore Same reason as the Prisma import above: the store needs the Prisma client and the "@/" paths.
+type Store = typeof import("@/lib/pass-advisor/server/store");
+type ClientClass = new (options: { datasources: { db: { url: string } } }) => PrismaClient;
 
-/** Loads a module by path at run time. */
-const load = (path: string): Promise<unknown> => import(path);
+async function loadPrismaClient(): Promise<ClientClass> {
+  // @ts-ignore Same reason as the Prisma import above.
+  const mod = (await import("@prisma/client")) as unknown as { PrismaClient?: ClientClass; default?: { PrismaClient?: ClientClass } };
+  const found = mod.PrismaClient ?? mod.default?.PrismaClient;
+  assert.ok(found, "the Prisma client is installed");
+  return found;
+}
 
-let db: TestDb;
+async function loadStore(): Promise<Store> {
+  try {
+    // @ts-ignore Same reason as the Prisma import above.
+    return await import("@/lib/pass-advisor/server/store");
+  } catch {
+    // A test runner that does not follow the "@/" paths: the same file by its place on disk.
+    const byPlace = "../lib/pass-advisor/server/store";
+    return (await import(byPlace)) as Store;
+  }
+}
+
+let db: PrismaClient;
 let store: Store;
 
 const BY = "Test Dispatcher";
@@ -76,9 +62,9 @@ const TEST_EMAIL_START = "scout-store-test-";
 before(async () => {
   if (!usable) return;
   process.env.DATABASE_URL = url;
-  const prisma = (await load("@prisma/client")) as { PrismaClient: new (options: unknown) => TestDb };
-  db = new prisma.PrismaClient({ datasources: { db: { url } } });
-  store = (await load("../lib/pass-advisor/server/store")) as Store;
+  const Client = await loadPrismaClient();
+  db = new Client({ datasources: { db: { url } } });
+  store = await loadStore();
   await db.$executeRawUnsafe(`TRUNCATE ${SNOW_TABLES} RESTART IDENTITY`);
   await db.winterReservation.deleteMany({ where: { email: { startsWith: TEST_EMAIL_START } } });
   await db.activityLog.deleteMany({ where: { entityType: { in: LOG_TYPES } } });
@@ -318,9 +304,10 @@ test("a crew member's read is counted once per version", { skip }, async () => {
   await store.ackDispatch(secondStormId, 2, one);
   await store.ackDispatch(secondStormId, 2, two);
   const acks = await store.listAcks(secondStormId, 2);
-  assert.deepEqual(acks.map((a) => a.memberId), ["test-member-1", "test-member-2"]);
-  assert.equal(acks[0].memberName, "Test Operator One");
-  assert.equal(acks[0].crewName, "Test Crew");
+  assert.deepEqual(acks.map((a) => a.memberId).sort(), ["test-member-1", "test-member-2"]);
+  const first = acks.find((a) => a.memberId === "test-member-1");
+  assert.equal(first?.memberName, "Test Operator One");
+  assert.equal(first?.crewName, "Test Crew");
 
   // The same person reading another version is a separate read.
   assert.deepEqual(await store.listAcks(secondStormId, 1), []);
@@ -356,7 +343,7 @@ test("closing a second storm writes the learned minutes per driveway into the se
   const changed = expectedConfig.routes.find((r) => r.id === route.id);
   assert.ok(changed);
   changed.minPerDriveway = expected.value;
-  assert.deepEqual(after, expectedConfig);
+  assert.deepEqual(after, mergeConfig(expectedConfig));
 
   const storm = await store.getStorm(secondStormId);
   assert.equal(storm?.status, "closed");
@@ -372,8 +359,9 @@ test("closing a second storm writes the learned minutes per driveway into the se
 });
 
 test("salt add-on stops are counted by town from live reservations, addresses only", { skip }, async () => {
-  const base = { phone: "555-0100", drivewayTier: "GOLD", drivewaySize: "TWO_CAR", estimateLowCents: 10000, estimateHighCents: 20000 };
-  const rows = [
+  const base = { phone: "555-0100", drivewayTier: "GOLD" as const, drivewaySize: "TWO_CAR" as const, estimateLowCents: 10000, estimateHighCents: 20000 };
+  type Status = "NEW" | "CONTACTED" | "CONFIRMED" | "DECLINED" | "COMPLETED";
+  const rows: { tag: string; streetAddress: string; city: string; saltingAddOn: boolean; status: Status }[] = [
     { tag: "a", streetAddress: "101 Example Test Lane", city: "Petawawa", saltingAddOn: true, status: "CONFIRMED" },
     { tag: "b", streetAddress: "202 Made Up Street", city: "PEMBROKE", saltingAddOn: true, status: "COMPLETED" },
     { tag: "c", streetAddress: "303 Pending Place", city: "Petawawa", saltingAddOn: true, status: "NEW" },

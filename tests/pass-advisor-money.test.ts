@@ -352,7 +352,8 @@ test("no money text contains an em dash, an en dash or a broken number", () => {
   for (const { money } of cases) {
     for (const text of [money.verdict, money.onCall.advice, ...money.missing]) {
       assert.ok(text.length > 0);
-      assert.doesNotMatch(text, /[–—]|NaN|undefined|null/);
+      assert.doesNotMatch(text, /[\u2013\u2014]|NaN|undefined|null/);
+      assert.doesNotMatch(text, /\.\.|  /, "doubled period or space");
     }
   }
 });
@@ -497,5 +498,5 @@ test("a change in Pembroke is reported under Pembroke's name", () => {
 
 test("no change line contains an em dash or an en dash", () => {
   const next = sig({ status: "STANDBY", passCount: 4, firstRollAt: ROLL + 90 * 60000, planCm: 14 }, true);
-  for (const line of comparePlans(sig(), next, makeConfig()).lines) assert.doesNotMatch(line, /[–—]|NaN|undefined/);
+  for (const line of comparePlans(sig(), next, makeConfig()).lines) assert.doesNotMatch(line, /[\u2013\u2014]|NaN|undefined|\.\./);
 });

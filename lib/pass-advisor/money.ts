@@ -74,9 +74,14 @@ export function eventMoney(a: EventMoneyInput): Money {
     paysForItself: netCents >= 0,
     verdict: "",
   };
-  money.onCall.advice = onCallAdvice(a, money);
-  money.verdict = verdict(money);
+  money.onCall.advice = onePeriod(onCallAdvice(a, money));
+  money.verdict = onePeriod(verdict(money));
   return money;
+}
+
+/** A sentence that ends on a time would read "6:00 p.m..": keep one period. */
+function onePeriod(text: string): string {
+  return text.replace(/([ap]\.m\.)\./g, "$1");
 }
 
 /** Operator pay: each tractor's shift hours at its own hourly rate. */

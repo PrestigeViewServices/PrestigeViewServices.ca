@@ -983,8 +983,9 @@ for (const [name, make] of Object.entries(SCENARIOS)) {
 
   test(`in the ${name} scenario no text carries an em dash or an en dash, and no time is unformatted`, () => {
     for (const s of allText(buildPlan(make()))) {
-      assert.ok(!/[–—]/.test(s), `dash in: ${s}`);
+      assert.ok(!/[\u2013\u2014]/.test(s), `dash in: ${s}`);
       assert.ok(!/NaN|undefined|Infinity|\d{12,}/.test(s), `raw value in: ${s}`);
+      assert.ok(!/\.\.|  | ,| \./.test(s), `doubled period or stray space in: ${s}`);
     }
   });
 }

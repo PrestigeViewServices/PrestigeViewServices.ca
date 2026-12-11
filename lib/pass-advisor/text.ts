@@ -62,9 +62,14 @@ function listOf(items: string[]): string {
 
 /** One line, single spaces. Engine sentences arrive as one line, this makes sure of it. */
 const tidy = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
-/** A tidy line that ends like a sentence. */
+/**
+ * A tidy line that ends like a sentence. The closing period is added only when
+ * the text does not already end in one, so a sentence that ends on a time
+ * ("... about Wed 5:30 a.m.") never gets a second period. Every sentence this
+ * file writes is closed here, never with a "." typed after a value.
+ */
 function sentence(s: string | null | undefined): string {
-  const t = tidy(s);
+  const t = tidy(s).replace(/([^.])\.\.$/, "$1.");
   if (t === "") return "";
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
@@ -294,17 +299,17 @@ function statusBlocks(plan: Plan, config: Config): Block[] {
 
 function eventLines(e: SnowEvent, tp: TownPlan, tz: string): string[] {
   const lines: string[] = [];
-  lines.push(e.ongoing ? `Snow started ${dayTime(e.startAt, tz)}, ends about ${dayTime(e.endAt, tz)}.` : `Snow starts ${dayTime(e.startAt, tz)}, ends ${dayTime(e.endAt, tz)}.`);
+  lines.push(sentence(e.ongoing ? `Snow started ${dayTime(e.startAt, tz)}, ends about ${dayTime(e.endAt, tz)}` : `Snow starts ${dayTime(e.startAt, tz)}, ends ${dayTime(e.endAt, tz)}`));
   lines.push(`Lasts about ${hoursOf(e.durationHours)}.`);
   lines.push(`Total: ${n1(e.totalCm.low) === n1(e.totalCm.high) ? cm(e.totalCm.likely) : `${n1(e.totalCm.low)} to ${n1(e.totalCm.high)} cm, likely ${cm(e.totalCm.likely)}`}`);
   lines.push(`Planning on ${cm(e.planCm)}.`);
   lines.push(sentence(e.planBasis));
   if (e.ongoing || e.fallenCm > 0) lines.push(`Fallen so far ${cm(e.fallenCm)}, still to come ${cm(e.toGoCm)}.`);
-  if (e.measured) lines.push(`Measured at the yard: ${cm(e.measured.cm)} at ${dayTime(e.measured.at, tz)}.`);
+  if (e.measured) lines.push(sentence(`Measured at the yard: ${cm(e.measured.cm)} at ${dayTime(e.measured.at, tz)}`));
   lines.push(`Peak: ${n1(e.peakRateCmH)} cm an hour${e.peakAt != null ? `, about ${dayTime(e.peakAt, tz)}` : ""}`);
   lines.push(`Snow type: ${SNOW_WORD[e.snowType]}${e.meanTempC != null ? `, about ${deg(e.meanTempC)}` : ""}`);
   lines.push(`Wind: ${e.wind.maxGustKph != null ? `gusts to ${kph(e.wind.maxGustKph)}, ` : ""}${DRIFT_WORD[e.wind.drift]}`);
-  if (e.wind.drift !== "none" && e.wind.windDropsAt != null) lines.push(`Wind eases about ${dayTime(e.wind.windDropsAt, tz)}.`);
+  if (e.wind.drift !== "none" && e.wind.windDropsAt != null) lines.push(sentence(`Wind eases about ${dayTime(e.wind.windDropsAt, tz)}`));
 
   const ice: string[] = [];
   if (e.ice.freezingRainMm > 0) {
@@ -314,8 +319,8 @@ function eventLines(e: SnowEvent, tp: TownPlan, tz: string): string[] {
   if (e.ice.icePelletsMm > 0) ice.push(`Ice pellets: ${mm(e.ice.icePelletsMm)}`);
   if (e.ice.rainOnSnowMm > 0) ice.push(`Rain on new snow: ${mm(e.ice.rainOnSnowMm)}`);
   if (e.ice.changeover) ice.push("Snow changes to rain or freezing rain during the event.");
-  if (e.temp.flashFreezeAt != null) ice.push(`Flash freeze about ${dayTime(e.temp.flashFreezeAt, tz)}.`);
-  if (e.temp.refreezeAt != null) ice.push(`Refreeze about ${dayTime(e.temp.refreezeAt, tz)}.`);
+  if (e.temp.flashFreezeAt != null) ice.push(sentence(`Flash freeze about ${dayTime(e.temp.flashFreezeAt, tz)}`));
+  if (e.temp.refreezeAt != null) ice.push(sentence(`Refreeze about ${dayTime(e.temp.refreezeAt, tz)}`));
   lines.push(...(ice.length > 0 ? ice : ["Ice: none expected"]));
 
   lines.push(`Confidence: ${tp.confidence.level} (${whole(tp.confidence.score)} out of 100)`);
@@ -629,10 +634,10 @@ function planSentence(tp: TownPlan, config: Config): string {
   const finish = `the last pass should finish about ${dayTime(last.finishAt, tz)}`;
   if (promise && promise.deadlineAt != null) {
     const who = tierNames(promise.tiers);
-    if (promise.late) return `${lead}, but ${who} are planned to finish ${fmtDuration(promise.lateByMin)} after the ${dayTime(promise.deadlineAt, tz)} deadline, and ${finish}.`;
-    return `${lead}: wheels roll ${dayTime(first.rollAt, tz)} so ${who} are clear by ${dayTime(promise.deadlineAt, tz)}, and ${finish}.`;
+    if (promise.late) return sentence(`${lead}, but ${who} are planned to finish ${fmtDuration(promise.lateByMin)} after the ${dayTime(promise.deadlineAt, tz)} deadline, and ${finish}`);
+    return sentence(`${lead}: wheels roll ${dayTime(first.rollAt, tz)} so ${who} are clear by ${dayTime(promise.deadlineAt, tz)}, and ${finish}`);
   }
-  return `${lead}: wheels roll ${dayTime(first.rollAt, tz)}, and ${finish}.`;
+  return sentence(`${lead}: wheels roll ${dayTime(first.rollAt, tz)}, and ${finish}`);
 }
 
 /**
@@ -689,7 +694,7 @@ export function explainSentences(plan: Plan, config: Config): string[] {
   const cores = parts.filter((p) => p.priority === 0);
   const room = Math.max(0, 8 - cores.length);
   const extras = parts.filter((p) => p.priority > 0).sort((a, b) => a.priority - b.priority).slice(0, room);
-  return [...cores, ...extras].sort((a, b) => a.order - b.order).map((p) => noDashes(p.text)).filter((t) => t !== "");
+  return [...cores, ...extras].sort((a, b) => a.order - b.order).map((p) => sentence(noDashes(p.text))).filter((t) => t !== "");
 }
 
 /** The call, why, and what could change it, in 4 to 8 plain sentences. This is what people read when the AI is off. */
@@ -776,7 +781,7 @@ type DraftPart = { text: string; optional?: boolean; short?: string };
  */
 function fitDraft(parts: DraftPart[]): string {
   const kept = parts.map((p) => ({ ...p }));
-  const join = () => noDashes(kept.map((p) => p.text).filter((t) => t !== "").join(" "));
+  const join = () => noDashes(kept.map((p) => (p.text === SIGN_OFF ? p.text : sentence(p.text))).filter((t) => t !== "").join(" "));
   while (join().length > DRAFT_MAX) {
     let at = -1;
     for (let i = kept.length - 1; i >= 0; i--) if (kept[i].optional) { at = i; break; }
