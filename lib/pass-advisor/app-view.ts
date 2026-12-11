@@ -19,9 +19,10 @@ import { pullDueMinutes } from "./weather-parse";
  *    only (the plan itself never holds the salt list; it stays in the
  *    website's database);
  *  - money, unless the person asking is the owner ("admin"). That covers
- *    the words too: for anyone else an explanation that talks about money
- *    (the AI writes from a fact sheet that has the event cost) is swapped for
- *    the rule-written one, and setup notes about costs or prices are left out.
+ *    the words too: anyone else never gets the AI-written explanation (the AI
+ *    writes from a fact sheet that has the event cost and can word money any
+ *    way it likes), only the rule-written one with money lines left out, and
+ *    setup notes about costs or prices are left out.
  *
  * Every line of text goes through noDashes, so the screen never shows an em
  * dash, and nothing here works out a plan number: every number comes from
@@ -179,15 +180,15 @@ export function toAppView(view: ScoutView, opts: { role: ScoutRole; now: number;
   };
 
   const owner = opts.role === "admin";
-  // The plan in words. Only the owner may read money in it: anyone else gets the rule-written words instead.
+  // The plan in words. Only the owner gets the stored words (which the AI may have written, money and all). Anyone
+  // else always gets the rule-written words, never the AI's, whatever they say: no word filter can catch every way
+  // money can be put. The money filter on the rule-written lines is a second lock.
   const words: { explanation: string; by: "rules" | "ai" } = { explanation: "", by: "rules" };
   if (run) {
-    const stored = t(run.words.explanation).trim();
-    if (owner || !talksMoney(stored)) {
-      words.explanation = stored;
+    if (owner) {
+      words.explanation = t(run.words.explanation).trim();
       words.by = run.words.source === "ai" ? "ai" : "rules";
     } else {
-      // explainPlan's sentences, with any that touch money left out as a second lock.
       words.explanation = t(explainSentences(run.plan, config).filter((line) => !talksMoney(line)).join(" ")).trim();
     }
   }

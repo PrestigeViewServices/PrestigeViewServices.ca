@@ -173,7 +173,9 @@ test("app view: the storm, the units, the switches and the setup notes", () => {
   assert.ok(v.setup.includes("Route minutes are blank for one route."));
   assert.deepEqual(v.changes, ["First roll moved, now 21:30."]);
   assert.equal(v.explanationBy, "rules");
-  assert.ok(v.explanation.includes("\n\nSecond paragraph."));
+  // A dispatcher gets the rule-written words, built fresh; the owner gets the stored words, paragraphs kept.
+  assert.ok(v.explanation.length > 0 && !v.explanation.includes("Second paragraph."));
+  assert.ok(forRole("admin").explanation.includes("\n\nSecond paragraph."));
   assert.deepEqual(v.feeds, [{ feed: "open-meteo", town: "petawawa", ok: true, ageMinutes: 20 }]);
   assert.deepEqual(v.measurements.map((m) => [m.town, m.cm, m.by]), [["petawawa", 4, "Test Dispatcher"]]);
 });
@@ -245,10 +247,16 @@ test("app view: an explanation that talks money reaches only the owner; anyone e
     assert.ok(!v.explanation.includes("$412") && !v.explanation.includes("$"), role);
     assert.ok(!/\b(costs?|prices?|revenue|wages?|cents|fees?)\b/i.test(v.explanation), role);
   }
-  // An AI explanation with no money in it is still shown as the AI's to everyone.
-  view.run!.words = { source: "ai", model: "test-model", explanation: "Two passes tonight, first roll at 21:30.", customer: [] };
-  assert.equal(forRole("dispatcher", view).explanationBy, "ai");
-  assert.equal(forRole("dispatcher", view).explanation, "Two passes tonight, first roll at 21:30.");
+  // Money worded without any money word still never reaches anyone but the owner: they never get the AI's words.
+  for (const explanation of ["The event does not pay for itself.", "Pembroke runs at a loss of 410 this event.", "Profit is thin.", "Two passes tonight, first roll at 21:30."]) {
+    view.run!.words = { source: "ai", model: "test-model", explanation, customer: [] };
+    assert.equal(forRole("admin", view).explanation, explanation);
+    for (const role of ["manager", "dispatcher"] as const) {
+      const v = forRole(role, view);
+      assert.equal(v.explanationBy, "rules", `${role}: ${explanation}`);
+      assert.ok(!v.explanation.includes(explanation), `${role}: ${explanation}`);
+    }
+  }
 });
 
 test("app view: setup notes about money are left out for everyone but the owner", () => {

@@ -76,7 +76,7 @@ test("app call: only view is a read", () => {
     assert.equal(isWrite(c), true);
   }
   assert.ok(RATE.write.limit < RATE.view.limit);
-  assert.deepEqual(RATE.write, { limit: 10, windowSeconds: 600 });
+  assert.deepEqual(RATE.write, { limit: 20, windowSeconds: 600 });
   assert.deepEqual(RATE.replanAll, { limit: 60, windowSeconds: 3600 });
 });
 

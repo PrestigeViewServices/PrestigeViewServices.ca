@@ -46,7 +46,7 @@ export const RATE = {
   /** Opening or reloading the screen. */
   view: { limit: 120, windowSeconds: 600 },
   /** Anything that saves, and "run" (which pulls the weather). */
-  write: { limit: 10, windowSeconds: 600 },
+  write: { limit: 20, windowSeconds: 600 },
   /**
    * Fresh plans asked for by a save or "run" from the app, all users together, per hour. Past it a change is still
    * saved, but the plan waits for Scout's next scheduled run.
