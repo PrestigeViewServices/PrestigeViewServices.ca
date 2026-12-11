@@ -156,7 +156,8 @@ export function TodayApprove({
 
             {published && dispatch && changedSincePublish && !changedSincePublish.material && (
               <p className="text-[12.5px] leading-snug text-slate-500">
-                Small changes since version {dispatch.version}. Crews still see version {dispatch.version}.
+                The plan has been worked out again since version {dispatch.version}, with no change that matters. Crews still see
+                version {dispatch.version}.
               </p>
             )}
 

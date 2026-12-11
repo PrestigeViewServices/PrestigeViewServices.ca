@@ -5,7 +5,7 @@ import type { FeedHealth } from "@/lib/pass-advisor/server/records";
 import { fmtDayTime, fmtDuration } from "@/lib/pass-advisor/time";
 import { TOWNS } from "@/lib/pass-advisor/types";
 import type {
-  Config, Observation, OfficialForecast, SnowEvent, TownId, TownOutlook, WeatherAlert,
+  Config, Observation, OfficialForecast, Plan, SnowEvent, TownId, TownOutlook, WeatherAlert,
 } from "@/lib/pass-advisor/types";
 
 type Window = TownOutlook["windows"][number];
@@ -245,7 +245,7 @@ function Feeds({ feeds, config }: { feeds: FeedHealth[]; config: Config }) {
  */
 export function TodayWeather({
   outlooks,
-  eventByTown,
+  plan,
   official,
   observation,
   feeds,
@@ -253,8 +253,8 @@ export function TodayWeather({
   now,
 }: {
   outlooks: Record<TownId, TownOutlook>;
-  /** The event the plan is built on in each town, or null when there is none. */
-  eventByTown: Record<TownId, SnowEvent | null>;
+  /** The plan, for the event each town's call is built on. */
+  plan: Plan;
   official: Record<TownId, OfficialForecast | null>;
   observation: Observation | null;
   feeds: FeedHealth[];
@@ -267,7 +267,7 @@ export function TodayWeather({
       <div className="grid gap-4 lg:grid-cols-2">
         {TOWNS.map((town) => {
           const outlook = outlooks[town];
-          const event = eventByTown[town] ?? outlook.events[0] ?? null;
+          const event = plan.towns[town].event ?? outlook.events[0] ?? null;
           return (
             <Panel key={town} title={`Weather: ${config.towns[town].name}`}>
               <div className="space-y-4">
