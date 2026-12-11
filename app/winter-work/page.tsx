@@ -313,11 +313,11 @@ export default function WinterWorkPage() {
         <div className="max-w-2xl">
           <p className="eyebrow text-primary">From real jobs</p>
           <h2 className="heading-section mt-2 text-balance">
-            Loads we have hauled.
+            Real jobs, real loads.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-            No stock photos. Every load here was strapped down and hauled away
-            by our crew.
+            No stock photos. Every photo here is our crew, our truck and our
+            trailer on a real job.
           </p>
         </div>
         {/* The tall boxes set the row height; the wide one stretches to it. */}
