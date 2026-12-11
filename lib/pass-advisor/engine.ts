@@ -793,8 +793,12 @@ function planFirstPasses(ctx: EventCtx): WhileSnowing {
 
 // ---- Platinum return pass -------------------------------------------------
 
-/** Platinum's own return pass between Pass 1 and Pass 2, when enough new snow falls in a long enough gap. */
-function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null): PlannedPass | null {
+/**
+ * Platinum's own return pass between Pass 1 and Pass 2, when enough new snow
+ * falls in a long enough gap. Not when Pass 2 takes Gold + Platinum first and
+ * this pass could roll no sooner than Pass 2: that would be the same driveways twice.
+ */
+function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null, passTwoTakesPremiumFirst: boolean): PlannedPass | null {
   const set: RouteSet = "platinum";
   if (!first || !ctx.serviced.includes("platinum") || !ctx.jobs.some((j) => j.routes[set])) return null;
   const triggerCm = ctx.config.tiers.platinum.triggerCm;
@@ -807,6 +811,7 @@ function planPlatinumReturn(ctx: EventCtx, first: PlannedPass | null): PlannedPa
   if (newSnowCm + EPS < triggerCm || gapMs <= PLATINUM_RETURN_MIN_GAP_HOURS * HOUR) return null;
   const reachedAt = ctx.curve.whenNewSnowReaches(pass1RolledAt, triggerCm) ?? pass2RollAt;
   const wantRollAt = Math.max(reachedAt, holdsUntil(first));
+  if (passTwoTakesPremiumFirst && Math.max(wantRollAt, clock.floor) >= pass2RollAt && !isUnderWay(ctx, id)) return null;
   const units: UnitRun[] = [];
   for (const job of ctx.jobs) {
     const legs = legsOf(job, [set]);
@@ -948,83 +953,124 @@ function planStormPasses(ctx: EventCtx): WhileSnowing {
 /** How the pass after the snow runs its legs. */
 type FinalOrder = "usual" | "no_wait" | "premium_first";
 
-/**
- * The pass after the snow ends. The usual order is Silver + Bronze first, then
- * Gold + Platinum again once the city plows have been through. It rolls when
- * the snow ends, not before now and not before the tractor is back.
- *
- * When at least their trigger depth has fallen on Gold + Platinum since they
- * were last rolled, that leg is owed by the next morning: it stops waiting for
- * the city if waiting would miss it, and goes first if it has to. After a
- * storm, or when a morning has already been missed, it always goes first.
- * On-call stops ride on the Silver + Bronze leg of this pass and nowhere else.
- */
-function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", earlier: PlannedPass[]): PlannedPass {
-  const { rules } = ctx.config;
-  const clock = clockFor(ctx, passId(ctx, kind, 1));
-  const premium: RouteSet = "gold_platinum";
-  const hasPremium = ctx.sets.includes(premium);
-  const gpLabel = setLabel(ctx.config, ctx.town, premium);
-  const working = ctx.jobs.filter((j) => legsOf(j, ctx.sets).length > 0);
-  const followUpAt = ctx.event.followUp.likely ? ctx.event.followUp.startAt : null;
+/** The call on the pass after the snow: its order, and what Gold + Platinum are owed. */
+type FinalCall = {
+  order: FinalOrder;
+  /** New snow on Gold + Platinum since they were last rolled, as the pass rolls. */
+  waited: NewSnow;
+  trigger: { tier: Tier; cm: number } | null;
+  /** The morning Gold + Platinum must be clear by, when that new snow is at or over their trigger. */
+  deadlineAt: number | null;
+};
 
-  // What sits on Gold + Platinum when this pass rolls: the snow since their last pass.
-  const lastRollSoFar = Math.max(ctx.event.endAt, ...earlier.map((p) => rolledAt(ctx, p)));
-  const waited = newSnowSince(ctx, premium, earlier, lastRollSoFar);
-  const trigger = hasPremium ? lowestTrigger(ctx, tiersOfSets(ctx, [premium])) : null;
-  const owed = trigger != null && waited.cm + EPS >= trigger.cm;
-  const deadlineAt = owed ? morningAfterTheSnow(ctx, premium) : null;
+/** The tractors with a route on the pass after the snow. */
+function finalJobs(ctx: EventCtx): Job[] {
+  return ctx.jobs.filter((job) => legsOf(job, ctx.sets).length > 0);
+}
 
-  // On-call stops: each tractor's share rides on the first job it has here.
+/** On-call stops job by job: a tractor's share rides on the first job it has on the pass. */
+function onCallByJob(ctx: EventCtx, jobs: Job[]): Map<Job, number> {
   const stops = new Map<Job, number>();
   const given = new Set<string>();
-  for (const job of working) {
+  for (const job of jobs) {
     stops.set(job, given.has(job.unit.id) ? 0 : ctx.onCallByUnit.get(job.unit.id) ?? 0);
     given.add(job.unit.id);
   }
-  const legsFor = (job: Job, order: FinalOrder): Leg[] => {
-    const legs = legsOf(job, order === "premium_first" ? ctx.sets : [...ctx.sets].reverse());
-    const carrier = legs.find((leg) => leg.route.set === "silver_bronze") ?? legs[0];
-    carrier.extraStops = stops.get(job) ?? 0;
-    if (order === "usual") for (const leg of legs) if (leg.route.set === premium) leg.notBefore = ctx.cityPlowAt;
-    return legs;
-  };
-  const startOf = (job: Job): number => Math.max(ctx.event.endAt, lastBusyEnd(clock.cal, job.unit.id));
-  const premiumDoneAt = (run: UnitRun): number => Math.max(0, ...run.routes.filter((r) => r.set === premium).map((r) => r.finishAt));
-  const everyoneMakes = (order: FinalOrder, by: number): boolean =>
-    working.every((job) => premiumDoneAt(fitForward(ctx, clock, job, legsFor(job, order), startOf(job))) <= by);
+  return stops;
+}
 
-  // A morning that was missed and that no pass has made good since: Gold + Platinum cannot wait any longer.
+/**
+ * One tractor's legs on the pass after the snow. The usual order is Silver +
+ * Bronze, then Gold + Platinum once the city plows have been through.
+ * "no_wait" keeps that order without the wait. "premium_first" turns it round.
+ * On-call stops ride on the Silver + Bronze leg.
+ */
+function finalLegs(ctx: EventCtx, job: Job, order: FinalOrder, onCallStops: number): Leg[] {
+  const legs = legsOf(job, order === "premium_first" ? ctx.sets : [...ctx.sets].reverse());
+  const carrier = legs.find((leg) => leg.route.set === "silver_bronze") ?? legs[0];
+  carrier.extraStops = onCallStops;
+  if (order === "usual") for (const leg of legs) if (leg.route.set === "gold_platinum") leg.notBefore = ctx.cityPlowAt;
+  return legs;
+}
+
+/** When a tractor can start the pass after the snow: when the snow ends, and not before it is back. */
+function finalStart(ctx: EventCtx, clock: Clock, job: Job): number {
+  return Math.max(ctx.event.endAt, lastBusyEnd(clock.cal, job.unit.id));
+}
+
+/** When a run is finished with its Gold + Platinum driveways (0 when it has none). */
+function premiumDoneAt(run: UnitRun): number {
+  return Math.max(0, ...run.routes.filter((r) => r.set === "gold_platinum").map((r) => r.finishAt));
+}
+
+/**
+ * Decide how the pass after the snow runs, without booking anything.
+ *
+ * When at least their trigger depth has fallen on Gold + Platinum since they
+ * were last rolled, that leg is owed by the next morning. It stops waiting for
+ * the city if waiting would miss that morning, and goes first if it has to.
+ * After a storm, or when a morning has been missed and not made good since,
+ * it always goes first.
+ */
+function callFinalPass(ctx: EventCtx, kind: "main" | "cleanup", clock: Clock, earlier: PlannedPass[]): FinalCall {
+  const premium: RouteSet = "gold_platinum";
+  const trigger = ctx.sets.includes(premium) ? lowestTrigger(ctx, tiersOfSets(ctx, [premium])) : null;
+  // What sits on Gold + Platinum when this pass rolls: the snow since their last pass.
+  const rollsAbout = Math.max(ctx.event.endAt, ...earlier.map((p) => rolledAt(ctx, p)));
+  const waited = newSnowSince(ctx, premium, earlier, rollsAbout);
+  const owed = trigger != null && waited.cm + EPS >= trigger.cm;
+  if (!owed) return { order: "usual", waited, trigger, deadlineAt: null };
+
+  const deadlineAt = morningAfterTheSnow(ctx, premium);
   const missedAt = ctx.missedMorningAt;
   const overdue = missedAt != null && !earlier.some((p) => covers(ctx, p, premium) && setDoneAt(p, premium) > missedAt);
+  if (kind === "cleanup" || overdue) return { order: "premium_first", waited, trigger, deadlineAt };
 
-  let order: FinalOrder = "usual";
-  if (deadlineAt != null) {
-    const inTime = deadlineAt - rules.bufferMin * MINUTE;
-    if (kind === "cleanup" || overdue) order = "premium_first";
-    else if (everyoneMakes("usual", inTime)) order = "usual";
-    else if (everyoneMakes("no_wait", inTime)) order = "no_wait";
-    else order = "premium_first";
-  }
+  const jobs = finalJobs(ctx);
+  const stops = onCallByJob(ctx, jobs);
+  const inTime = deadlineAt - ctx.config.rules.bufferMin * MINUTE;
+  const everyoneMakesIt = (order: FinalOrder): boolean =>
+    jobs.every((job) => premiumDoneAt(fitForward(ctx, clock, job, finalLegs(ctx, job, order, stops.get(job) ?? 0), finalStart(ctx, clock, job))) <= inTime);
+  const order: FinalOrder = everyoneMakesIt("usual") ? "usual" : everyoneMakesIt("no_wait") ? "no_wait" : "premium_first";
+  return { order, waited, trigger, deadlineAt };
+}
+
+/**
+ * The pass after the snow ends: Pass 2 on a plain event, the cleanup after a
+ * storm. It rolls when the snow ends, not before now and not before each
+ * tractor is back. On-call stops ride on its Silver + Bronze leg and nowhere else.
+ */
+function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", earlier: PlannedPass[]): PlannedPass {
+  const id = passId(ctx, kind, 1);
+  const clock = clockFor(ctx, id);
+  const premium: RouteSet = "gold_platinum";
+  const gpLabel = setLabel(ctx.config, ctx.town, premium);
+  const jobs = finalJobs(ctx);
+  const stops = onCallByJob(ctx, jobs);
+  const { order, waited, trigger, deadlineAt } = callFinalPass(ctx, kind, clock, earlier);
+  const followUpAt = ctx.event.followUp.likely ? ctx.event.followUp.startAt : null;
 
   const units: UnitRun[] = [];
   let followUpInTheWay = false;
-  for (const job of working) {
-    const legs = legsFor(job, order);
-    const cannotWait = order === "usual" && followUpAt != null && fitForward(ctx, clock, job, legs, startOf(job)).finishAt > followUpAt;
+  for (const job of jobs) {
+    const onCall = stops.get(job) ?? 0;
+    const start = finalStart(ctx, clock, job);
+    const legs = finalLegs(ctx, job, order, onCall);
+    // Waiting for the city must not run into a follow-up event: then the wait is dropped.
+    const cannotWait = order === "usual" && followUpAt != null && fitForward(ctx, clock, job, legs, start).finishAt > followUpAt;
     if (cannotWait) followUpInTheWay = true;
-    const run = placeForward(ctx, clock, job, cannotWait ? legsFor(job, "no_wait") : legs, startOf(job));
+    const run = placeForward(ctx, clock, job, cannotWait ? finalLegs(ctx, job, "no_wait", onCall) : legs, start);
     units.push(run);
-    if (deadlineAt != null && !ctx.done.has(passId(ctx, kind, 1)) && premiumDoneAt(run) > deadlineAt) {
-      const gp = run.routes.find((r) => r.set === premium);
+    if (deadlineAt != null && !ctx.done.has(id) && premiumDoneAt(run) > deadlineAt) {
+      const leg = run.routes.find((r) => r.set === premium);
       ctx.flags.push(lateFlag(ctx, {
         unit: job.unit.id, label: gpLabel, deadlineAt, run, doneAt: premiumDoneAt(run), neededRollAt: null,
-        routeTime: gp ? `${gp.name} takes ${fmtDuration(gp.minutes)}, finishing at ${fmtDayTime(gp.finishAt, ctx.tz)}` : "its route runs past the deadline",
+        routeTime: leg ? `${leg.name} takes ${fmtDuration(leg.minutes)} and does not finish until ${fmtDayTime(leg.finishAt, ctx.tz)}` : "its route runs past the deadline",
       }));
     }
   }
 
-  const waitedText = `${cap(sayNewSnow(ctx, premium, waited))}, at or over the ${trigger ? cap(trigger.tier) : ""} trigger of ${cm(trigger ? trigger.cm : 0)}`;
+  const waitedText = trigger == null ? "" : `${cap(sayNewSnow(ctx, premium, waited))}, at or over the ${cap(trigger.tier)} trigger of ${cm(trigger.cm)}`;
   const ranBeforeCity = units.some((u) => u.routes.some((r) => r.set === premium && r.startAt < ctx.cityPlowAt));
   if (ranBeforeCity) {
     if (order === "premium_first") ctx.ridgeForcedBy = `${sayNewSnow(ctx, premium, waited)}, so they could not wait`;
@@ -1032,33 +1078,31 @@ function planFinalPass(ctx: EventCtx, kind: "main" | "cleanup", earlier: Planned
     else if (followUpInTheWay && followUpAt != null) ctx.ridgeForcedBy = `a follow-up event is likely from ${fmtDayTime(followUpAt, ctx.tz)}`;
   }
 
-  const sbLabel = setLabel(ctx.config, ctx.town, "silver_bronze");
   const labels = (order === "premium_first" ? ctx.sets : [...ctx.sets].reverse()).map((s) => setLabel(ctx.config, ctx.town, s));
   const parts: string[] = [];
   parts.push(kind === "cleanup"
     ? `Full cleanup: the snow ends about ${fmtDayTime(ctx.event.endAt, ctx.tz)} with ${cm(ctx.event.planCm)} down.`
     : `The snow ends about ${fmtDayTime(ctx.event.endAt, ctx.tz)} with ${cm(ctx.event.planCm)} down.`);
-  if (order === "premium_first" && deadlineAt != null) {
+  if (order === "premium_first") {
     parts.push(`Order changed: ${labels.join(" first, then ")}. ${waitedText}, so ${gpLabel} do not sit under it while the lower tiers are cleared, and they do not wait for the city plows.`);
-    parts.push(`They are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}.`);
   } else {
     parts.push(`Order: ${labels.join(", then ")}.`);
-    if (hasPremium && order === "no_wait" && deadlineAt != null) {
+    if (order === "no_wait" && deadlineAt != null) {
       parts.push(`${waitedText}, so ${gpLabel} are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}: they do not wait for the city plows, because waiting would miss it.`);
-    } else if (hasPremium) {
+    } else if (ctx.sets.includes(premium)) {
       parts.push(ctx.ridgeForcedBy
         ? `${gpLabel} does not wait for the city plows because ${ctx.ridgeForcedBy}.`
         : `${gpLabel} waits for the city plows, expected about ${fmtDayTime(ctx.cityPlowAt, ctx.tz)}.`);
-      if (deadlineAt != null) parts.push(`${waitedText}, so they are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}, and this still makes it.`);
+      if (deadlineAt != null) parts.push(`${waitedText}, so they are due clear by ${fmtDayTime(deadlineAt, ctx.tz)}.`);
     }
   }
   const last = earlier.filter((p) => covers(ctx, p, premium)).sort((a, b) => a.rollAt - b.rollAt).pop();
-  if (hasPremium && kind === "main" && order !== "premium_first" && last && last.snowStillFalling) {
+  if (ctx.sets.includes(premium) && kind === "main" && order === "usual" && last && last.snowStillFalling) {
     const lastName = last.kind === "night" ? "night pass" : last.kind === "priority" ? "priority pass" : "last pass";
     parts.push(`This is the return pass for ${gpLabel}: ${cm(waited.cm)} falls after the ${lastName} rolls at ${fmtDayTime(rolledAt(ctx, last), ctx.tz)}.`);
   }
   const onCall = [...stops.values()].reduce((sum, n) => sum + n, 0);
-  if (onCall > 0) parts.push(`${plural(onCall, "on-call stop rides", "on-call stops ride")} on the ${sbLabel} leg.`);
+  if (onCall > 0) parts.push(`${plural(onCall, "on-call stop rides", "on-call stops ride")} on the ${setLabel(ctx.config, ctx.town, "silver_bronze")} leg.`);
 
   const title = kind === "cleanup" ? `full cleanup, ${labels.join(" then ")}` : labels.join(", then ");
   return makePass(ctx, {
@@ -1246,7 +1290,8 @@ function planCorePasses(ctx: EventCtx, withSlushPass: boolean): PlannedPass[] {
   if (slush) passes.push(slush);
   reviewMornings(ctx, snowing.mornings, passes);
   if (!ctx.storm) {
-    const platinumReturn = planPlatinumReturn(ctx, lastPremium);
+    const passTwo = callFinalPass(ctx, "main", clockFor(ctx, passId(ctx, "main", 1)), passes);
+    const platinumReturn = planPlatinumReturn(ctx, lastPremium, passTwo.order === "premium_first");
     if (platinumReturn) passes.push(platinumReturn);
   }
   // No wasted pass: a slush pass after the snow has ended is the pass after the snow.
