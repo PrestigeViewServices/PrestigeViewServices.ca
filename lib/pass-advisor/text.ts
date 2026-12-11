@@ -157,7 +157,8 @@ export function noDashes(s: string): string {
     // Unspaced between words: an en dash joins a compound, an em dash is a pause.
     return dash.includes("—") || dash.includes("―") ? ", " : "-";
   });
-  return out.replace(/,[ \t]*,/g, ",").replace(/,[ \t]*([.;:!?])/g, "$1");
+  // Tidy what the swap can leave behind, and a sentence that ends on "a.m." or "p.m." keeps one period, not two.
+  return out.replace(/,[ \t]*,/g, ",").replace(/,[ \t]*([.;:!?])/g, "$1").replace(/\b([ap]\.m\.)\.(?!\.)/g, "$1");
 }
 
 const clean = (lines: string[]): string[] => lines.map((l) => noDashes(l)).filter((l) => l.trim() !== "");
