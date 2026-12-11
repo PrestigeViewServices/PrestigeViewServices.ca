@@ -53,7 +53,7 @@ Open the Routes tab. Routes are **counts and times only**: how many driveways
 of each tier, kilometres, and minutes. Never type an address or a customer
 name there.
 
-By hand: use "Add route", fill in the name, the unit, the town, the route set,
+By hand: use "Add a route", fill in the name, the unit, the town, the route set,
 the stops per tier, the kilometres, and either the minutes per driveway or the
 total minutes for the whole route. If you type a total, the total wins.
 
@@ -67,13 +67,15 @@ Route name,Unit,Town,Route set,Platinum stops,Gold stops,Silver stops,Bronze sto
 A made-up example row:
 
 ```
-Example route,TR1,Petawawa,Gold + Platinum,5,40,0,0,18,3,,no
+Made-up loop,TR1,Petawawa,Gold + Platinum,4,10,0,0,12.5,4,,no
 ```
 
 Route set is "Platinum only", "Gold + Platinum" or "Silver + Bronze".
 Breakdown is "yes" for a route in the breakdown set and "no" for a normal
-route. When you import, choose "replace all routes" or "add to existing". If
-the file has errors, nothing is imported and the page lists them by line.
+route. When you import, tick "Replace all routes with this file" to replace
+everything. Left unticked, the routes in the file are added to the ones
+already there. If any row has a mistake, nothing is imported and each mistake
+is listed with its line number.
 
 ## Running an event, start to finish
 

@@ -5,6 +5,7 @@ import { SCOUT_NAME } from "@/lib/pass-advisor/brand";
 import { STAND_INS } from "@/lib/pass-advisor/defaults";
 import { ROUTES_CSV_HEADER } from "@/lib/pass-advisor/routes-csv";
 import { RUN_FIXED } from "@/lib/pass-advisor/run-shared";
+import { ROUTES_CSV_EXAMPLE_ROW } from "@/lib/pass-advisor/settings-form";
 import { getConfig } from "@/lib/pass-advisor/server/store";
 import { TOWNS } from "@/lib/pass-advisor/types";
 import type { Config } from "@/lib/pass-advisor/types";
@@ -26,9 +27,6 @@ type Block =
   | { kind: "points"; items: Item[] }
   | { kind: "code"; label: string; text: string };
 type Section = { id: string; title: string; subtitle?: string; blocks: Block[] };
-
-/** A made-up row for the CSV help: obviously an example, and no real route. */
-const CSV_EXAMPLE = "Example route,TR1,Petawawa,Gold + Platinum,5,40,0,0,18,3,,no";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** "every hour", "every 3 hours", "every 90 minutes". */
@@ -116,16 +114,16 @@ function guide(config: Config, aiOn: boolean): Section[] {
           items: [
             {
               lead: "By hand",
-              text: "Add a route and fill in the name, the unit, the town, the route set, the stops per tier, the kilometres, and either the minutes per driveway or the total minutes for the whole route. If you type a total, the total wins.",
+              text: "Use Add a route and fill in the name, the unit, the town, the route set, the stops per tier, the kilometres, and either the minutes per driveway or the total minutes for the whole route. If you type a total, the total wins.",
             },
             {
               lead: "By CSV",
-              text: "Download the CSV, edit it in a spreadsheet, and import it. Choose to replace all routes or add to the existing ones. If the file has errors, nothing is imported and the page lists them by line.",
+              text: "Download the CSV, edit it in a spreadsheet, and import it. Tick Replace all routes with this file to replace everything. Left unticked, the routes in the file are added to the ones already there. If any row has a mistake, nothing is imported and each mistake is listed with its line number.",
             },
           ],
         },
         { kind: "code", label: "The CSV columns", text: ROUTES_CSV_HEADER },
-        { kind: "code", label: "A made-up example row", text: CSV_EXAMPLE },
+        { kind: "code", label: "A made-up example row", text: ROUTES_CSV_EXAMPLE_ROW },
         {
           kind: "p",
           text: "Route set is Platinum only, Gold + Platinum or Silver + Bronze. Breakdown is yes for a route in the breakdown set and no for a normal route.",
