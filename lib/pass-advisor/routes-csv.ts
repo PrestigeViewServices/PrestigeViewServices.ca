@@ -1,6 +1,6 @@
 import type { Config, RouteConfig, RouteSet, Tier, TownId } from "./types";
 import { TIERS, TOWNS } from "./types";
-import { DEFAULT_CONFIG, routeStops } from "./defaults";
+import { BREAKDOWN_SLOTS, DEFAULT_CONFIG, routeStops } from "./defaults";
 
 /**
  * The route table as a spreadsheet: the owner exports it, edits it in Excel or
@@ -39,8 +39,6 @@ const ALIASES: Record<Column, string[]> = {
 
 const REQUIRED: Column[] = ["slot", "town", "set"];
 const SET_LABEL: Record<RouteSet, string> = { platinum: "Platinum only", gold_platinum: "Gold + Platinum", silver_bronze: "Silver + Bronze" };
-/** The slots of the breakdown route set: Petawawa on two tractors, Pembroke on one. */
-const BREAKDOWN_SLOTS = ["PET-A", "PET-B", "PEM-1"];
 /** Which tiers belong on each kind of route. */
 const SET_TIERS: Record<RouteSet, Tier[]> = { platinum: ["platinum"], gold_platinum: ["gold", "platinum"], silver_bronze: ["silver", "bronze"] };
 

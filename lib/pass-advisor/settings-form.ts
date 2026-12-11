@@ -1,6 +1,7 @@
 import type { Config, RouteConfig, RouteSet, SnowType, Tier, TownId, UnitConfig, WalkwayRoute } from "./types";
 import { TIERS, TOWNS } from "./types";
-import { DEFAULT_CONFIG, STAND_INS, cloneConfig, routeMinutes, routeStops, walkwayMinutes } from "./defaults";
+import { BREAKDOWN_SLOTS, BREAKDOWN_SLOT_TOWN, DEFAULT_CONFIG, STAND_INS, cloneConfig, routeMinutes, routeStops, walkwayMinutes } from "./defaults";
+import { monthDayText, parseMonthDay } from "./run-shared";
 
 /**
  * The Settings and Routes screens, as plain data.
@@ -68,9 +69,8 @@ export const ROUTE_SET_LABEL: Record<RouteSet, string> = {
   platinum: "Platinum only", gold_platinum: "Gold + Platinum", silver_bronze: "Silver + Bronze",
 };
 
-/** The slots of the breakdown route set (types.ts): Petawawa on two tractors, Pembroke on one. */
-export const BREAKDOWN_SLOTS = ["PET-A", "PET-B", "PEM-1"];
-const BREAKDOWN_SLOT_TOWN: Record<string, TownId> = { "PET-A": "petawawa", "PET-B": "petawawa", "PEM-1": "pembroke" };
+/** The slots of the breakdown route set live in defaults.ts. Handed on here for the Routes page. */
+export { BREAKDOWN_SLOTS };
 
 /** A made-up row for the CSV help on the Routes page, in the column order of ROUTES_CSV_HEADER (routes-csv.ts). */
 export const ROUTES_CSV_EXAMPLE_ROW = "Made-up loop,TR1,Petawawa,Gold + Platinum,4,10,0,0,12.5,4,,no";
@@ -152,6 +152,14 @@ export function readClock(raw: string | undefined, label: string): Read<string> 
     return { ok: false, problem: `${label} must be a clock time like 07:00. ${quote(raw)} is not one.` };
   }
   return { ok: true, value: `${pad(Number(m[1]))}:${m[2]}` };
+}
+
+/** A month and day ("08-01", "8-1", "08/01") as "08-01". */
+export function readMonthDay(raw: string | undefined, label: string): Read<string> {
+  if (raw === undefined || isBlank(raw)) return { ok: false, problem: `${label} cannot be left blank.` };
+  const md = parseMonthDay(raw.trim().replace(/[/. ]+/g, "-"));
+  if (!md) return { ok: false, problem: `${label} must be a month and day like 08-01 (August 1), on a day every year has. ${quote(raw)} is not one.` };
+  return { ok: true, value: monthDayText(md) };
 }
 
 /** A percent as typed ("30", "30%") to a share from 0 to 1. */
@@ -327,6 +335,19 @@ function text(name: string, label: string, get: (c: Config) => string, set: (c: 
   return d;
 }
 
+/** A day of the year typed as month and day, stored as "MM-DD". Drawn as a plain text box. */
+function monthDay(name: string, label: string, get: (c: Config) => string, set: (c: Config, v: string) => void, o: Opts = {}): Def {
+  const d = base(name, label, "text", o);
+  d.show = (c) => get(c);
+  d.take = (draft, raw) => {
+    const r = readMonthDay(raw, says(d));
+    if (!r.ok) return r.problem;
+    set(draft, r.value);
+    return null;
+  };
+  return d;
+}
+
 function tick(name: string, label: string, get: (c: Config) => boolean, set: (c: Config, on: boolean) => void, o: Opts = {}): Def {
   const d = base(name, label, "tick", o);
   d.blankOk = true;
@@ -494,9 +515,16 @@ function iceDefs(): Def[] {
   const i = (x: Config) => x.rules.ice;
   return [
     num("rules.ice.freezingRainMm", "Freezing rain that calls for salt", (x) => i(x).freezingRainMm, (x, v) => { i(x).freezingRainMm = v; }, { unit: "mm" }),
+    num("rules.ice.minHourlyMm", "Smallest amount in one hour that counts as freezing rain", (x) => i(x).minHourlyMm, (x, v) => { i(x).minHourlyMm = v; }, {
+      unit: "mm",
+      hint: "Forecasts often show a trace of drizzle, a few hundredths of a millimetre an hour, on a cold night. Hour after hour that used to add up to a salt call on nights that did not need one. An hour with less than this is left out. Type 0 to count every trace.",
+    }),
     num("rules.ice.rainOnSnowMm", "Rain on new snow that means slush", (x) => i(x).rainOnSnowMm, (x, v) => { i(x).rainOnSnowMm = v; }, { unit: "mm" }),
     num("rules.ice.refreezeWithinHours", "A refreeze this soon after a pass calls for salt", (x) => i(x).refreezeWithinHours, (x, v) => { i(x).refreezeWithinHours = v; }, { unit: "hours" }),
     num("rules.ice.saltWorksDownToC", "Rock salt works down to", (x) => i(x).saltWorksDownToC, (x, v) => { i(x).saltWorksDownToC = v; }, { unit: "C", signed: true, hint: "Colder than this the plan says to use treated salt or grit." }),
+    monthDay("rules.saltSeasonStart", "Winter season starts", (x) => x.rules.saltSeasonStart, (x, v) => { x.rules.saltSeasonStart = v; }, {
+      hint: "Month and day, like 08-01 for August 1. Reservations made on or after this date count for this winter's salt list. Older ones are last winter's and are left off.",
+    }),
   ];
 }
 
@@ -703,7 +731,7 @@ const SECTIONS: Record<SectionId, Section> = {
     defs: snowDefs, finish: snowFinish,
   },
   drift: { id: "drift", title: "Drifting", blurb: "When wind is strong enough to move snow back onto cleared driveways.", defs: driftDefs },
-  ice: { id: "ice", title: "Ice and salt", blurb: "When freezing rain, slush or a refreeze calls for salt.", defs: iceDefs },
+  ice: { id: "ice", title: "Ice and salt", blurb: "When freezing rain, slush or a refreeze calls for salt, and which reservations are on this winter's salt list.", defs: iceDefs },
   ridge: { id: "ridge", title: "City plow ridge", blurb: "When each town usually clears residential streets, so the ridge at the end of the driveway can be planned for.", defs: ridgeDefs },
   forecast: { id: "forecast", title: "Forecast confidence and weather pulls", blurb: "When two forecast sources count as disagreeing, and how often the weather is pulled.", defs: forecastDefs },
   shadow: { id: "shadow", title: "Shadow mode and plan changes", blurb: "How many events run as plan and compare only, and how big a change has to be before the dispatcher is alerted.", defs: shadowDefs },
