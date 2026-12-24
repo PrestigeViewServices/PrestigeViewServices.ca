@@ -4,7 +4,7 @@ import { CheckCircle2 } from "lucide-react";
 import { PayButton } from "@/components/crm-public/pay-button";
 import { PublicNotice, PublicShell, publicPhoneHref } from "@/components/crm-public/shell";
 import { getDb } from "@/lib/db";
-import { rateLimit } from "@/lib/rate-limit";
+import { ipFromHeaders, rateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 import { getCrmActor } from "@/lib/crm/access";
 import { clientName } from "@/lib/crm/client-shared";
@@ -36,7 +36,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
   const gone = <PublicNotice title="This link is no longer valid">The invoice may have been updated since this link was sent. Call us and we will send you a new one.</PublicNotice>;
 
   const h = await headers();
-  const ip = h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const ip = ipFromHeaders(h);
   if (!(await rateLimit("crm-invoice-view", ip, 60, 600)).ok) {
     return <PublicNotice title="Too many tries">Please wait a few minutes and open your link again, or call us.</PublicNotice>;
   }

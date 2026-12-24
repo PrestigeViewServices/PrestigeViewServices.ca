@@ -193,7 +193,8 @@ export default function RootLayout({
         {/* Analytics, providers self-disable when their env vars are unset */}
         {/* Never on secret-link pages (a client's quote): the address is the key. */}
         <HideOnPrivateLinks>
-          <VercelAnalytics />
+          {/* Its script only exists on Vercel. */}
+          {process.env.VERCEL ? <VercelAnalytics /> : null}
           <GoogleAnalytics />
           <MetaPixel />
           {/* First-party page views → our own DB, feeds /admin/traffic */}

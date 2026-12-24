@@ -4,7 +4,7 @@ import { QuoteClient } from "@/components/crm-public/quote-client";
 import { PublicNotice, PublicShell, publicPhoneHref } from "@/components/crm-public/shell";
 import { getDb } from "@/lib/db";
 import { notifyOwner } from "@/lib/notify";
-import { rateLimit } from "@/lib/rate-limit";
+import { ipFromHeaders, rateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 import { getCrmActor } from "@/lib/crm/access";
 import { clientName } from "@/lib/crm/client-shared";
@@ -35,7 +35,7 @@ export default async function PublicQuotePage({ params }: { params: Promise<{ sl
   const gone = <Notice title="This link is no longer valid">The quote may have been updated since this link was sent. Call us and we will send you a new one.</Notice>;
 
   const h = await headers();
-  const ip = h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const ip = ipFromHeaders(h);
   if (!(await rateLimit("crm-quote-view", ip, 60, 600)).ok) {
     return <Notice title="Too many tries">Please wait a few minutes and open your link again, or call us.</Notice>;
   }

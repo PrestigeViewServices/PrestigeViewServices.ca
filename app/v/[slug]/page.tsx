@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { CheckCircle2 } from "lucide-react";
 import { PublicNotice, PublicShell, publicPhoneHref } from "@/components/crm-public/shell";
 import { getDb } from "@/lib/db";
-import { rateLimit } from "@/lib/rate-limit";
+import { ipFromHeaders, rateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 import { day, oneLineAddress } from "@/lib/crm/format";
 import { checkVisitToken, parseSlug } from "@/lib/crm/links";
@@ -29,7 +29,7 @@ export default async function PublicVisitPage({ params }: { params: Promise<{ sl
   const gone = <PublicNotice title="This link is no longer valid">It may have been replaced by a newer one. Call us and we will send it again.</PublicNotice>;
 
   const h = await headers();
-  const ip = h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const ip = ipFromHeaders(h);
   if (!(await rateLimit("crm-visit-view", ip, 60, 600)).ok) {
     return <PublicNotice title="Too many tries">Please wait a few minutes and open your link again, or call us.</PublicNotice>;
   }

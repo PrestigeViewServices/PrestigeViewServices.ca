@@ -153,11 +153,8 @@ async function submitFreeEntry(formData: FormData) {
   // rows still dilute nothing — cap the firehose anyway.
   const { headers } = await import("next/headers");
   const h = await headers();
-  const ip =
-    h.get("x-real-ip") ||
-    (h.get("x-forwarded-for") ?? "").split(",")[0].trim() ||
-    "unknown";
-  const { rateLimit } = await import("@/lib/rate-limit");
+  const { ipFromHeaders, rateLimit } = await import("@/lib/rate-limit");
+  const ip = ipFromHeaders(h);
   const limited = await rateLimit("giveaway-entry", ip, 5, 3600);
   if (!limited.ok) redirect("/giveaway-entry?entered=1"); // soft-drop
 

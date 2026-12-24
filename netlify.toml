@@ -1,0 +1,18 @@
+# The website on Netlify. vercel.json still describes the same site for Vercel.
+[build]
+  command = "npx next build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Only the live site applies database changes. A preview never touches the live database.
+[context.production]
+  command = "node scripts/vercel-build.mjs"
+
+# Turns the Next.js build into pages and functions. Named here because a site
+# made outside the Netlify dashboard does not get it by itself, and without it
+# Netlify serves the raw build folder: every page is missing and the server
+# code can be downloaded.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
