@@ -26,3 +26,7 @@ test("on Vercel the Netlify header is ignored", () => {
   const h = new Headers({ "x-nf-client-connection-ip": "1.1.1.1", "x-real-ip": "203.0.113.7" });
   assert.equal(ipFromHeaders(h, true), "203.0.113.7");
 });
+
+test("the Next.js adapter is always on, so the raw build folder is never served", () => {
+  assert.match(readFileSync("netlify.toml", "utf8"), /^\[\[plugins\]\]\n  package = "@netlify\/plugin-nextjs"$/m);
+});
