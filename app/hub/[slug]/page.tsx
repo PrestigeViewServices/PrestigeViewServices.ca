@@ -5,7 +5,7 @@ import { CalendarDays, ChevronRight, FileText, Receipt } from "lucide-react";
 import { HubRequest } from "@/components/crm-public/hub-request";
 import { PublicNotice, PublicShell } from "@/components/crm-public/shell";
 import { getDb } from "@/lib/db";
-import { rateLimit } from "@/lib/rate-limit";
+import { ipFromHeaders, rateLimit } from "@/lib/rate-limit";
 import { money, oneLineAddress } from "@/lib/crm/format";
 import { INVOICE_OPEN, isOverdue } from "@/lib/crm/invoice-shared";
 import { checkHubToken, invoicePath, parseSlug, quotePath } from "@/lib/crm/links";
@@ -31,7 +31,7 @@ export default async function ClientHubPage({ params }: { params: Promise<{ slug
   const { slug } = await params;
   const gone = <PublicNotice title="This link is no longer valid">Call us and we will send you a new one.</PublicNotice>;
   const h = await headers();
-  const ip = h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const ip = ipFromHeaders(h);
   if (!(await rateLimit("crm-hub-view", ip, 60, 600)).ok) {
     return <PublicNotice title="Too many tries">Please wait a few minutes and open your link again, or call us.</PublicNotice>;
   }

@@ -1,0 +1,11 @@
+# The website on Netlify. vercel.json still describes the same site for Vercel.
+[build]
+  command = "npx next build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Only the live site applies database changes. A preview never touches the live database.
+[context.production]
+  command = "node scripts/vercel-build.mjs"

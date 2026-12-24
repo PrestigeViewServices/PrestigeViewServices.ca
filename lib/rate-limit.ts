@@ -39,14 +39,24 @@ export async function rateLimit(
   }
 }
 
-/** Best client IP available behind Vercel's proxy. */
-export function clientIp(req: Request): string {
-  const h = (name: string) => req.headers.get(name) ?? "";
+/**
+ * Best client IP from the host's own headers. Vercel overwrites x-real-ip, so
+ * it can be trusted there. Netlify does not promise that; its own header is
+ * x-nf-client-connection-ip, and reading it first stops a visitor from
+ * inventing an address to dodge the limits.
+ */
+export function ipFromHeaders(headers: Pick<Headers, "get">, onVercel = !!process.env.VERCEL): string {
+  const h = (name: string) => (headers.get(name) ?? "").trim();
   return (
+    (onVercel ? "" : h("x-nf-client-connection-ip")) ||
     h("x-real-ip") ||
     h("x-forwarded-for").split(",")[0].trim() ||
     "unknown"
   );
+}
+
+export function clientIp(req: Request): string {
+  return ipFromHeaders(req.headers);
 }
 
 /** Standard 429 response. */

@@ -6,6 +6,8 @@
 
 generator client {
   provider = "prisma-client-js"
+  // "native" is the machine that builds; the other is the one Netlify runs on.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
