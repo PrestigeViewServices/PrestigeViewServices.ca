@@ -8,44 +8,45 @@ import { guides } from "@/lib/content/guides";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteConfig.url.replace(/\/$/, "");
-  const now = new Date();
+
+  // `lastModified` is only set where there is a real date (guides and job
+  // postings). Stamping every URL with the build time told search engines
+  // the whole site changed on every deploy, which teaches them to ignore it.
 
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${base}/`, lastModified: now, changeFrequency: "weekly", priority: 1 },
-    { url: `${base}/quote`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${base}/request-service`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
-    { url: `${base}/refer`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${base}/services`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
-    { url: `${base}/service-areas`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
-    { url: `${base}/our-work`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
-    { url: `${base}/reviews`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${base}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${base}/insurance`, lastModified: now, changeFrequency: "yearly", priority: 0.6 },
-    { url: `${base}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${base}/support`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${base}/careers`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
-    { url: `${base}/winter-packages`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
-    { url: `${base}/winter-work`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
-    { url: `${base}/fall-winter`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
-    { url: `${base}/live-map`, lastModified: now, changeFrequency: "daily", priority: 0.85 },
-    { url: `${base}/customer-portal`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
-    { url: `${base}/meet-sam`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${base}/guides`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
-    { url: `${base}/seasonal-planner`, lastModified: now, changeFrequency: "monthly", priority: 0.75 },
-    { url: `${base}/faq`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${base}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
+    { url: `${base}/quote`, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${base}/request-service`, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${base}/refer`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/services`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/service-areas`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/our-work`, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${base}/reviews`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/about`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${base}/insurance`, changeFrequency: "yearly", priority: 0.6 },
+    { url: `${base}/contact`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/support`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/careers`, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${base}/winter-packages`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/winter-work`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/fall-winter`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${base}/live-map`, changeFrequency: "daily", priority: 0.85 },
+    { url: `${base}/customer-portal`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${base}/meet-sam`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${base}/guides`, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${base}/seasonal-planner`, changeFrequency: "monthly", priority: 0.75 },
+    { url: `${base}/faq`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/privacy`, changeFrequency: "yearly", priority: 0.3 },
   ];
 
   const serviceRoutes: MetadataRoute.Sitemap = services.map((s) => ({
     url: `${base}/services/${s.slug}`,
-    lastModified: now,
     changeFrequency: "monthly",
     priority: 0.85,
   }));
 
   const areaRoutes: MetadataRoute.Sitemap = serviceAreas.map((a) => ({
     url: `${base}/service-areas/${a.slug}`,
-    lastModified: now,
     changeFrequency: "monthly",
     priority: 0.85,
   }));
@@ -59,8 +60,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       if (!serviceOfferedInArea(s.slug, a)) continue;
       comboRoutes.push({
         url: `${base}/services/${s.slug}/${a.slug}`,
-        lastModified: now,
-        changeFrequency: "monthly",
+            changeFrequency: "monthly",
         priority: 0.8,
       });
     }
@@ -68,7 +68,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const workRoutes: MetadataRoute.Sitemap = workCategories.map((c) => ({
     url: `${base}/our-work/${c.slug}`,
-    lastModified: now,
     changeFrequency: "weekly",
     priority: 0.7,
   }));

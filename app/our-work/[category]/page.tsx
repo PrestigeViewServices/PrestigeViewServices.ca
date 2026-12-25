@@ -88,6 +88,7 @@ export default async function CategoryGalleryPage(
         </Link>
         <div className="mt-6">
           <SectionHeading
+            as="h1"
             eyebrow={`${division.shortName} · Recent Work`}
             title={category.name}
             description={category.description}

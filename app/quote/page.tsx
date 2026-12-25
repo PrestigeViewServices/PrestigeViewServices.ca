@@ -30,6 +30,7 @@ export default async function QuotePage() {
   return (
     <section className="container-max pt-14 sm:pt-20 pb-20">
       <SectionHeading
+        as="h1"
         eyebrow="Free · No Obligation"
         title="Request a Quote"
         description="Fully insured. Local to the Ottawa Valley. We respond within one business day, no pressure, no surprise fees."

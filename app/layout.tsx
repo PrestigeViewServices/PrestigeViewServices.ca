@@ -15,8 +15,7 @@ import { MetaPixel } from "@/components/analytics/meta-pixel";
 import { HideOnAdmin, HideOnPrivateLinks } from "@/components/site-chrome";
 import { SnowStatusBar } from "@/components/weather/snow-status-bar";
 import { siteConfig } from "@/lib/site";
-import { services } from "@/lib/content/services";
-import { serviceAreas } from "@/lib/content/service-areas";
+import { DEFAULT_OG_IMAGE, businessJsonLd } from "@/lib/seo";
 import "./globals.css";
 
 const inter = Inter({
@@ -55,21 +54,18 @@ export const metadata: Metadata = {
     "property maintenance Petawawa",
   ],
   authors: [{ name: siteConfig.name }],
+  // Site-wide fallback for pages with no openGraph of their own. It carries
+  // no `url` on purpose: a page that inherits this block would otherwise
+  // tell Facebook/LinkedIn its address is the home page. Pages that set
+  // their own openGraph REPLACE this whole block, so build theirs with
+  // openGraphFor (lib/seo.ts) to keep the share image and site name.
   openGraph: {
     type: "website",
     locale: "en_CA",
-    url: siteConfig.url,
     title: `${siteConfig.name}, ${siteConfig.tagline}`,
     description: siteConfig.description,
     siteName: siteConfig.name,
-    images: [
-      {
-        url: "/images/og-default.png",
-        width: 1200,
-        height: 630,
-        alt: `${siteConfig.name}, ${siteConfig.tagline}`,
-      },
-    ],
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
@@ -99,60 +95,9 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    name: siteConfig.name,
-    description: siteConfig.description,
-    url: siteConfig.url,
-    telephone: siteConfig.phone,
-    email: siteConfig.email,
-    image: `${siteConfig.url}/images/og-default.png`,
-    logo: `${siteConfig.url}/images/logo.png`,
-    priceRange: "$$",
-    areaServed: [
-      ...serviceAreas.map((a) => ({
-        "@type": "City",
-        name: a.name,
-        address: {
-          "@type": "PostalAddress",
-          addressRegion: a.region,
-          addressCountry: "CA",
-        },
-      })),
-      { "@type": "AdministrativeArea", name: "Ottawa Valley" },
-    ],
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: 45.8956,
-      longitude: -77.2814,
-    },
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: siteConfig.address.streetAddress,
-      addressLocality: siteConfig.address.locality,
-      addressRegion: siteConfig.address.region,
-      addressCountry: siteConfig.address.country,
-    },
-    openingHours: "Mo-Fr 08:00-17:00",
-    hasOfferCatalog: {
-      "@type": "OfferCatalog",
-      name: "Property Care Services",
-      itemListElement: services.map((s) => ({
-        "@type": "Offer",
-        itemOffered: {
-          "@type": "Service",
-          name: s.name,
-          description: s.shortDescription,
-        },
-      })),
-    },
-    // AggregateRating + review JSON-LD removed. Per Google's rich-result
-    // policy, fabricated review data violates structured-data guidelines.
-    // Once Trustindex (or the Places API) exposes real review counts +
-    // ratings, we can re-add these blocks driven from the live data.
-    sameAs: [siteConfig.social.facebook, siteConfig.social.instagram],
-  };
+  // THE business node, the only place the business is described. Every
+  // other page refers to it by its @id instead of declaring a second one.
+  const jsonLd = businessJsonLd();
 
   const tree = (
     <html

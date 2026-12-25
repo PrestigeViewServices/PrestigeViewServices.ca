@@ -39,6 +39,7 @@ export default function PrivacyPage() {
     <>
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Privacy Policy"
           title="How We Handle Your Information"
           description={`${siteConfig.name} respects your privacy. This policy explains what personal information we collect, why we collect it, and the choices you have. We follow Canada's Personal Information Protection and Electronic Documents Act (PIPEDA).`}
