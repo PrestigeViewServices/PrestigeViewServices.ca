@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { findMemberByPin, isCrewAuthConfigured, setCrewCookie, touchMember } from "@/lib/crew-app";
-import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
+import { clientIp, loginRateLimit, tooMany } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,9 @@ export async function POST(req: Request) {
     );
   }
   const ip = clientIp(req);
-  const limit = await rateLimit("crew-login-ip", ip, 20, 900);
+  // loginRateLimit, not rateLimit: a PIN is four to six digits, so the limit
+  // must keep counting even when the limiter's own table cannot be reached.
+  const limit = await loginRateLimit("crew-login-ip", ip, 20, 900);
   if (!limit.ok) return tooMany("Too many tries. Wait 15 minutes.");
 
   const body = (await req.json().catch(() => null)) as { pin?: string } | null;

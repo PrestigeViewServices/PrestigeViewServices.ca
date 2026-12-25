@@ -6,7 +6,7 @@ import {
   isAdminAuthConfigured,
   setAdminSessionCookie,
 } from "@/lib/admin-session";
-import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
+import { clientIp, loginRateLimit, rateLimit, tooMany } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -39,14 +39,23 @@ export async function POST(req: Request) {
   // allowance is generous enough that fat-fingering the password on a phone
   // in a truck doesn't lock the owner out for 15 minutes; the per-email
   // limit is the one that actually blunts a targeted attack.
+  //
+  // loginRateLimit, not rateLimit: the recovery login (ADMIN_EMAIL +
+  // ADMIN_PASSWORD) works with the database down, so the limit has to keep
+  // counting then too. It falls back to this server's memory.
   const ip = clientIp(req);
-  const perIp = await rateLimit("admin-login-ip", ip, 15, 900);
+  const perIp = await loginRateLimit("admin-login-ip", ip, 15, 900);
   if (!perIp.ok) {
     return tooMany(
       "Too many sign-in attempts from this connection. Wait 15 minutes and try again."
     );
   }
 
+  // The per-email limit deliberately stays on the ordinary limiter, which lets
+  // people through when its table cannot be reached. Counted in memory, it
+  // would let anyone who knows the owner's email use up the allowance during
+  // an outage and keep the owner out, exactly when the recovery login is the
+  // only way in. The per-connection limit above still holds then.
   const perEmail = await rateLimit(
     "admin-login-email",
     email.toLowerCase(),
