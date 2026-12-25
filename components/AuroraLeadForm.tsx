@@ -42,7 +42,9 @@ const EARLY_LISTENER = `(function(w){if(w.__pvsAuroraForm)return;var s=w.__pvsAu
  *   load event is no use for this: browsers fire it for an error page too.
  *   The first AS_FORM_HEIGHT message is the proof the form really rendered.
  *   The line is positioned over the box, so removing it shifts nothing, and
- *   only its button takes taps.
+ *   only its button takes taps. It stays hidden for the first four seconds
+ *   (the form-fallback rule in globals.css), so a form that loads normally
+ *   never shows it.
  */
 export function AuroraLeadForm({
   id = "quote-form",
@@ -92,7 +94,7 @@ export function AuroraLeadForm({
     >
       <script dangerouslySetInnerHTML={{ __html: EARLY_LISTENER }} />
       {!formReady && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-4 px-4 py-10 text-center">
+        <div className="form-fallback pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-4 px-4 py-10 text-center">
           <p className="text-sm text-muted-foreground">
             Form not loading? Call us and we will take your request by phone.
           </p>

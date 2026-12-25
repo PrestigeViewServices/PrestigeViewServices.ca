@@ -68,8 +68,14 @@ export default async function GiveawayEntryPage(props: {
           <div className="surface-card mt-6 p-8">
             <p className="text-sm leading-relaxed text-muted-foreground">
               We can&apos;t load the current draw right now. Please try again
-              in a few minutes, or call {siteConfig.phoneDisplay} and
-              we&apos;ll take your free entry by phone.
+              in a few minutes, or call{" "}
+              <a
+                href={`tel:${formatPhone(siteConfig.phone)}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {siteConfig.phoneDisplay}
+              </a>{" "}
+              and we&apos;ll take your free entry by phone.
             </p>
           </div>
         ) : !current ? (

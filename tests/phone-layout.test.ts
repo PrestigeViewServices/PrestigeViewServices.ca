@@ -67,6 +67,10 @@ test("quote form: a call-us line with a tappable number shows until the form rep
   assert.match(html, /<iframe[^>]*src="https:\/\/aurorasuite\.ca\/lead-form\/114\?signature=[0-9a-f]{64}"/);
   // The fallback is laid over the box, never in the flow, so the form loading shifts nothing.
   assert.match(html, /<div class="[^"]*\babsolute\b[^"]*">\s*<p[^>]*>Form not loading\?/);
+  // Hidden for the first seconds, so a form that loads normally never flashes it.
+  assert.match(html, /<div class="form-fallback /);
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\.form-fallback \{[^}]*visibility: hidden;[^}]*animation: form-fallback-in [\d.]+s ease 4s forwards;/);
 });
 
 test("winter packages: the comparison table's scroll box contains its hidden labels", () => {
