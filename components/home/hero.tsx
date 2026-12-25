@@ -150,7 +150,7 @@ export function Hero({
             <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/winter-packages"
-                className="group relative inline-flex h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-primary px-7 text-base font-semibold text-white shadow-[0_10px_40px_-10px_rgba(59,130,246,0.7)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="group relative inline-flex h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-primary px-7 text-base font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span className="absolute inset-0 -z-10 bg-[radial-gradient(120%_120%_at_0%_0%,rgba(255,255,255,0.35),transparent_50%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                 <Snowflake className="h-4 w-4" />
@@ -161,7 +161,7 @@ export function Hero({
             <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/winter-work"
-                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/10 backdrop-blur px-6 text-base font-semibold text-amber-100 hover:border-amber-300/60 hover:bg-amber-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 backdrop-blur px-6 text-base font-semibold text-white hover:border-white/40 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Truck className="h-4 w-4" />
                 Junk Removal &amp; Winter Work
@@ -170,7 +170,7 @@ export function Hero({
             <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/live-map"
-                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-400/10 backdrop-blur px-6 text-base font-semibold text-emerald-100 hover:border-emerald-300/60 hover:bg-emerald-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 backdrop-blur px-6 text-base font-semibold text-white hover:border-white/40 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Radio className="h-4 w-4" />
                 Live Tractor Map

@@ -47,6 +47,8 @@ const config: Config = {
         ring: "hsl(var(--ring))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
+        // One amber for every filled button: same value as --primary-fill.
+        amber: { 400: "#F59E0B" },
         lawn: {
           from: "#22C55E",
           to: "#16A34A",
@@ -62,32 +64,34 @@ const config: Config = {
       },
       backgroundImage: {
         "gradient-primary":
-          "linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)",
-        "gradient-lawn": "linear-gradient(135deg, #22C55E 0%, #16A34A 100%)",
+          "linear-gradient(hsl(var(--primary-fill)), hsl(var(--primary-fill)))",
+        "gradient-lawn": "linear-gradient(#15803D, #15803D)",
         "gradient-clearview":
           "linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)",
-        "gradient-snowland":
-          "linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%)",
+        "gradient-snowland": "linear-gradient(#0369A1, #0369A1)",
         // Deep winter: frost white-blue → ice → sky → brand blue. Every stop
         // clears AA for large text on the #090D18 page background (the
         // darkest stop, #3B82F6, is about 5.3:1).
         "gradient-season":
-          "linear-gradient(135deg, #E0F2FE 0%, #7DD3FC 35%, #38BDF8 68%, #3B82F6 100%)",
+          "linear-gradient(#7DD3FC, #7DD3FC)",
         // Cold glows only: brand blue up top, indigo low-left, ice low-right.
         "hero-radial":
           "radial-gradient(ellipse 80% 60% at 50% 0%, rgba(59,130,246,0.16), transparent 60%), radial-gradient(ellipse 50% 50% at 0% 100%, rgba(99,102,241,0.10), transparent 60%), radial-gradient(ellipse 50% 50% at 100% 100%, rgba(56,189,248,0.10), transparent 60%)",
       },
       borderRadius: {
-        lg: "16px",
-        md: "12px",
-        sm: "8px",
+        "3xl": "16px",
+        "2xl": "12px",
+        xl: "10px",
+        lg: "10px",
+        md: "8px",
+        sm: "6px",
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
         display: ["var(--font-sora)", "var(--font-inter)", "system-ui", "sans-serif"],
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(59,130,246,0.4), 0 8px 32px -8px rgba(59,130,246,0.35)",
+        glow: "0 1px 2px rgba(0,0,0,0.4)",
         "glow-lawn":
           "0 0 0 1px rgba(34,197,94,0.4), 0 8px 32px -8px rgba(34,197,94,0.35)",
         "glow-snow":

@@ -70,7 +70,7 @@ export function TrustStrip() {
             transition={{ duration: 0.4, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
             className="rounded-2xl border border-surface-border bg-surface/50 backdrop-blur-sm p-5 text-center"
           >
-            <div className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-primary bg-clip-text text-transparent">
+            <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-primary">
               <AnimatedCounter to={s.value} suffix={s.suffix ?? ""} />
             </div>
             <div className="mt-1 text-xs uppercase tracking-wider text-muted-foreground">

@@ -15,10 +15,14 @@
     --surface-border: 220 24% 17%;       /* #1E2738 */
 
     --muted: 222 22% 14%;
-    --muted-foreground: 218 17% 67%;     /* #9AA7BD */
+    --muted-foreground: 216 22% 76%;     /* #B4C0CF */
 
     --primary: 217 91% 60%;              /* #3B82F6 */
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 222 42% 6%;     /* navy label on the amber fill */
+    /* Action colour: the amber of the tractor beacons and route markers
+       (the same amber as --accent and the sun in the logo). Buttons only;
+       --primary stays blue for links and icons. */
+    --primary-fill: 38 92% 50%;          /* #F59E0B */
 
     /* Warm accent: amber work light. The one warm tone in the winter
        theme, used for eyebrow highlights and warm buttons so they stand
@@ -33,7 +37,7 @@
     --border: 220 24% 17%;
     --input: 222 28% 14%;
 
-    --radius: 16px;
+    --radius: 12px;
   }
 
   * {
@@ -126,7 +130,7 @@
 
   /* Reusable gradient text — pairs with the brand primary gradient. */
   .text-gradient {
-    @apply bg-gradient-primary bg-clip-text text-transparent;
+    @apply text-primary;
   }
 
   /* Season gradient text: frost white-blue into sky into brand blue. The
@@ -189,3 +193,13 @@ body[data-page-sticky-bar] .site-sticky-cta {
   to { transform: rotate(360deg); }
 }
 
+/* Solid primary buttons sit on --primary-fill (amber) with a navy label.
+   Tints such as bg-primary/10, and blue links and icons, keep --primary. */
+.bg-primary {
+  background-color: hsl(var(--primary-fill));
+}
+.bg-primary.text-white,
+.bg-gradient-primary.text-white,
+[data-state="active"].data-\[state\=active\]\:bg-gradient-primary {
+  color: hsl(var(--primary-foreground));
+}
