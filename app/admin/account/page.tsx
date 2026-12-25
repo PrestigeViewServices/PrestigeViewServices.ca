@@ -309,7 +309,7 @@ async function changeAdminEmail(
   try {
     await setAdminAccountEmail(id, email);
     revalidatePath("/admin/account");
-    return { ok: true, message: `Sign-in email is now ${email.trim().toLowerCase()}.` };
+    return { ok: true, message: `Sign-in email is now ${email.trim().toLowerCase()}. Anyone signed in with the old email has to sign in again.` };
   } catch (err) {
     return failure(err);
   }

@@ -281,7 +281,12 @@ export async function verifyAdminToken(token: string): Promise<boolean> {
   return (await readAdminToken(token)) !== null;
 }
 
-/** True when the current request carries a valid admin session cookie. */
+/**
+ * True when the current request carries a validly SIGNED, unexpired cookie.
+ * That is all it knows: it does not know whether the sign-in behind the
+ * cookie was removed since. To decide whether someone may come in, use
+ * getSession() in lib/auth.ts, never this.
+ */
 export async function hasAdminSession(): Promise<boolean> {
   const store = await cookies();
   const token = store.get(ADMIN_COOKIE)?.value;

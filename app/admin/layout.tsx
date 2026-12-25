@@ -5,9 +5,9 @@ import { AdminLogoutButton } from "@/components/admin/logout-button";
 import { AdminLoginForm } from "@/components/admin/login-form";
 import {
   adminAuthDiagnostics,
-  hasAdminSession,
   isAdminAuthConfigured,
 } from "@/lib/admin-session";
+import { getSession } from "@/lib/auth";
 import { unreadNotificationCount } from "@/lib/admin-notifications";
 import { getMember } from "@/lib/customer-auth";
 import { isAdminEmail } from "@/lib/admin-credentials";
@@ -53,8 +53,11 @@ export default async function AdminLayout({
     );
   }
 
-  const signedIn = await hasAdminSession();
-  if (!signedIn) {
+  // The RESOLVED session, not just "the cookie's signature is good". A cookie
+  // lasts 30 days; a sign-in removed in the meantime must land on the login
+  // screen here, not in a shell where every page refuses it.
+  const session = await getSession();
+  if (!session) {
     // The owner usually arrives here already signed in to the club portal.
     // When that member's email is a dashboard login, pre-fill it so the
     // only thing left to type is the dashboard password.

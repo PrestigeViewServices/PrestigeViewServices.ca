@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@prisma/client";
 import { getDb } from "./db";
 import { hashPassword } from "./customer-auth";
 
@@ -308,28 +309,57 @@ function randomId(): string {
 export type AdminAccountRole = "owner" | "office";
 
 /**
- * Role and display name for a sign-in email. NEVER throws, and FAILS TO OWNER:
- * no row (the env recovery login), a missing column (migration not applied
- * yet) or an unreachable database all resolve to "owner", because that is
- * what every sign-in was before roles existed. Only a row that explicitly
- * says "office" is limited.
+ * What the database says about a sign-in email. NEVER throws.
+ *
+ *   row      a stored sign-in has this email: here are its role and name.
+ *   none     the database ANSWERED and no stored sign-in has this email.
+ *   unknown  it could not be asked: no database configured, the read failed,
+ *            or the role column is not there yet (migration not applied).
+ *
+ * "none" and "unknown" are kept apart on purpose. A sign-in that was removed
+ * is "none" and must lose its access (see staffAccessFor in lib/auth.ts). A
+ * database that cannot be reached is "unknown" and must NOT lock the owner
+ * out of his own dashboard.
  */
-export async function adminAccountProfile(
-  email: string | null
-): Promise<{ role: AdminAccountRole; name: string | null }> {
-  const db = getDb();
+export type AdminAccountLookup =
+  | { found: "row"; role: AdminAccountRole; name: string | null }
+  | { found: "none" }
+  | { found: "unknown" };
+
+export async function adminAccountLookup(
+  email: string | null,
+  db: PrismaClient | null = getDb()
+): Promise<AdminAccountLookup> {
   const clean = email ? normalizeEmail(email) : "";
-  if (!db || !clean) return { role: "owner", name: null };
+  if (!db || !clean) return { found: "unknown" };
   try {
     const row = await db.adminCredential.findFirst({
       where: { email: { equals: clean, mode: "insensitive" } },
       select: { role: true, name: true },
     });
-    if (!row) return { role: "owner", name: null };
-    return { role: row.role === "office" ? "office" : "owner", name: row.name };
+    if (!row) return { found: "none" };
+    return { found: "row", role: row.role === "office" ? "office" : "owner", name: row.name };
   } catch {
-    return { role: "owner", name: null };
+    return { found: "unknown" };
   }
+}
+
+/**
+ * Role and display name for a sign-in email. NEVER throws, and FAILS TO OWNER:
+ * no row (the env recovery login), a missing column (migration not applied
+ * yet) or an unreachable database all resolve to "owner", because that is
+ * what every sign-in was before roles existed. Only a row that explicitly
+ * says "office" is limited.
+ *
+ * This answers "what role does this email have", NOT "may this session come
+ * in". The session check is staffAccessFor in lib/auth.ts, which refuses an
+ * email whose sign-in was removed.
+ */
+export async function adminAccountProfile(
+  email: string | null
+): Promise<{ role: AdminAccountRole; name: string | null }> {
+  const found = await adminAccountLookup(email);
+  return found.found === "row" ? { role: found.role, name: found.name } : { role: "owner", name: null };
 }
 
 /** Role + name for every sign-in, keyed by id. NEVER throws. */
