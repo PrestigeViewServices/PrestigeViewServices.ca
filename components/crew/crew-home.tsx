@@ -171,7 +171,7 @@ export function CrewHome() {
       {/* Header: crew, date, weather */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0E1322] p-5">
         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-sky-300">PVS Game Plan · {data.me.crew}</p>
-        <h1 className="font-display mt-1 text-[28px] font-bold leading-tight">{data.dateLabel}</h1>
+        <h1 className="font-crew mt-1 text-[28px] font-bold leading-tight">{data.dateLabel}</h1>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
           <span>Hey <b className="text-white">{data.me.name}</b> <span className="text-slate-500">· {RANK_SHORT[data.me.position] ?? data.me.position}</span></span>
           {plan?.weather && <span><CloudSun className="mr-1 inline h-4 w-4 text-amber-300" />{plan.weather}</span>}
@@ -218,7 +218,7 @@ export function CrewHome() {
       {/* Route */}
       <section>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold">Route</h2>
+          <h2 className="font-crew text-lg font-semibold">Route</h2>
           <div className="flex gap-2">
             <button type="button" onClick={() => setSheet({ kind: "lead" })} className="inline-flex h-8 items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 text-xs font-semibold text-emerald-200">
               <Sparkles className="h-3.5 w-3.5" /> Lead
@@ -322,7 +322,7 @@ export function CrewHome() {
       {/* Points */}
       <section>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold">Points</h2>
+          <h2 className="font-crew text-lg font-semibold">Points</h2>
           {data.me.rank && (
             <span className="rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-200">
               #{data.me.rank} of {data.me.of}
@@ -339,7 +339,7 @@ export function CrewHome() {
           </div>
           {data.board.map((b, i) => (
             <div key={b.memberId} className={`grid grid-cols-[32px_1fr_60px_64px] gap-2 border-b border-white/[0.04] px-3 py-2.5 text-sm last:border-0 ${b.memberId === data.me.memberId ? "bg-primary/10" : ""}`}>
-              <span className={`font-display font-bold ${i === 0 ? "text-amber-300" : "text-slate-500"}`}>{i === 0 ? <Trophy className="h-4 w-4" /> : i + 1}</span>
+              <span className={`font-crew font-bold ${i === 0 ? "text-amber-300" : "text-slate-500"}`}>{i === 0 ? <Trophy className="h-4 w-4" /> : i + 1}</span>
               <span className="min-w-0 truncate font-medium">{b.name}<span className="ml-1.5 text-xs text-slate-500">{b.crewName}</span></span>
               <span className="text-right tabular-nums text-amber-200">{b.week > 0 ? "+" : ""}{b.week}</span>
               <span className="text-right font-semibold tabular-nums">{b.season}</span>
@@ -426,7 +426,7 @@ function WeekView({ week, today }: { week: WeekDay[]; today: string }) {
       <li className={`grid grid-cols-[44px_1fr_auto] items-center gap-3 px-3 py-2.5 ${isToday ? "bg-primary/10" : ""} ${past || dim ? "opacity-60" : ""}`}>
         <span className="text-center leading-tight">
           <span className={`block text-[10px] font-semibold uppercase tracking-[0.08em] ${isToday ? "text-sky-300" : "text-slate-500"}`}>{DOW[i]}</span>
-          <span className={`font-display block text-lg font-bold ${isToday ? "text-white" : "text-slate-300"}`}>{dayNum(d.date)}</span>
+          <span className={`font-crew block text-lg font-bold ${isToday ? "text-white" : "text-slate-300"}`}>{dayNum(d.date)}</span>
         </span>
         <span className="min-w-0">
           <span className={`block truncate text-[15px] ${empty ? "text-slate-500" : "font-semibold text-white"}`}>
@@ -445,7 +445,7 @@ function WeekView({ week, today }: { week: WeekDay[]; today: string }) {
   return (
     <section>
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="font-display flex items-center gap-2 text-lg font-semibold"><CalendarDays className="h-4 w-4 text-sky-300" /> This week</h2>
+        <h2 className="font-crew flex items-center gap-2 text-lg font-semibold"><CalendarDays className="h-4 w-4 text-sky-300" /> This week</h2>
         <span className="text-xs text-slate-500">{monthShort(thisWeek[0].date)} {dayNum(thisWeek[0].date)} to {monthShort(thisWeek[6].date)} {dayNum(thisWeek[6].date)}</span>
       </div>
       <ul className="divide-y divide-white/[0.05] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0E1322]">
@@ -468,7 +468,7 @@ function Stat({ label, value, accent }: { label: string; value: number; accent?:
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#0E1322] p-4">
       <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</p>
-      <p className={`font-display mt-1 text-3xl font-bold tabular-nums ${accent ? "text-amber-300" : "text-white"}`}>{value}</p>
+      <p className={`font-crew mt-1 text-3xl font-bold tabular-nums ${accent ? "text-amber-300" : "text-white"}`}>{value}</p>
     </div>
   );
 }
@@ -535,7 +535,7 @@ function StopRow({
   return (
     <li className={`border-b border-white/[0.06] last:border-0 ${isDone ? "bg-emerald-500/[0.06]" : isSkipped ? "bg-amber-500/[0.05]" : ""}`}>
       <button type="button" onClick={onToggle} className="grid w-full grid-cols-[36px_1fr_auto] items-start gap-3 px-3 py-3.5 text-left">
-        <span className={`font-display mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${isDone ? "bg-emerald-500 text-white" : isSkipped ? "bg-amber-500 text-black" : "bg-white/[0.06] text-sky-300"}`}>
+        <span className={`font-crew mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${isDone ? "bg-emerald-500 text-white" : isSkipped ? "bg-amber-500 text-black" : "bg-white/[0.06] text-sky-300"}`}>
           {isDone ? <Check className="h-4 w-4" /> : index + 1}
         </span>
         <span className="min-w-0">
@@ -704,7 +704,7 @@ function ReportSheet({ kind, stop, stops, onClose, onDone }: {
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div className="w-full max-w-[560px] rounded-t-3xl border border-white/10 bg-[#0E1322] p-5 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-lg font-semibold">{kind === "lead" ? "Flag an upsell lead" : "Report an issue"}</h3>
+          <h3 className="font-crew text-lg font-semibold">{kind === "lead" ? "Flag an upsell lead" : "Report an issue"}</h3>
           <button type="button" onClick={onClose} className="text-sm text-slate-400">Close</button>
         </div>
         <div className="mt-4 flex flex-col gap-3">

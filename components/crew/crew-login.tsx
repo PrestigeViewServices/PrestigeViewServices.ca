@@ -46,7 +46,7 @@ export function CrewLogin() {
           className="h-auto w-[200px]"
         />
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight">Game Plan</h1>
+          <h1 className="font-crew text-2xl font-bold tracking-tight">Game Plan</h1>
           <p className="mt-1 text-sm text-slate-400">Crew sign-in</p>
         </div>
       </div>

@@ -135,7 +135,7 @@ export function Hero({
             </span>
           </p>
 
-          <h1 className="font-display text-[2.4rem] font-bold leading-[1.04] tracking-[-0.03em] text-balance text-white sm:text-5xl xl:text-[4rem]">
+          <h1 className="font-display text-[3.15rem] font-bold leading-none tracking-[-0.01em] text-balance text-white sm:text-6xl xl:text-[5rem]">
             {content.headlineTop}{" "}
             <span className="text-gradient-season">
               {content.headlineAccent}

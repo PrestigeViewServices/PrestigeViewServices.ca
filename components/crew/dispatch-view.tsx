@@ -197,7 +197,7 @@ export function DispatchSheet({
     <>
       <section className="rounded-2xl border border-white/[0.08] bg-[#0E1322] p-5">
         <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-sky-300">Snow Event Dispatch</p>
-        <h1 className="font-display mt-1 text-[26px] font-bold leading-tight text-white">
+        <h1 className="font-crew mt-1 text-[26px] font-bold leading-tight text-white">
           {dispatch.label || "Snow event"}
         </h1>
         <p className="mt-2 text-[15px] text-slate-300">

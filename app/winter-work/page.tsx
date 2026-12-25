@@ -138,7 +138,7 @@ export default function WinterWorkPage() {
               <Truck className="h-3.5 w-3.5" aria-hidden />
               Winter work, between the storms
             </p>
-            <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl">
+            <h1 className="mt-3 font-display text-[2.75rem] font-bold leading-none tracking-normal text-balance sm:text-6xl">
               Junk removal, cleanouts and real jobs.{" "}
               <span className="text-gradient-season">All winter long.</span>
             </h1>
@@ -565,7 +565,7 @@ function JobRow({ job, flip }: { job: WinterJob; flip: boolean }) {
         </p>
         <h3
           id={titleId}
-          className="mt-3 font-display text-2xl font-bold tracking-tight text-balance sm:text-3xl"
+          className="mt-3 font-display text-3xl font-bold tracking-normal text-balance sm:text-4xl"
         >
           {job.name}
         </h3>
