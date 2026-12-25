@@ -1,3 +1,4 @@
+import { noteSigningKeyFallback } from "./secret-fallback";
 import { cookies } from "next/headers";
 import type { Prisma } from "@prisma/client";
 import { getDb } from "./db";
@@ -23,10 +24,18 @@ const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
 export const CREW_SESSION_MAX_AGE_SECONDS = SESSION_MS / 1000;
 export const BUSINESS_TZ = "America/Toronto";
 
+/**
+ * The key that signs the crew cookie: ADMIN_SESSION_SECRET, and when that is
+ * not set, ADMIN_PASSWORD, with ".crew" added so it is never the staff key.
+ * The fallback is kept on purpose (see lib/secret-fallback.ts); using it is
+ * said once in the server log.
+ */
 function secret(): string {
-  const s =
-    (process.env.ADMIN_SESSION_SECRET ?? "").trim() ||
-    (process.env.ADMIN_PASSWORD ?? "").trim();
+  let s = (process.env.ADMIN_SESSION_SECRET ?? "").trim();
+  if (!s) {
+    s = (process.env.ADMIN_PASSWORD ?? "").trim();
+    if (s) noteSigningKeyFallback("crew");
+  }
   return s ? `${s}.crew` : "";
 }
 

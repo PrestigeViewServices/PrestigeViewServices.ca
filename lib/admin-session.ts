@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { noteSigningKeyFallback } from "./secret-fallback";
 import { findAdminCredentialByEmail } from "./admin-credentials";
 import { verifyPassword } from "./customer-auth";
 
@@ -121,8 +122,17 @@ export async function checkAdminEmail(candidate: string): Promise<boolean> {
   return candidate.trim().toLowerCase() === expected.toLowerCase();
 }
 
+/**
+ * The key that signs the staff cookie: ADMIN_SESSION_SECRET, and when that is
+ * not set, ADMIN_PASSWORD. The fallback is kept on purpose (see
+ * lib/secret-fallback.ts); using it is said once in the server log.
+ */
 function sessionSecret(): string {
-  return envTrimmed("ADMIN_SESSION_SECRET") || envTrimmed("ADMIN_PASSWORD");
+  const own = envTrimmed("ADMIN_SESSION_SECRET");
+  if (own) return own;
+  const password = envTrimmed("ADMIN_PASSWORD");
+  if (password) noteSigningKeyFallback("staff");
+  return password;
 }
 
 async function hmacHex(secret: string, message: string): Promise<string> {
