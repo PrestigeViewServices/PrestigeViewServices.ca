@@ -9,11 +9,13 @@ import { hint, input, label } from "@/components/admin/crm/styles";
 import { createRequestAction } from "@/app/admin/crm/quote-actions";
 import { clientName } from "@/lib/crm/client-shared";
 import { staffList } from "@/lib/crm/requests";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New request" };
 
 export default async function NewRequestPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

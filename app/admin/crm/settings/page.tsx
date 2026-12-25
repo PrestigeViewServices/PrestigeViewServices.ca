@@ -17,7 +17,7 @@ import { linksConfigured } from "@/lib/crm/links";
 import { messagingMode } from "@/lib/crm/messaging";
 import { DEFAULT_QUOTE_TERMS } from "@/lib/crm/quote-shared";
 import { followUpSettings } from "@/lib/crm/quotes";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { dayTime } from "@/lib/crm/format";
 import { jobberImportStatus } from "@/lib/crm/jobber-import";
 import { labourRateCents } from "@/lib/crm/jobs";
@@ -30,6 +30,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM settings" };
 
 export default async function CrmSettingsPage() {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

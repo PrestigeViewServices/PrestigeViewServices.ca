@@ -3,12 +3,13 @@ import { ChevronLeft } from "lucide-react";
 import { PageHeader, Panel } from "@/components/admin/page-header";
 import { CsvImport } from "@/components/admin/crm/csv-import";
 import { OwnerOnly } from "@/components/admin/crm/owner-only";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Import clients" };
 
 export default async function ImportClientsPage() {
+  await requireCrm();
   const actor = await getCrmActor();
   if (actor?.kind !== "owner") return <OwnerOnly what="Importing clients" />;
   return (

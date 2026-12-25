@@ -550,6 +550,7 @@ async function advanceJob(formData: FormData) {
 /** The Go button on the date picker. */
 async function jumpToDate(formData: FormData) {
   "use server";
+  await requireRole([...DISPATCH_ROLES]);
   const date = String(formData.get("date") ?? "");
   const { redirect } = await import("next/navigation");
   redirect(

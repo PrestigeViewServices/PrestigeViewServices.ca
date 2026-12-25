@@ -7,11 +7,13 @@ import { PageHeader, Panel } from "@/components/admin/page-header";
 import { ClientForm } from "@/components/admin/crm/client-form";
 import { clientName } from "@/lib/crm/client-shared";
 import { moduleSource } from "@/lib/crm/settings";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Edit client" };
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;

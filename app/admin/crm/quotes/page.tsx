@@ -9,6 +9,7 @@ import { clientName } from "@/lib/crm/client-shared";
 import { ago, money } from "@/lib/crm/format";
 import { QUOTE_BADGE, QUOTE_STATUSES, QUOTE_STATUS_LABEL, isExpired, type QuoteStatus } from "@/lib/crm/quote-shared";
 import { moduleSource } from "@/lib/crm/settings";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotes" };
@@ -16,6 +17,7 @@ export const metadata = { title: "Quotes" };
 const WAITING: QuoteStatus[] = ["sent", "viewed"];
 
 export default async function QuotesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

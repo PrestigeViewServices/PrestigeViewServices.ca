@@ -8,7 +8,7 @@ import {
   isCustomerAuthConfigured,
   verifyPassword,
 } from "@/lib/customer-auth";
-import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
+import { clientIp, loginRateLimit, rateLimit, tooMany } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   }
 
   const ip = clientIp(req);
-  const limited = await rateLimit("member-login-ip", ip, 10, 900);
+  const limited = await loginRateLimit("member-login-ip", ip, 10, 900);
   if (!limited.ok) return tooMany();
 
   const body = (await req.json().catch(() => null)) as {
@@ -39,6 +39,9 @@ export async function POST(req: Request) {
   const email = (body?.email ?? "").trim().toLowerCase().slice(0, 200);
   const password = (body?.password ?? "").slice(0, 200);
 
+  // Per-email stays on the ordinary limiter (lets people through when its
+  // table is down): counted in memory it could be used to keep one customer
+  // out. The per-connection limit above still holds then.
   const perEmail = await rateLimit("member-login-email", email, 20, 3600);
   if (!perEmail.ok) return tooMany();
 

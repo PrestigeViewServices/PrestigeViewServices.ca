@@ -15,11 +15,13 @@ import { clientName } from "@/lib/crm/client-shared";
 import { dateToTorontoLocal, dayTime, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
 import { QUOTE_BADGE, QUOTE_STATUS_LABEL, REQUEST_BADGE, REQUEST_SOURCE_LABEL, REQUEST_STATUS_LABEL, type QuoteStatus, type RequestStatus } from "@/lib/crm/quote-shared";
 import { staffList } from "@/lib/crm/requests";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Request" };
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;

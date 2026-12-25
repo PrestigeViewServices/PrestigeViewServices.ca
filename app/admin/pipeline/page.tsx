@@ -499,6 +499,7 @@ async function updateJobStatus(id: string, status: string) {
 /** One-click advance buttons post here (same rules as the dropdown). */
 async function updateJobStatusForm(formData: FormData) {
   "use server";
+  await requireRole([...DISPATCH_ROLES]);
   await updateJobStatus(
     String(formData.get("id") ?? ""),
     String(formData.get("status") ?? "")

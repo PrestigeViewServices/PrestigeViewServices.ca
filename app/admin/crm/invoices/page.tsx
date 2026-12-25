@@ -12,6 +12,7 @@ import { billableByClient, receivables } from "@/lib/crm/invoices";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { dayShort } from "@/lib/crm/schedule-shared";
 import { moduleSource } from "@/lib/crm/settings";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoices" };
@@ -20,6 +21,7 @@ const SHOWS = ["open", "draft", "overdue", "paid", "void", "all"] as const;
 type Show = (typeof SHOWS)[number];
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;
