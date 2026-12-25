@@ -43,6 +43,7 @@ export default function GuidesPage() {
 
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="From the Field"
           title="Tips & Guides for Ottawa Valley Homes"
           description="No recycled internet advice. These guides are written by the crew that mows, washes, clears, and cleans across Petawawa and Pembroke, for the soil, trees, and winters we actually have."

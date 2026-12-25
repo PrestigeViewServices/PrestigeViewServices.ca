@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import {
   MapPin,
   Clock,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { getDb, isDbReady, missingDbEnvVars } from "@/lib/db";
 import { getSession, requireRole } from "@/lib/auth";
+import { isAdminLike } from "@/lib/roles";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { isCloudinaryConfigured, uploadPhotoBuffer } from "@/lib/cloudinary";
 import {
@@ -23,7 +25,10 @@ import { Textarea } from "@/components/ui/textarea";
 export const dynamic = "force-dynamic";
 
 export default async function PortalHomePage() {
+  // The layout sends everyone else to /account, but a layout does not stop
+  // this page from running, so the page refuses for itself as well.
   const session = await getSession();
+  if (!session || !isAdminLike(session.role)) redirect("/account");
   const name = "Crew member";
 
   if (!isDbReady()) {

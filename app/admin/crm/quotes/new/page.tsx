@@ -8,12 +8,14 @@ import { input } from "@/components/admin/crm/styles";
 import { createQuoteAction } from "@/app/admin/crm/quote-actions";
 import { clientName, clientWhere, parseClientFilters } from "@/lib/crm/client-shared";
 import { oneLineAddress } from "@/lib/crm/format";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New quote" };
 
 /** Pick who the quote is for. Quotes always belong to a client, so there are no orphans to clean up later. */
 export default async function NewQuotePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

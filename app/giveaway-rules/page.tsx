@@ -25,12 +25,17 @@ export const metadata: Metadata = {
  * eligibility, odds disclosure, Quebec exclusion) but is not legal advice.
  */
 export default async function GiveawayRulesPage() {
+  // The rules are the page. The "current draw" box is a nicety read from the
+  // database, so a database that cannot be reached must not take the rules
+  // down with it: the box is simply left out.
   const db = getDb();
   const current = db
-    ? await db.giveaway.findFirst({
-        where: { status: "OPEN" },
-        orderBy: { opensAt: "desc" },
-      })
+    ? await db.giveaway
+        .findFirst({
+          where: { status: "OPEN" },
+          orderBy: { opensAt: "desc" },
+        })
+        .catch(() => null)
     : null;
 
   return (

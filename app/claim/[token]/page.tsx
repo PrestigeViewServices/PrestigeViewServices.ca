@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { getDb } from "@/lib/db";
@@ -7,6 +8,13 @@ import { ClaimForm } from "@/components/account/claim-form";
 export const dynamic = "force-dynamic";
 
 type Params = { token: string };
+
+// A personal invite link: the token in the address is the key to one
+// customer's account, so search engines are told to stay out.
+export const metadata: Metadata = {
+  title: "Claim your account",
+  robots: { index: false, follow: false, nocache: true },
+};
 
 /**
  * Invite-claim page for pre-provisioned (Jobber-imported) accounts:

@@ -1,3 +1,4 @@
+import { noteSigningKeyFallback } from "./secret-fallback";
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { cookies } from "next/headers";
@@ -26,12 +27,20 @@ export const MEMBER_COOKIE = "pvs_member";
 const SESSION_MS = 60 * 24 * 60 * 60 * 1000;
 export const MEMBER_SESSION_MAX_AGE_SECONDS = SESSION_MS / 1000;
 
+/**
+ * The key that signs the customer cookie, first one set wins:
+ * CUSTOMER_SESSION_SECRET, then ADMIN_SESSION_SECRET, then ADMIN_PASSWORD.
+ * The last fallback is kept on purpose (see lib/secret-fallback.ts); using it
+ * is said once in the server log.
+ */
 function sessionSecret(): string {
-  return (
+  const own =
     (process.env.CUSTOMER_SESSION_SECRET ?? "").trim() ||
-    (process.env.ADMIN_SESSION_SECRET ?? "").trim() ||
-    (process.env.ADMIN_PASSWORD ?? "").trim()
-  );
+    (process.env.ADMIN_SESSION_SECRET ?? "").trim();
+  if (own) return own;
+  const password = (process.env.ADMIN_PASSWORD ?? "").trim();
+  if (password) noteSigningKeyFallback("customer");
+  return password;
 }
 
 export function isCustomerAuthConfigured(): boolean {

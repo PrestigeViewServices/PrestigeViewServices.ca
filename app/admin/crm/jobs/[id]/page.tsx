@@ -10,7 +10,7 @@ import { InstallmentsEditor } from "@/components/admin/crm/installments-editor";
 import { ConfirmBox } from "@/components/admin/crm/confirm-box";
 import { JobEditor } from "@/components/admin/crm/job-editor";
 import { btnDanger, btnGhost, hint, input } from "@/components/admin/crm/styles";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { day, mapsLink, money, oneLineAddress } from "@/lib/crm/format";
@@ -32,6 +32,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Job" };
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;

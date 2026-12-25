@@ -5,7 +5,7 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { btnGhost, hint } from "@/components/admin/crm/styles";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { money } from "@/lib/crm/format";
 import { priceLines, toLabels, toPresetLines, unpriced } from "@/lib/crm/preset-shared";
 import { STARTER_PRESETS } from "@/lib/crm/preset-starter";
@@ -17,6 +17,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Job presets" };
 
 export default async function PresetsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

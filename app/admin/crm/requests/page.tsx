@@ -9,6 +9,7 @@ import { clientName } from "@/lib/crm/client-shared";
 import { ago, dayTime, oneLineAddress } from "@/lib/crm/format";
 import { REQUEST_BADGE, REQUEST_SOURCE_LABEL, REQUEST_STATUSES, REQUEST_STATUS_LABEL, type RequestStatus } from "@/lib/crm/quote-shared";
 import { moduleSource } from "@/lib/crm/settings";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Requests" };
@@ -16,6 +17,7 @@ export const metadata = { title: "Requests" };
 const OPEN: RequestStatus[] = ["new", "assessment_scheduled"];
 
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

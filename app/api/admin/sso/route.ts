@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 import {
   ADMIN_COOKIE,
   getAdminSession,
-  hasAdminSession,
   isAdminAuthConfigured,
   setAdminSessionCookie,
 } from "@/lib/admin-session";
@@ -14,6 +13,7 @@ import {
   safeAdminPath,
 } from "@/lib/dispatch-embed";
 import { dispatchSsoConfig, verifyDispatchAdmin } from "@/lib/dispatch-sso";
+import { getSession } from "@/lib/auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -68,7 +68,9 @@ export async function POST(req: Request) {
 
   if (!isAdminAuthConfigured()) return go();
   // Already signed in (by password, or by an earlier hand-over): nothing to do.
-  if (await hasAdminSession()) return go();
+  // getSession, not "is there a signed cookie": a cookie whose sign-in was
+  // removed is not a session, and must not block this hand-over.
+  if (await getSession()) return go();
 
   const cfg = dispatchSsoConfig();
   if (!cfg) return go();

@@ -27,13 +27,22 @@ export default async function GiveawayEntryPage(props: {
   searchParams: Promise<{ entered?: string }>;
 }) {
   const searchParams = await props.searchParams;
+  // A database that cannot be reached must not turn this page into an error
+  // screen. It also must not claim "no draw open": we do not know. So that
+  // case gets its own honest message with the phone number.
   const db = getDb();
-  const current = db
-    ? await db.giveaway.findFirst({
+  let current: Awaited<ReturnType<NonNullable<typeof db>["giveaway"]["findFirst"]>> = null;
+  let couldNotCheck = false;
+  if (db) {
+    try {
+      current = await db.giveaway.findFirst({
         where: { status: "OPEN" },
         orderBy: { opensAt: "desc" },
-      })
-    : null;
+      });
+    } catch {
+      couldNotCheck = true;
+    }
+  }
 
   return (
     <section className="container-max flex min-h-[60vh] items-center py-14">
@@ -53,6 +62,14 @@ export default async function GiveawayEntryPage(props: {
             <p className="mt-2 text-sm text-muted-foreground">
               Your free entry is recorded. Winners are announced after the
               draw closes, watch your inbox. Good luck!
+            </p>
+          </div>
+        ) : couldNotCheck ? (
+          <div className="surface-card mt-6 p-8">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              We can&apos;t load the current draw right now. Please try again
+              in a few minutes, or call {siteConfig.phoneDisplay} and
+              we&apos;ll take your free entry by phone.
             </p>
           </div>
         ) : !current ? (

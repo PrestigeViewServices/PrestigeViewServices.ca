@@ -7,7 +7,7 @@ import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-head
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { chip, chipOn } from "@/components/admin/crm/styles";
 import { requeueMessageAction } from "@/app/admin/crm/quote-actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { dayTime } from "@/lib/crm/format";
 import { messagingMode } from "@/lib/crm/messaging";
 
@@ -34,6 +34,7 @@ const FILTERS = [
 
 /** Every text and email the CRM has written, and exactly what happened to each one. */
 export default async function OutboxPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

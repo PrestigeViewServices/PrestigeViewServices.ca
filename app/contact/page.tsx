@@ -18,6 +18,7 @@ export default function ContactPage() {
     <>
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="We're Local"
           title="Get in Touch"
           description="Reach us by phone, email, or send your details below, we'll be in touch within one business day."

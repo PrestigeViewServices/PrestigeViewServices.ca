@@ -6,7 +6,7 @@ import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-head
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { btnGhost, hint, input, label, textarea } from "@/components/admin/crm/styles";
 import { copyJobberProductsAction, saveCatalogItemAction, setCatalogActiveAction } from "@/app/admin/crm/quote-actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { money } from "@/lib/crm/format";
 import { centsToInput } from "@/lib/crm/quote-math";
 import { CATALOG_CATEGORIES, CATEGORY_BADGE, CATEGORY_LABEL, type CatalogCategory } from "@/lib/crm/quote-shared";
@@ -63,6 +63,7 @@ function ItemFields({ item, owner }: { item?: Item; owner: boolean }) {
 }
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

@@ -35,23 +35,25 @@ import {
   DRIVEWAY_TIER_DEFS,
 } from "@/lib/content/winter-packages";
 import { siteConfig } from "@/lib/site";
+import { BUSINESS_REF, openGraphFor } from "@/lib/seo";
 
 const TEL = siteConfig.phone.replace(/[^0-9+]/g, "");
 
 
 export const metadata: Metadata = {
-  title:
-    "Snow Removal Petawawa & Pembroke | Seasonal Snow Passes | Prestige View Services",
+  // About the passes and what they cost, so this page does not compete with
+  // the town pages (/services/snow-removal/[town]) for "snow removal
+  // Petawawa / Pembroke". No brand here: the layout's title template adds it.
+  title: "Seasonal Snow Passes & Package Pricing, Bronze to Platinum",
   description:
     "Seasonal snow removal in Pembroke & Petawawa, tractors on every route. Auto-dispatch every storm, one seasonal price, live tracking in your portal. Military discount.",
   alternates: { canonical: "/winter-packages" },
-  openGraph: {
+  openGraph: openGraphFor({
+    path: "/winter-packages",
     title:
       "Seasonal Snow Passes in Petawawa & Pembroke | Prestige View Services",
     description:
       "Storms trigger us automatically, you never make a call. Tractors on every route in Pembroke and Petawawa. Track your route live in your customer portal. Bronze to Platinum passes. Military discount.",
-    url: "/winter-packages",
-    type: "website",
     images: [
       {
         url: "/images/og-winter-packages.png",
@@ -60,7 +62,7 @@ export const metadata: Metadata = {
         alt: "Prestige View Services seasonal snow passes, Petawawa and Pembroke",
       },
     ],
-  },
+  }),
 };
 
 const HOW_IT_WORKS = [
@@ -176,30 +178,9 @@ const WINTER_FAQS = [
 ];
 
 export default function WinterPackagesPage() {
+  // The business itself is declared once, in app/layout.tsx. This page only
+  // points at it (provider) rather than describing a second business.
   const jsonLd = [
-    {
-      "@context": "https://schema.org",
-      "@type": "LocalBusiness",
-      "@id": `${siteConfig.url}/#business`,
-      name: siteConfig.name,
-      description: siteConfig.description,
-      url: siteConfig.url,
-      telephone: siteConfig.phone,
-      email: siteConfig.email,
-      slogan: siteConfig.tagline,
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: siteConfig.address.streetAddress,
-        addressLocality: siteConfig.address.locality,
-        addressRegion: siteConfig.address.region,
-        addressCountry: siteConfig.address.country,
-      },
-      areaServed: [
-        { "@type": "City", name: "Petawawa" },
-        { "@type": "City", name: "Pembroke" },
-        { "@type": "AdministrativeArea", name: "Ottawa Valley" },
-      ],
-    },
     {
       "@context": "https://schema.org",
       "@type": "Service",
@@ -209,7 +190,7 @@ export default function WinterPackagesPage() {
         "Flat-rate seasonal snow removal passes for Petawawa and Pembroke driveways. Bronze to Platinum tiers with automatic storm dispatch, plus walkway shovelling pass packs.",
       serviceType: "Snow Removal",
       url: `${siteConfig.url}/winter-packages`,
-      provider: { "@id": `${siteConfig.url}/#business` },
+      provider: BUSINESS_REF,
       areaServed: [
         { "@type": "City", name: "Petawawa" },
         { "@type": "City", name: "Pembroke" },

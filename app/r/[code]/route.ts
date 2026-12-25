@@ -25,13 +25,20 @@ export async function GET(
   const normalized = normalizeCode(decodeURIComponent(code ?? ""));
 
   const db = getDb();
-  const referrer =
-    db && normalized
-      ? await db.member.findUnique({
-          where: { referralCode: normalized },
-          select: { firstName: true },
-        })
-      : null;
+  // If the lookup fails (database down), the visitor still lands on the form.
+  // The referral credit is lost for this click; the lead is not.
+  let referrer: { firstName: string } | null = null;
+  if (db && normalized) {
+    try {
+      referrer = await db.member.findUnique({
+        where: { referralCode: normalized },
+        select: { firstName: true },
+      });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("[referral] lookup failed", err instanceof Error ? err.name : "error");
+    }
+  }
 
   const dest = new URL("/request-service", req.nextUrl.origin);
   if (referrer) {

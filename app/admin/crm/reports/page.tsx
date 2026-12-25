@@ -8,7 +8,7 @@ import { OwnerOnly } from "@/components/admin/crm/owner-only";
 import { RevenueChart, type MonthPoint } from "@/components/admin/crm/revenue-chart";
 import { chip, chipOn, hint, input, label } from "@/components/admin/crm/styles";
 import { saveSpendAction } from "@/app/admin/crm/report-actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { LEAD_SOURCES } from "@/lib/crm/client-shared";
 import { ALL_SERVICES } from "@/lib/crm/cross-sell";
 import { ago } from "@/lib/crm/format";
@@ -34,6 +34,7 @@ const DEFAULT_PERIOD: PeriodKey = "last12";
 const dayLabel = (d: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${d}T00:00:00Z`));
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

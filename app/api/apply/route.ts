@@ -44,6 +44,7 @@ export async function POST(request: Request) {
   // Write to DB when configured. Email is always sent so applications are
   // never silently lost, even if Postgres is down.
   const db = getDb();
+  let saved = false;
   if (db) {
     try {
       await db.application.create({
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
           notes: `Interested in: ${payload.positionsInterested.join(", ")}`,
         },
       });
+      saved = true;
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error("Application DB write failed", err);
@@ -72,9 +74,9 @@ export async function POST(request: Request) {
 
   // Owner email + text, best-effort.
   const roleTitle = getRole(payload.role)?.title ?? payload.role;
-  await notifyOwner({
+  const told = await notifyOwner({
     kind: "application",
-    subject: `Job application: ${roleTitle}, ${payload.name}`,
+    subject: `${saved ? "" : "NOT SAVED: "}Job application: ${roleTitle}, ${payload.name}`,
     text: [
       `Name: ${payload.name}`,
       `Phone: ${payload.phone}`,
@@ -95,17 +97,17 @@ export async function POST(request: Request) {
     replyTo: payload.email,
   });
 
-  try {
-    await sendApplicationEmail(parsed.data);
-  } catch (err) {
+  await sendApplicationEmail(parsed.data).catch(() => {});
+
+  // Not saved and nobody told: say so instead of thanking them for an
+  // application no one will ever read.
+  if (!saved && !told.email.sent && !told.sms.sent) {
     // eslint-disable-next-line no-console
-    console.error("Application email send failed", err);
-    if (!db) {
-      return NextResponse.json(
-        { ok: false, error: "Could not deliver application, please email us." },
-        { status: 500 }
-      );
-    }
+    console.error("[apply] application lost: not saved, and no owner alert could be sent");
+    return NextResponse.json(
+      { ok: false, error: "Could not deliver application, please email us." },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ ok: true });

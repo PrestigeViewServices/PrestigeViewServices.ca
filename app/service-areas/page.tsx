@@ -5,13 +5,21 @@ import { serviceAreas } from "@/lib/content/service-areas";
 import { SectionHeading } from "@/components/section-heading";
 import { CtaBand } from "@/components/cta-band";
 import { siteConfig } from "@/lib/site";
+import { openGraphFor } from "@/lib/seo";
+
+const TITLE = "Service Areas, Petawawa, Pembroke & the Ottawa Valley";
+const DESCRIPTION =
+  "Prestige View Services covers Petawawa, Pembroke, Deep River, Renfrew, Arnprior, Cobden, Eganville, and Chalk River, lawn care, window cleaning, gutter cleaning, and snow removal year-round.";
 
 export const metadata: Metadata = {
-  title:
-    "Service Areas, Petawawa, Pembroke & the Ottawa Valley",
-  description:
-    "Prestige View Services covers Petawawa, Pembroke, Deep River, Renfrew, Arnprior, Cobden, Eganville, and Chalk River, lawn care, window cleaning, gutter cleaning, and snow removal year-round.",
+  title: TITLE,
+  description: DESCRIPTION,
   alternates: { canonical: "/service-areas" },
+  openGraph: openGraphFor({
+    path: "/service-areas",
+    title: TITLE,
+    description: DESCRIPTION,
+  }),
 };
 
 export default function ServiceAreasIndexPage() {
@@ -36,6 +44,7 @@ export default function ServiceAreasIndexPage() {
 
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Where We Work"
           title="Petawawa, Pembroke & the Ottawa Valley"
           description="PVS is based in Petawawa and routes crews across the Valley year-round. Pick your town below for a localized service overview."

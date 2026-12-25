@@ -9,7 +9,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { ReplyBox } from "@/components/admin/crm/reply-box";
 import { btnGhost, CONSENT_BADGE, hint, input, label, textarea } from "@/components/admin/crm/styles";
 import { clearReplyAction, linkThreadAction, logIncomingAction, threadAction } from "@/app/admin/crm/message-actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { clientName, SMS_CONSENT_LABEL, type SmsConsent } from "@/lib/crm/client-shared";
 import { dayTime } from "@/lib/crm/format";
 import { messageKindLabel as kindLabel } from "@/lib/crm/message-shared";
@@ -32,6 +32,7 @@ const STATUS: Record<string, { text: string; cls: string }> = {
 type Item = { id: string; at: Date; side: "in" | "out" | "note"; channel: string; who: string; subject: string | null; body: string; status?: string | null; detail?: string | null; auto?: string };
 
 export default async function ThreadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;

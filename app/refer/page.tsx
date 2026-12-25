@@ -78,6 +78,7 @@ export default async function ReferPage() {
     <>
       <section className="container-max pt-14 sm:pt-20">
         <SectionHeading
+          as="h1"
           eyebrow={`${CLUB_NAME} · Free to join`}
           title={`Give ${friendCredit}, get ${rewardValue}`}
           description={`Word of mouth is how this company grew. So we pay for it: send someone our way, they save ${friendCredit} on their first service, and you earn ${rewardValue} toward your next one.`}
