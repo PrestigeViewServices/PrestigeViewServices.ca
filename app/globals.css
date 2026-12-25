@@ -147,6 +147,18 @@
  * Each keyframe drifts a particle across the viewport over 9–15s.
  * Particles use CSS vars --p-drift and --p-rotate set by inline styles.
  * --------------------------------------------------------------------------- */
+/* The call-us line over the quote form stays hidden for the first seconds, so
+   a form that loads normally never flashes "Form not loading?". */
+@keyframes form-fallback-in {
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}
+.form-fallback {
+  opacity: 0;
+  visibility: hidden;
+  animation: form-fallback-in 0.3s ease 4s forwards;
+}
+
 @keyframes ambience-fall {
   0%   { transform: translate3d(0, -10vh, 0) rotate(0deg); }
   100% { transform: translate3d(var(--p-drift, 30px), 110vh, 0) rotate(var(--p-rotate, 360deg)); }

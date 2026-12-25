@@ -12,6 +12,7 @@ import {
 } from "@/lib/club-tickets";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,14 @@ export default async function RequestsPage(props: {
           <h2 className="text-lg font-semibold">What can we do for you?</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             We reply within one business day, faster during storm season.
-            Prefer the phone? {siteConfig.phoneDisplay} works too.
+            Prefer the phone?{" "}
+            <a
+              href={`tel:${formatPhone(siteConfig.phone)}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {siteConfig.phoneDisplay}
+            </a>{" "}
+            works too.
           </p>
           <form action={createTicket} className="mt-5 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">

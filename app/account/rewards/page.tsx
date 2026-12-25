@@ -31,6 +31,7 @@ import { clubNotifyEmail, sendClubEmail } from "@/lib/send-club-email";
 import { TierBadge } from "@/components/account/tier-progress";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -291,7 +292,13 @@ export default async function RewardsPage() {
             and apply the credit to your next invoice. Credits apply to future
             services, never cash, and combine with other promos up to 20% off
             an invoice, your military discount always stacks on top. Questions?{" "}
-            {siteConfig.phoneDisplay}.
+            <a
+              href={`tel:${formatPhone(siteConfig.phone)}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {siteConfig.phoneDisplay}
+            </a>
+            .
           </p>
 
           {redemptions.length > 0 && (

@@ -227,7 +227,7 @@ export default async function ServiceAreaCombinationPage(
               .
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Button asChild size="lg">
+              <Button asChild size="lg" className="h-auto min-h-12 whitespace-normal px-6 py-2 text-center sm:px-8">
                 <Link
                   href={`/quote?service=${service.slug}&area=${area.slug}`}
                 >

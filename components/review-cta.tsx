@@ -79,7 +79,7 @@ export function ReviewCta({
               "A 30-second Google review helps your neighbours find us. Thanks for taking the time."}
           </p>
           <div className="mt-4">
-            <Button asChild size="md">
+            <Button asChild size="md" className="h-auto min-h-11 whitespace-normal py-2 text-center">
               <a href={href} target="_blank" rel="noopener noreferrer">
                 <Star className="h-4 w-4 fill-white" />
                 Review us on Google

@@ -17,6 +17,7 @@ import { getDb } from "@/lib/db";
 import { accountOffer, getClubSettingsSafe } from "@/lib/club-settings";
 import { CLUB_NAME, formatCents, formatPoints } from "@/lib/loyalty";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -198,8 +199,14 @@ export default async function ReferPage() {
             </p>
           )}
           <p className="mt-4 text-xs text-muted-foreground">
-            Questions about the program? Call us at {siteConfig.phoneDisplay} and
-            we&apos;ll sort it out.
+            Questions about the program? Call us at{" "}
+            <a
+              href={`tel:${formatPhone(siteConfig.phone)}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {siteConfig.phoneDisplay}
+            </a>{" "}
+            and we&apos;ll sort it out.
           </p>
         </div>
       </section>

@@ -7,6 +7,7 @@ import { CLUB_NAME, CLUB_TAGLINE, formatCents } from "@/lib/loyalty";
 import { accountOffer, getClubSettingsSafe } from "@/lib/club-settings";
 import { getDb } from "@/lib/db";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const metadata = {
   title: "My Account · The Prestige Club",
@@ -32,8 +33,14 @@ export default async function AccountLayout({
           <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
             The customer portal needs a session secret
             (CUSTOMER_SESSION_SECRET) before accounts can be created. In the
-            meantime, call us at {siteConfig.phoneDisplay}, we&apos;re happy to
-            help directly.
+            meantime, call us at{" "}
+            <a
+              href={`tel:${formatPhone(siteConfig.phone)}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {siteConfig.phoneDisplay}
+            </a>
+            , we&apos;re happy to help directly.
           </p>
         </div>
       </section>
