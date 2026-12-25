@@ -1,11 +1,18 @@
 import Image from "next/image";
-import { Check, MapPin, Tractor } from "lucide-react";
-import { SNOW_TOWNS } from "@/lib/content/snow-coverage";
+import Link from "next/link";
+import { ArrowRight, Check, MapPin, Tractor } from "lucide-react";
+import {
+  SNOW_REMOVAL_SLUG,
+  SNOW_TOWNS,
+  snowTownPageHref,
+} from "@/lib/content/snow-coverage";
+import { getService } from "@/lib/content/services";
 import { cn } from "@/lib/utils";
 
 /**
  * "Which machine clears my driveway?" — tractors, on every route in both
- * towns. Reads from lib/content/snow-coverage.ts.
+ * towns. Reads from lib/content/snow-coverage.ts. Each town links to its
+ * own snow removal page (/services/snow-removal/[town]) where one exists.
  */
 export function EquipmentByTown({
   id = "equipment",
@@ -20,6 +27,8 @@ export function EquipmentByTown({
   description?: string;
   className?: string;
 }) {
+  const snowService = getService(SNOW_REMOVAL_SLUG);
+
   return (
     <section id={id} className={cn("container-max scroll-mt-24 py-14", className)}>
       <div className="max-w-2xl">
@@ -36,6 +45,9 @@ export function EquipmentByTown({
       <div className="mt-9 grid gap-5 md:grid-cols-2">
         {SNOW_TOWNS.map((town) => {
           const Icon = Tractor;
+          const townPageHref = snowService
+            ? snowTownPageHref(town.slug)
+            : undefined;
           return (
             <article
               key={town.slug}
@@ -78,6 +90,15 @@ export function EquipmentByTown({
                     </li>
                   ))}
                 </ul>
+                {snowService && townPageHref && (
+                  <Link
+                    href={townPageHref}
+                    className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                  >
+                    {snowService.name} in {town.name}
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                )}
               </div>
             </article>
           );

@@ -33,6 +33,7 @@ import {
   type WinterJob,
 } from "@/lib/content/winter-work";
 import { siteConfig } from "@/lib/site";
+import { openGraphFor } from "@/lib/seo";
 import { cn, formatPhone } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -41,14 +42,13 @@ export const metadata: Metadata = {
   description:
     "Junk removal, property cleanouts and winter property work in Petawawa and Pembroke. Insured, veteran-operated crew. Free quote in one business day.",
   alternates: { canonical: "/winter-work" },
-  openGraph: {
+  openGraph: openGraphFor({
+    path: "/winter-work",
     title:
       "Junk Removal, Cleanouts & Winter Work | Prestige View Services",
     description:
       "Between storms, our crew takes on junk removal, property cleanouts and real jobs of any size that fit. Petawawa, Pembroke and the Ottawa Valley.",
-    url: "/winter-work",
-    type: "website",
-  },
+  }),
 };
 
 /**

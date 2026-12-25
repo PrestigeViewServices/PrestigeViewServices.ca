@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, MapPin, Check, Medal, Snowflake } from "lucide-r
 import {
   serviceAreas,
   getServiceArea,
+  serviceInAreaHref,
+  serviceOfferedInArea,
 } from "@/lib/content/service-areas";
 import { services, getService } from "@/lib/content/services";
 import { getGalleryForService } from "@/lib/content/work-categories";
@@ -15,11 +17,13 @@ import { FaqSection } from "@/components/faq-section";
 import { CtaBand } from "@/components/cta-band";
 import { siteConfig } from "@/lib/site";
 import { snowTown } from "@/lib/content/snow-coverage";
+import { BUSINESS_REF, openGraphFor } from "@/lib/seo";
 
 /**
  * The core services every town hub links out to (service-in-town pages).
- * Snow removal is NOT in this list, it's appended per-town only where the
- * area's snowStatus allows it (Petawawa active, Pembroke expanding).
+ * Snow removal is NOT in this list, it's appended per-town only where
+ * serviceOfferedInArea says the page exists (Petawawa active, Pembroke
+ * expanding).
  */
 const CORE_SERVICE_SLUGS = [
   "window-cleaning",
@@ -53,11 +57,11 @@ export async function generateMetadata(
     title,
     description,
     alternates: { canonical: `/service-areas/${area.slug}` },
-    openGraph: {
+    openGraph: openGraphFor({
+      path: `/service-areas/${area.slug}`,
       title: `${area.name} ${siteConfig.shortName} Property Care`,
       description,
-      url: `${siteConfig.url}/service-areas/${area.slug}`,
-    },
+    }),
   };
 }
 
@@ -75,9 +79,11 @@ export default async function ServiceAreaPage(
     .map((slug) => getService(slug))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
-  const coreSlugs = area.snowStatus
-    ? [...CORE_SERVICE_SLUGS, "snow-removal"]
-    : CORE_SERVICE_SLUGS;
+  // Every service with a dedicated page for this town. Snow removal is
+  // listed wherever it is offered, whether or not it is a top service here.
+  const coreSlugs = [...CORE_SERVICE_SLUGS, "snow-removal"].filter((slug) =>
+    serviceOfferedInArea(slug, area)
+  );
   const coreServices = coreSlugs
     .map((slug) => getService(slug))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
@@ -87,31 +93,33 @@ export default async function ServiceAreaPage(
   // Representative photo: the gallery of this town's top service.
   const heroPhoto = getGalleryForService(area.topServices[0])?.photos[0];
 
-  // Per-area LocalBusiness override so each town gets its own structured
-  // signal, adds geo, areaServed, and the town-specific URL.
+  // The town is a place we SERVE, not an office. So this is a Service that
+  // points at the one business (declared in app/layout.tsx) and names the
+  // town as its areaServed. A LocalBusiness per town, each with that town's
+  // locality and coordinates, told Google we had an office in every town.
   const jsonLd = [
     {
       "@context": "https://schema.org",
-      "@type": "LocalBusiness",
-      "@id": `${siteConfig.url}/service-areas/${area.slug}#business`,
-      name: `${siteConfig.name}, ${area.name}`,
+      "@type": "Service",
+      "@id": `${siteConfig.url}/service-areas/${area.slug}#service`,
+      name: area.tagline,
       description: area.intro,
       url: `${siteConfig.url}/service-areas/${area.slug}`,
-      telephone: siteConfig.phone,
-      email: siteConfig.email,
-      areaServed: { "@type": "City", name: area.name },
-      address: {
-        "@type": "PostalAddress",
-        addressLocality: area.name,
-        addressRegion: area.region,
-        addressCountry: "CA",
+      provider: BUSINESS_REF,
+      areaServed: {
+        "@type": "City",
+        name: area.name,
+        address: {
+          "@type": "PostalAddress",
+          addressRegion: area.region,
+          addressCountry: "CA",
+        },
+        geo: {
+          "@type": "GeoCoordinates",
+          latitude: area.geo.lat,
+          longitude: area.geo.lng,
+        },
       },
-      geo: {
-        "@type": "GeoCoordinates",
-        latitude: area.geo.lat,
-        longitude: area.geo.lng,
-      },
-      openingHours: "Mo-Fr 08:00-17:00",
     },
     ...(area.faqs && area.faqs.length > 0
       ? [
@@ -300,7 +308,7 @@ export default async function ServiceAreaPage(
           {topServices.map((s) => (
             <Link
               key={s.slug}
-              href={`/services/${s.slug}`}
+              href={serviceInAreaHref(s.slug, area)}
               className="surface-card surface-card-hover p-6 flex flex-col gap-3 group"
             >
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/15 text-primary">

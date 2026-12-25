@@ -17,6 +17,7 @@ export default function SupportPage() {
   return (
     <section className="container-max pt-14 sm:pt-20 pb-20">
       <SectionHeading
+        as="h1"
         eyebrow="Existing Customers"
         title="Customer Support"
         description="If you're already a PVS customer and need help with a service, use this form. New quote? Try the Get a Quote page instead, it gets a faster response."

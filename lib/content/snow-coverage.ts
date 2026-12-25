@@ -6,6 +6,7 @@
  * /winter-packages, /live-map, the snow service + town pages) reads from
  * here, so changing a town's equipment is a one-line edit.
  */
+import { getServiceArea, serviceOfferedInArea } from "./service-areas";
 
 export type SnowTown = {
   slug: "pembroke" | "petawawa";
@@ -52,6 +53,19 @@ export const SNOW_TOWNS: SnowTown[] = [
 
 export function snowTown(slug: string): SnowTown | undefined {
   return SNOW_TOWNS.find((t) => t.slug === slug);
+}
+
+/** The service whose town pages answer "snow removal {town}" searches. */
+export const SNOW_REMOVAL_SLUG = "snow-removal";
+
+/**
+ * The dedicated snow removal page for a town, e.g.
+ * /services/snow-removal/petawawa. Undefined when that page does not exist.
+ */
+export function snowTownPageHref(townSlug: string): string | undefined {
+  const area = getServiceArea(townSlug);
+  if (!area || !serviceOfferedInArea(SNOW_REMOVAL_SLUG, area)) return undefined;
+  return `/services/${SNOW_REMOVAL_SLUG}/${area.slug}`;
 }
 
 /** One-sentence summary for FAQs and meta descriptions. */

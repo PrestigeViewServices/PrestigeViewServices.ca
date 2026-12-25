@@ -61,6 +61,7 @@ export default function AboutPage() {
     <>
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="About PVS"
           title="Property Care, Modernized for the Ottawa Valley"
           description={`${siteConfig.name} was built around a simple idea: homeowners want their property looked after by people they trust, on a schedule they don't have to think about. That's what we do, year-round.`}

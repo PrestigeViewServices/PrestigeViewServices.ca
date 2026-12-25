@@ -29,6 +29,7 @@ export default function ReviewsPage() {
     <>
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Real Google Reviews"
           title="What Neighbours Are Saying"
           description="Every review below is pulled live from our Google Business profile."

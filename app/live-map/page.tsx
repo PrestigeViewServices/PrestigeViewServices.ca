@@ -21,6 +21,7 @@ import { LiveFleetMap } from "@/components/winter/live-fleet-map";
 import { WeatherWidget } from "@/components/weather/weather-widget";
 import { PortalStrip } from "@/components/winter/portal-showcase";
 import { siteConfig } from "@/lib/site";
+import { openGraphFor } from "@/lib/seo";
 import { formatPhone } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -28,14 +29,13 @@ export const metadata: Metadata = {
   description:
     "Watch our 4 John Deere snow tractors clear Pembroke and Petawawa in real time. Live GPS fleet map for every snow event.",
   alternates: { canonical: "/live-map" },
-  openGraph: {
+  openGraph: openGraphFor({
+    path: "/live-map",
     title: "Live Tractor Map | Prestige View Services",
     description:
       "Watch our snow tractors clear Pembroke and Petawawa live, every storm.",
-    url: "/live-map",
-    type: "website",
     images: ["/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp"],
-  },
+  }),
 };
 
 const FLEET = [

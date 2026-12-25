@@ -24,6 +24,7 @@ export default function OurWorkIndexPage() {
     <>
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Our Work"
           title="Real Jobs, Real Properties"
           description="A growing showcase of the homes and storefronts we've cleaned, cleared, and cared for across the Ottawa Valley."

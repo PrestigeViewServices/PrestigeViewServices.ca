@@ -55,6 +55,7 @@ export default function SeasonalPlannerPage() {
 
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Plan Like a Local"
           title="The Ottawa Valley Property Calendar"
           description="Four real seasons, one sandy valley, and a property that needs different things every month. Pick a month and Sam will show you what matters right now, and what to line up next."

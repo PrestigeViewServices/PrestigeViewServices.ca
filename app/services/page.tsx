@@ -4,12 +4,21 @@ import { services } from "@/lib/content/services";
 import { ServiceCard } from "@/components/service-card";
 import { SectionHeading } from "@/components/section-heading";
 import { CtaBand } from "@/components/cta-band";
+import { openGraphFor } from "@/lib/seo";
+
+const TITLE = "All Services, Lawn, Window Cleaning, Snow Removal & More";
+const DESCRIPTION =
+  "Every Prestige View Services offering, lawn mowing, spring cleanups, aeration, window cleaning, gutter clearing, pressure washing, snow contracts, and more. Petawawa, Pembroke & the Ottawa Valley.";
 
 export const metadata: Metadata = {
-  title: "All Services, Lawn, Window Cleaning, Snow Removal & More",
-  description:
-    "Every Prestige View Services offering, lawn mowing, spring cleanups, aeration, window cleaning, gutter clearing, pressure washing, snow contracts, and more. Petawawa, Pembroke & the Ottawa Valley.",
+  title: TITLE,
+  description: DESCRIPTION,
   alternates: { canonical: "/services" },
+  openGraph: openGraphFor({
+    path: "/services",
+    title: TITLE,
+    description: DESCRIPTION,
+  }),
 };
 
 type Group = {
@@ -53,6 +62,7 @@ export default function ServicesPage() {
     <>
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Everything PVS"
           title="All Services"
           description="One crew for every season. Bundle two or more on a recurring schedule for better rates and a single point of contact."

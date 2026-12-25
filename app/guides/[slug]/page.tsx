@@ -10,6 +10,7 @@ import { SamTip } from "@/components/sam";
 import { Button } from "@/components/ui/button";
 import { CtaBand } from "@/components/cta-band";
 import { siteConfig } from "@/lib/site";
+import { BUSINESS_ID } from "@/lib/seo";
 
 type Params = { slug: string };
 
@@ -59,11 +60,13 @@ export default async function GuidePage(props: { params: Promise<Params> }) {
     dateModified: guide.dateModified,
     author: {
       "@type": "Organization",
+      "@id": BUSINESS_ID,
       name: siteConfig.name,
       url: siteConfig.url,
     },
     publisher: {
       "@type": "Organization",
+      "@id": BUSINESS_ID,
       name: siteConfig.name,
       logo: {
         "@type": "ImageObject",
