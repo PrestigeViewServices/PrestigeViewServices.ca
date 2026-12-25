@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// The filled buttons (quote, snow plans, sign in) are the amber fill with a navy
-// label. These checks keep that pair readable: WCAG AA asks for 4.5:1.
+// The filled buttons (quote, snow plans, sign in) are a deep blue fill with a
+// white label. These checks keep that pair readable: WCAG AA asks for 4.5:1.
 
 const css = readFileSync("app/globals.css", "utf8");
 
@@ -40,9 +40,9 @@ test("grey supporting text clears 4.5:1 on the page and on a card", () => {
   }
 });
 
-test("a white label never sits on the amber fill", () => {
-  // The fill is light, so white on it fails. The stylesheet turns the label navy
-  // wherever a filled button asks for text-white.
-  assert.match(css, /\.bg-primary\.text-white,\s*\n\.bg-gradient-primary\.text-white/);
-  assert.ok(contrast([0, 0, 1], token("primary-fill")) < 4.5, "white on the fill would fail, which is why the rule exists");
+test("the brighter link blue is not used as a button fill", () => {
+  // White on --primary (#3B82F6) is below 4.5:1, which is why solid buttons
+  // sit on the darker --primary-fill instead.
+  assert.ok(contrast([0, 0, 1], token("primary")) < 4.5);
+  assert.match(css, /\.bg-primary \{\s*background-color: hsl\(var\(--primary-fill\)\);/);
 });

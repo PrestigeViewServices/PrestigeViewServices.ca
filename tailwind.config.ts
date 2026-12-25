@@ -47,8 +47,6 @@ const config: Config = {
         ring: "hsl(var(--ring))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
-        // One amber for every filled button: same value as --primary-fill.
-        amber: { 400: "#F59E0B" },
         lawn: {
           from: "#22C55E",
           to: "#16A34A",
