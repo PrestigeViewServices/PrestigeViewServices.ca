@@ -5,6 +5,8 @@ import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
 import { siteOrigin } from "@/lib/crm/links";
 import { publicRequestSchema } from "@/lib/crm/quote-shared";
 import { intakePublicRequest } from "@/lib/crm/requests";
+import { unsavedLeadNotice, type PublicRequestInput } from "@/lib/crm/unsaved-lead";
+import { REF_COOKIE, normalizeCode } from "@/lib/referrals";
 
 export const runtime = "nodejs";
 
@@ -22,12 +24,19 @@ export async function POST(req: NextRequest) {
     const first = parsed.error.issues[0];
     return NextResponse.json({ error: first?.message ?? "Please check the form and try again.", field: String(first?.path[0] ?? "") }, { status: 400 });
   }
-  const input = parsed.data;
   // A filled honeypot is a robot. Answer as if it worked so it learns nothing.
-  if (input.website) return NextResponse.json({ ok: true });
+  if (parsed.data.website) return NextResponse.json({ ok: true });
+
+  // A friend who arrived on a referral link (/r/CODE) carries the code in a
+  // cookie. Keep it with the request, so the office sees who sent them and the
+  // credit promised on the page is not left to the customer's memory.
+  const ref = normalizeCode(req.cookies.get(REF_COOKIE)?.value);
+  const input: PublicRequestInput = ref
+    ? { ...parsed.data, details: [parsed.data.details, `Came in on a referral link. Referral code: ${ref}`].filter(Boolean).join("\n\n").slice(0, 3000) }
+    : parsed.data;
 
   const db = getDb();
-  if (!db) return NextResponse.json({ error: "Our form is not working right now. Please call us and we will take your request by phone." }, { status: 503 });
+  if (!db) return await unsaved(input, "the database is not set up");
 
   try {
     const made = await intakePublicRequest(db, input);
@@ -51,6 +60,20 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error("[crm] website request failed", err instanceof Error ? err.name : "error");
-    return NextResponse.json({ error: "That did not go through. Please try again, or call us and we will take it by phone." }, { status: 500 });
+    return await unsaved(input, err instanceof Error ? err.name : "an error");
   }
+}
+
+/**
+ * The request could not be saved (the database is down or not set up). It is
+ * still a lead: send the whole of it to the owner by email and text. Only when
+ * one of those was delivered is the visitor told it went through; otherwise
+ * they are asked to call, because then nobody has their request.
+ */
+async function unsaved(input: PublicRequestInput, why: string) {
+  const sent = await notifyOwner(unsavedLeadNotice(input, why));
+  if (sent.email.sent || sent.sms.sent) return NextResponse.json({ ok: true });
+  // eslint-disable-next-line no-console
+  console.error("[crm] website request lost: not saved, and no owner alert could be sent");
+  return NextResponse.json({ error: "That did not go through. Please call us and we will take your request by phone." }, { status: 503 });
 }
