@@ -181,3 +181,24 @@ test("Scout runs on one hourly schedule, not twenty-four daily ones", () => {
   assert.equal(new Set(crons.map((c) => c.path)).size, crons.length, "no path is scheduled twice");
   assert.equal(crons.length, 5);
 });
+
+test("a friend's request keeps the referral code, and the page promises only what happens", async () => {
+  await sandbox({ RESEND_API_KEY: "re_test", OWNER_NOTIFY_EMAIL: "owner@example.com" }, 200, async (sent) => {
+    const { POST } = await import("../app/api/crm/request/route");
+    const { REF_COOKIE } = await import("../lib/referrals");
+    const req = new NextRequest("http://localhost/api/crm/request", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.10", cookie: `${REF_COOKIE}=PVS-TEST1` },
+      body: JSON.stringify(LEAD),
+    });
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const mail = sent.filter((s) => s.url.includes("api.resend.com"));
+    assert.equal(mail.length, 1);
+    assert.match(String(mail[0]!.body.text), /Came in on a referral link\. Referral code: /);
+    assert.ok(String(mail[0]!.body.text).includes("Driveway and the walk to the side door."), "the customer's own notes are kept");
+  });
+  const banner = read("components/referral-welcome-banner.tsx");
+  assert.ok(!banner.includes("already attached"), "no promise that the credit is attached by itself");
+  assert.match(banner, /tell us \{name \|\| "who"\} sent you/);
+});

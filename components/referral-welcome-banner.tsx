@@ -48,8 +48,8 @@ export async function ReferralWelcomeBanner({
           {name ? `${name} sent you ${credit} off.` : `You've got ${credit} off.`}
         </p>
         <p className="mt-1 text-emerald-100/80">
-          Send this request and we&apos;ll take {credit} off your first service.
-          Nothing to enter, the credit is already attached to your quote.
+          Send this request and tell us {name || "who"} sent you. We&apos;ll
+          take {credit} off your first service.
         </p>
       </div>
     </div>

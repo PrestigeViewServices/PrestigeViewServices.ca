@@ -6,6 +6,7 @@ import { siteOrigin } from "@/lib/crm/links";
 import { publicRequestSchema } from "@/lib/crm/quote-shared";
 import { intakePublicRequest } from "@/lib/crm/requests";
 import { unsavedLeadNotice, type PublicRequestInput } from "@/lib/crm/unsaved-lead";
+import { REF_COOKIE, normalizeCode } from "@/lib/referrals";
 
 export const runtime = "nodejs";
 
@@ -23,9 +24,16 @@ export async function POST(req: NextRequest) {
     const first = parsed.error.issues[0];
     return NextResponse.json({ error: first?.message ?? "Please check the form and try again.", field: String(first?.path[0] ?? "") }, { status: 400 });
   }
-  const input = parsed.data;
   // A filled honeypot is a robot. Answer as if it worked so it learns nothing.
-  if (input.website) return NextResponse.json({ ok: true });
+  if (parsed.data.website) return NextResponse.json({ ok: true });
+
+  // A friend who arrived on a referral link (/r/CODE) carries the code in a
+  // cookie. Keep it with the request, so the office sees who sent them and the
+  // credit promised on the page is not left to the customer's memory.
+  const ref = normalizeCode(req.cookies.get(REF_COOKIE)?.value);
+  const input: PublicRequestInput = ref
+    ? { ...parsed.data, details: [parsed.data.details, `Came in on a referral link. Referral code: ${ref}`].filter(Boolean).join("\n\n").slice(0, 3000) }
+    : parsed.data;
 
   const db = getDb();
   if (!db) return await unsaved(input, "the database is not set up");
