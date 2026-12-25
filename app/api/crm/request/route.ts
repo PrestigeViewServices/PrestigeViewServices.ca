@@ -5,6 +5,7 @@ import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
 import { siteOrigin } from "@/lib/crm/links";
 import { publicRequestSchema } from "@/lib/crm/quote-shared";
 import { intakePublicRequest } from "@/lib/crm/requests";
+import { unsavedLeadNotice, type PublicRequestInput } from "@/lib/crm/unsaved-lead";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
   if (input.website) return NextResponse.json({ ok: true });
 
   const db = getDb();
-  if (!db) return NextResponse.json({ error: "Our form is not working right now. Please call us and we will take your request by phone." }, { status: 503 });
+  if (!db) return await unsaved(input, "the database is not set up");
 
   try {
     const made = await intakePublicRequest(db, input);
@@ -51,6 +52,20 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error("[crm] website request failed", err instanceof Error ? err.name : "error");
-    return NextResponse.json({ error: "That did not go through. Please try again, or call us and we will take it by phone." }, { status: 500 });
+    return await unsaved(input, err instanceof Error ? err.name : "an error");
   }
+}
+
+/**
+ * The request could not be saved (the database is down or not set up). It is
+ * still a lead: send the whole of it to the owner by email and text. Only when
+ * one of those was delivered is the visitor told it went through; otherwise
+ * they are asked to call, because then nobody has their request.
+ */
+async function unsaved(input: PublicRequestInput, why: string) {
+  const sent = await notifyOwner(unsavedLeadNotice(input, why));
+  if (sent.email.sent || sent.sms.sent) return NextResponse.json({ ok: true });
+  // eslint-disable-next-line no-console
+  console.error("[crm] website request lost: not saved, and no owner alert could be sent");
+  return NextResponse.json({ error: "That did not go through. Please call us and we will take your request by phone." }, { status: 503 });
 }

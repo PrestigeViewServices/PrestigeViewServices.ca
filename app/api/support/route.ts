@@ -43,6 +43,7 @@ export async function POST(request: Request) {
   // Persist if DB is configured. Email is always sent so requests are
   // never silently lost even when the DB is down.
   const db = getDb();
+  let saved = false;
   if (db) {
     try {
       await db.supportRequest.create({
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
           details: payload.details,
         },
       });
+      saved = true;
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error("Support DB write failed", err);
@@ -62,10 +64,10 @@ export async function POST(request: Request) {
     }
   }
 
-  // Owner email + text, best-effort.
-  await notifyOwner({
+  // Owner email + text. When the save above failed, this is the only copy.
+  const told = await notifyOwner({
     kind: "support",
-    subject: `Support ticket (${payload.type}): ${payload.name}`,
+    subject: `${saved ? "" : "NOT SAVED, reply to them: "}Support ticket (${payload.type}): ${payload.name}`,
     text: [
       `Name: ${payload.name}`,
       `Phone: ${payload.phone}`,
@@ -82,18 +84,18 @@ export async function POST(request: Request) {
     replyTo: payload.email,
   });
 
-  try {
-    await sendSupportEmail(parsed.data);
-  } catch (err) {
+  // A console copy, for the server logs only (it sends nothing).
+  await sendSupportEmail(parsed.data).catch(() => {});
+
+  // Not saved and nobody told: say so, and ask them to call. Telling a
+  // customer "request received" when no one has it loses the customer.
+  if (!saved && !told.email.sent && !told.sms.sent) {
     // eslint-disable-next-line no-console
-    console.error("Support email send failed", err);
-    if (!db) {
-      // DB also unavailable, bail.
-      return NextResponse.json(
-        { ok: false, error: "Could not record your request, please call us." },
-        { status: 500 }
-      );
-    }
+    console.error("[support] request lost: not saved, and no owner alert could be sent");
+    return NextResponse.json(
+      { ok: false, error: "Could not record your request, please call us." },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ ok: true });
