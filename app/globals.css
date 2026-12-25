@@ -116,11 +116,11 @@
   }
 
   .heading-display {
-    @apply font-display text-[2.75rem] sm:text-6xl lg:text-7xl font-bold tracking-[-0.03em] leading-[1.02];
+    @apply font-display text-[3.25rem] sm:text-7xl lg:text-[5.25rem] font-bold tracking-[-0.01em] leading-none;
   }
 
   .heading-section {
-    @apply font-display text-3xl sm:text-[2.6rem] font-bold tracking-[-0.02em] leading-[1.1];
+    @apply font-display text-[2.25rem] sm:text-[3.1rem] font-bold tracking-[-0.005em] leading-[1.05];
   }
 
   .text-balance {

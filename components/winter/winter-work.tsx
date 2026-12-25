@@ -114,7 +114,7 @@ export function WinterJobCard({
     <h3
       className={cn(
         "font-bold leading-snug",
-        split ? "font-display text-2xl" : "text-xl",
+        split ? "font-display text-3xl" : "text-xl",
         !image && "mt-2"
       )}
     >
@@ -290,7 +290,7 @@ export function WinterCustomJobBand({
             <Icon className="h-3.5 w-3.5" aria-hidden />
             {job.label}
           </p>
-          <h3 className="mt-3 font-display text-2xl font-bold tracking-tight text-balance sm:text-3xl">
+          <h3 className="mt-3 font-display text-3xl font-bold tracking-normal text-balance sm:text-4xl">
             {job.name}
           </h3>
           <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground">

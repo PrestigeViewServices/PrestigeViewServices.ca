@@ -86,7 +86,8 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
-        display: ["var(--font-sora)", "var(--font-inter)", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "var(--font-inter)", "system-ui", "sans-serif"],
+        crew: ["var(--font-sora)", "var(--font-inter)", "system-ui", "sans-serif"],
       },
       boxShadow: {
         glow: "0 1px 2px rgba(0,0,0,0.4)",

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Sora } from "next/font/google";
+import { Barlow_Condensed, Inter, Sora } from "next/font/google";
 import { Analytics as VercelAnalytics } from "@vercel/analytics/react";
 import { TrackPageview } from "@/components/track-pageview";
 // NOTE: auth is fully in-house (lib/admin-session.ts + lib/customer-auth.ts);
@@ -24,12 +24,24 @@ const inter = Inter({
   display: "swap",
 });
 
-// Display/heading face, geometric, premium, modern. Paired with Inter body.
+// Display/heading face: tall, narrow and bold, like lettering on a truck
+// door. Paired with Inter body.
+const display = Barlow_Condensed({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+  weight: ["500", "600", "700", "800"],
+});
+
+// The previous heading face. Only the crew screens still use it (font-crew),
+// so they look the way the crews know them. Not preloaded: public pages never
+// download it.
 const sora = Sora({
   subsets: ["latin"],
   variable: "--font-sora",
   display: "swap",
   weight: ["500", "600", "700", "800"],
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -102,7 +114,7 @@ export default function RootLayout({
   const tree = (
     <html
       lang="en"
-      className={`${inter.variable} ${sora.variable}`}
+      className={`${inter.variable} ${display.variable} ${sora.variable}`}
       suppressHydrationWarning
     >
       <body className="min-h-screen flex flex-col">

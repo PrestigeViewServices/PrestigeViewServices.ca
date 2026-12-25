@@ -34,7 +34,7 @@ function fontStack(): { body: string; display: string } {
   const styles = getComputedStyle(document.body);
   const body = styles.fontFamily || "system-ui, sans-serif";
   const display =
-    styles.getPropertyValue("--font-sora").trim() || body;
+    styles.getPropertyValue("--font-display").trim() || body;
   // The CSS var holds a bare family name; give the canvas a fallback chain.
   const displayStack = display.includes(",")
     ? display
