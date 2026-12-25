@@ -5,6 +5,7 @@ import { CheckCircle2, Gift } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -135,7 +136,14 @@ export default async function GiveawayEntryPage(props: {
         )}
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          Questions? {siteConfig.phoneDisplay} · {siteConfig.email}
+          Questions?{" "}
+          <a
+            href={`tel:${formatPhone(siteConfig.phone)}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {siteConfig.phoneDisplay}
+          </a>{" "}
+          · {siteConfig.email}
         </p>
       </div>
     </section>

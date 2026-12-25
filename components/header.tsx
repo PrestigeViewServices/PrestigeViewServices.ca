@@ -124,7 +124,11 @@ export function Header() {
               Explore
               <ChevronDown className="h-4 w-4 opacity-70" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent
+              align="start"
+              collisionPadding={8}
+              className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto [color-scheme:dark] [scrollbar-width:thin]"
+            >
               {exploreLinks.map((l) => (
                 <DropdownMenuItem key={l.href} asChild>
                   <Link href={l.href}>{l.label}</Link>
@@ -155,12 +159,12 @@ export function Header() {
 
         {/* Mobile actions */}
         <div className="flex lg:hidden items-center gap-2">
-          <Button asChild variant="ghost" size="sm" aria-label="Call us">
+          <Button asChild variant="ghost" size="sm" className="h-11" aria-label="Call us">
             <a href={phoneHref}>
               <Phone className="h-4 w-4" />
             </a>
           </Button>
-          <Button asChild size="sm">
+          <Button asChild size="sm" className="h-11">
             <Link href="/quote">Get Quote</Link>
           </Button>
           <Sheet open={open} onOpenChange={setOpen}>
@@ -173,12 +177,18 @@ export function Header() {
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-[88vw] sm:max-w-sm p-0">
-              <SheetHeader className="border-b border-surface-border">
+            {/* The panel is exactly as tall as the visible screen (dvh follows
+                mobile browser bars) and only the link list scrolls, so the
+                close button stays put and the last link is always reachable. */}
+            <SheetContent
+              side="right"
+              className="flex h-dvh w-[88vw] flex-col gap-0 p-0 sm:max-w-sm"
+            >
+              <SheetHeader className="shrink-0 border-b border-surface-border">
                 <SheetTitle className="sr-only">Navigation</SheetTitle>
                 <BrandLockup />
               </SheetHeader>
-              <div className="flex flex-col gap-1 p-4 overflow-y-auto">
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] [&>*]:shrink-0">
                 <p className="px-2 pt-2 text-xs uppercase tracking-wider text-primary">
                   Get a Quote
                 </p>

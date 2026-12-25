@@ -179,7 +179,7 @@ export default async function ServiceAreaPage(
               {area.intro}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Button asChild size="lg">
+              <Button asChild size="lg" className="h-auto min-h-12 whitespace-normal py-2 text-center">
                 <Link href={`/quote?area=${area.slug}`}>
                   Get a Free {area.name} Quote
                   <ArrowRight className="h-4 w-4" />

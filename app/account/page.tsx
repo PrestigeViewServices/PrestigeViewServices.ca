@@ -23,6 +23,7 @@ import { clubTiers, getClubSettings } from "@/lib/club-settings";
 import { ensureReferralCode, referralStats } from "@/lib/referrals";
 import { TierBadge, TierProgress } from "@/components/account/tier-progress";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -300,7 +301,14 @@ export default async function AccountDashboardPage() {
           >
             check the latest
           </Link>
-          . Or call us anytime: {siteConfig.phoneDisplay}.
+          . Or call us anytime:{" "}
+          <a
+            href={`tel:${formatPhone(siteConfig.phone)}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {siteConfig.phoneDisplay}
+          </a>
+          .
         </p>
       )}
     </div>

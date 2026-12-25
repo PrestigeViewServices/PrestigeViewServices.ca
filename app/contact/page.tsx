@@ -86,6 +86,7 @@ function ContactCard({
   sub?: string;
   href?: string;
 }) {
+  const [local, domain] = href?.startsWith("mailto:") ? value.split("@") : [];
   const inner = (
     <>
       <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary/15 text-primary shrink-0">
@@ -95,7 +96,18 @@ function ContactCard({
         <p className="text-xs uppercase tracking-wider text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 font-semibold">{value}</p>
+        <p className="mt-0.5 font-semibold">
+          {/* An email may break after the @, so it never has to widen a
+              narrow phone's page to stay on one line. */}
+          {domain ? (
+            <>
+              {local}@<wbr />
+              {domain}
+            </>
+          ) : (
+            value
+          )}
+        </p>
         {sub && (
           <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
             {sub}

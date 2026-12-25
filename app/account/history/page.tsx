@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { getMember } from "@/lib/customer-auth";
 import { CATEGORY_ACCENT, CATEGORY_LABELS, formatCents } from "@/lib/loyalty";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,14 @@ export default async function HistoryPage() {
             >
               Request your next service
             </Link>{" "}
-            or call {siteConfig.phoneDisplay}.
+            or call{" "}
+            <a
+              href={`tel:${formatPhone(siteConfig.phone)}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {siteConfig.phoneDisplay}
+            </a>
+            .
           </p>
         ) : (
           <div className="mt-3 space-y-3">

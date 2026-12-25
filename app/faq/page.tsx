@@ -6,6 +6,7 @@ import { SectionHeading } from "@/components/section-heading";
 import { SamTip } from "@/components/sam";
 import { CtaBand } from "@/components/cta-band";
 import { siteConfig } from "@/lib/site";
+import { formatPhone } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "FAQ, Every Question We Get About Property Care",
@@ -65,7 +66,14 @@ export default function FaqPage() {
         <div className="mx-auto max-w-3xl">
           <SamTip>
             Can&apos;t find your question below? Don&apos;t suffer in silence,
-            call the crew at (613) 334-5858 or use the contact page. Real
+            call the crew at{" "}
+            <a
+              href={`tel:${formatPhone(siteConfig.phone)}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {siteConfig.phoneDisplay}
+            </a>{" "}
+            or use the contact page. Real
             questions from real neighbours are how this page grows.
           </SamTip>
         </div>
