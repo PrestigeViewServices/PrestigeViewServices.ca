@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  CHRISTMAS_DAY,
   HOLIDAY_TIME_ZONE,
   HOLIDAY_WINDOW_END,
   HOLIDAY_WINDOW_START,
@@ -24,6 +25,7 @@ const EN_DASH = String.fromCharCode(0x2013);
 
 const greetingsToCheck = [
   holidayGreeting(at("2026-12-11T17:00:00Z")),
+  holidayGreeting(at("2026-12-25T17:00:00Z")),
   holidayGreeting(at("2027-01-01T17:00:00Z")),
 ];
 
@@ -107,10 +109,13 @@ test("holiday greeting: null outside the window", () => {
   }
 });
 
-test("holiday greeting: Happy Holidays through December 31", () => {
+test("holiday greeting: Happy Holidays through December 31, apart from Christmas Day", () => {
   for (const iso of [
     "2026-12-01T05:00:00Z",
-    "2026-12-25T17:00:00Z",
+    "2026-12-24T17:00:00Z",
+    "2026-12-25T04:59:00Z", // Dec 24 23:59 Toronto
+    "2026-12-26T05:00:00Z", // Dec 26 00:00 Toronto
+    "2026-12-26T17:00:00Z",
     "2027-01-01T04:59:00Z", // Dec 31 23:59 Toronto
     "2027-01-01T03:00:00Z", // already Jan 1 in UTC, still Dec 31 in Toronto
   ]) {
@@ -120,8 +125,30 @@ test("holiday greeting: Happy Holidays through December 31", () => {
     assert.match(g.headline, /^Happy Holidays\b/, iso);
     assert.match(g.chip, /^Happy Holidays\b/, iso);
     assert.match(g.bannerLine, /\*Happy Holidays\*/, iso);
-    assert.doesNotMatch(g.headline + g.message + g.bannerLine + g.chip, /New Year/, iso);
+    assert.doesNotMatch(g.headline + g.message + g.bannerLine + g.chip, /New Year|Christmas/, iso);
   }
+});
+
+test("holiday greeting: Merry Christmas on December 25, Toronto time, and only then", () => {
+  assert.deepEqual(CHRISTMAS_DAY, { month: 12, day: 25 });
+  for (const iso of [
+    "2026-12-25T05:00:00Z", // Dec 25 00:00 Toronto
+    "2026-12-25T17:00:00Z",
+    "2026-12-26T04:59:00Z", // Dec 25 23:59 Toronto
+    "2026-12-26T03:00:00Z", // already Dec 26 in UTC, still Christmas Day in Toronto
+    "2027-12-25T17:00:00Z", // comes back by itself next year
+  ]) {
+    const g = holidayGreeting(at(iso));
+    assert.ok(g, iso);
+    assert.equal(holidayVariant(at(iso)), "christmas", iso);
+    assert.equal(isHolidaySeason(at(iso)), true, iso);
+    assert.match(g.headline, /^Merry Christmas\b/, iso);
+    assert.match(g.chip, /^Merry Christmas\b/, iso);
+    assert.match(g.bannerLine, /\*Merry Christmas\*/, iso);
+    assert.doesNotMatch(g.headline + g.message + g.bannerLine + g.chip, /New Year|Happy Holidays/, iso);
+  }
+  // 03:00Z on Dec 25 is 22:00 on Dec 24 in Toronto: not yet.
+  assert.equal(holidayVariant(at("2026-12-25T03:00:00Z")), "holidays");
 });
 
 test("holiday greeting: Happy New Year on January 1 and 2", () => {
@@ -137,11 +164,11 @@ test("holiday greeting: Happy New Year on January 1 and 2", () => {
     assert.match(g.headline, /^Happy New Year\b/, iso);
     assert.match(g.chip, /^Happy New Year\b/, iso);
     assert.match(g.bannerLine, /\*Happy New Year\*/, iso);
-    assert.doesNotMatch(g.headline + g.message + g.bannerLine + g.chip, /Happy Holidays/, iso);
+    assert.doesNotMatch(g.headline + g.message + g.bannerLine + g.chip, /Happy Holidays|Christmas/, iso);
   }
 });
 
-test("holiday greeting: every field is filled in, in both variants", () => {
+test("holiday greeting: every field is filled in, in every variant", () => {
   for (const g of greetingsToCheck) {
     assert.ok(g);
     assert.deepEqual(Object.keys(g).sort(), ["bannerLine", "chip", "headline", "message", "signoff"]);
@@ -168,7 +195,9 @@ test("holiday greeting: copy rules hold (no em dash, no internal names, no price
       assert.equal(value.includes(EN_DASH), false, `${field}: en dash`);
       assert.doesNotMatch(value, /LawnPros|ClearView|SnowLand/i, `${field}: internal name`);
       assert.doesNotMatch(value, /[$%]|\bdiscount|\bsale\b|\boff\b/i, `${field}: price or promotion`);
-      assert.doesNotMatch(value, /christmas|xmas|hanukkah|kwanzaa/i, `${field}: keep it inclusive`);
+      // Christmas Day is the one day the copy names a holiday (the owner's call).
+      const named = g.headline.startsWith("Merry Christmas") ? /xmas|hanukkah|kwanzaa/i : /christmas|xmas|hanukkah|kwanzaa/i;
+      assert.doesNotMatch(value, named, `${field}: keep it inclusive`);
       assert.doesNotMatch(value, /\bneighbor|\bcolor\b/i, `${field}: Canadian spelling`);
     }
   }

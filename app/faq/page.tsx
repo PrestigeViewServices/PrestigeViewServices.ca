@@ -55,6 +55,7 @@ export default function FaqPage() {
 
       <section className="container-max pt-14 sm:pt-20 pb-4">
         <SectionHeading
+          as="h1"
           eyebrow="Ask Us Anything"
           title="Every Question, One Page"
           description="Everything Ottawa Valley homeowners ask us, from cut heights to snow triggers, answered the way we'd answer on your doorstep."

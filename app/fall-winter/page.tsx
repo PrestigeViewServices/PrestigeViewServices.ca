@@ -16,6 +16,7 @@ import { QuoteCtaCard } from "@/components/home/quote-cta-card";
 import { QuotePhoto } from "@/components/quote-photo";
 import { EquipmentByTown } from "@/components/winter/equipment-by-town";
 import { siteConfig } from "@/lib/site";
+import { openGraphFor } from "@/lib/seo";
 import { formatPhone } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -23,13 +24,12 @@ export const metadata: Metadata = {
   description:
     "Fall cleanups and gutter cleaning before the freeze, then seasonal snow removal all winter, with tractors on every route in Pembroke and Petawawa. Book before the routes fill.",
   alternates: { canonical: "/fall-winter" },
-  openGraph: {
+  openGraph: openGraphFor({
+    path: "/fall-winter",
     title: "Get Your Property Ready for Fall & Winter | Prestige View Services",
     description:
       "Fall cleanups, gutters, and seasonal snow passes from one veteran-operated Ottawa Valley crew. Free quotes in one business day.",
-    url: "/fall-winter",
-    type: "website",
-  },
+  }),
 };
 
 /**

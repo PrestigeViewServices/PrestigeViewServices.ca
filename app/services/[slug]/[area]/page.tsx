@@ -9,6 +9,7 @@ import {
   serviceAreas,
   getServiceArea,
   serviceOfferedInArea,
+  areasListedForService,
   isSnowService,
 } from "@/lib/content/service-areas";
 import { getGalleryForService } from "@/lib/content/work-categories";
@@ -29,6 +30,11 @@ import {
   ambienceForService,
 } from "@/components/service-ambience";
 import { siteConfig } from "@/lib/site";
+import {
+  BUSINESS_REF,
+  openGraphFor,
+  serviceTownDescription,
+} from "@/lib/seo";
 
 type Params = { slug: string; area: string };
 
@@ -61,23 +67,21 @@ export async function generateMetadata(
   if (!service || !area) return {};
   const local = getLocalCopy(service.slug, area.slug);
   const title = `${service.name} in ${area.name}, ${area.region}`;
-  // Unique per-combo description: lead with the page's own local copy when
-  // it exists so no two combo pages share a meta description.
-  const localHook = local?.intro[0]?.split(". ").slice(0, 1).join(". ");
-  const description = localHook
-    ? `${localHook}. Free quote within one business day.`.slice(0, 155)
-    : `${service.shortDescription} Local ${service.name.toLowerCase()} crew serving ${area.name} and the surrounding Ottawa Valley, free quote within one business day.`;
+  // Unique per-combo description: leads with the page's own local copy when
+  // it exists so no two combo pages share one, and always names the service
+  // and the town inside 155 characters (see serviceTownDescription).
+  const description = serviceTownDescription({
+    serviceName: service.name,
+    areaName: area.name,
+    shortDescription: service.shortDescription,
+    localIntro: local?.intro[0],
+  });
+  const path = `/services/${service.slug}/${area.slug}`;
   return {
     title,
     description,
-    alternates: {
-      canonical: `/services/${service.slug}/${area.slug}`,
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteConfig.url}/services/${service.slug}/${area.slug}`,
-    },
+    alternates: { canonical: path },
+    openGraph: openGraphFor({ path, title, description }),
   };
 }
 
@@ -106,10 +110,11 @@ export default async function ServiceAreaCombinationPage(
     .filter((s): s is NonNullable<typeof s> => Boolean(s))
     .slice(0, 4);
 
-  // Other areas this service is popular in (so /services/[slug]/[area]
-  // pages cross-link laterally to each other).
-  const otherAreasForService = serviceAreas
-    .filter((a) => a.slug !== area.slug && a.topServices.includes(service.slug))
+  // Other towns listed for this service (so /services/[slug]/[area] pages
+  // cross-link laterally to each other). Snow lists every snow town, so the
+  // Petawawa and Pembroke snow pages link to each other.
+  const otherAreasForService = areasListedForService(service.slug)
+    .filter((a) => a.slug !== area.slug)
     .slice(0, 6);
 
   const jsonLd = [
@@ -120,12 +125,8 @@ export default async function ServiceAreaCombinationPage(
       name: `${service.name} in ${area.name}`,
       description: service.shortDescription,
       serviceType: service.name,
-      provider: {
-        "@type": "LocalBusiness",
-        name: siteConfig.name,
-        url: siteConfig.url,
-        telephone: siteConfig.phone,
-      },
+      // The business is declared once, in app/layout.tsx.
+      provider: BUSINESS_REF,
       areaServed: {
         "@type": "City",
         name: area.name,

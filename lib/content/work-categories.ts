@@ -495,6 +495,13 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
+        src: "/images/gallery/snow-removal/snowblower-chute-arc-night-route-marker.webp",
+        alt: "Rear snowblower on a PVS tractor throwing an arc of snow at night, beside a PVS route marker",
+        caption: "Arc of snow · night pass",
+        width: 1500,
+        height: 2000,
+      },
+      {
         src: "/images/gallery/snow-removal/tractor-driveway-dawn-parked-suv.webp",
         alt: "PVS tractor working a driveway at dawn beside a parked, snow-covered SUV",
         caption: "Working around parked vehicles",
@@ -505,6 +512,13 @@ export const workCategories: WorkCategory[] = [
         src: "/images/gallery/snow-removal/aerial-tractor-leaving-cleared-driveway.webp",
         alt: "Drone view of a PVS tractor pulling out of a freshly cleared driveway onto the road",
         caption: "From above · driveway done",
+        width: 1125,
+        height: 2000,
+      },
+      {
+        src: "/images/gallery/snow-removal/tractor-side-night-beacon-phone-number.webp",
+        alt: "Side view of a PVS tractor at night with its beacon and work lights on, the company phone number across the top of the cab and the driver at the wheel",
+        caption: "Up close · beacon lit",
         width: 1125,
         height: 2000,
       },
@@ -530,6 +544,13 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
+        src: "/images/gallery/snow-removal/tractor-snowblowing-night-driver-cab.webp",
+        alt: "PVS tractor blowing snow at night, seen from the side with the driver in the cab and a PVS route marker beside the blower",
+        caption: "Driver in the cab · snow flying",
+        width: 1500,
+        height: 2000,
+      },
+      {
         src: "/images/gallery/snow-removal/aerial-tractor-townhome-driveways.webp",
         alt: "Drone view straight down on a PVS tractor clearing a row of townhome driveways",
         caption: "Townhome row · from above",
@@ -544,9 +565,23 @@ export const workCategories: WorkCategory[] = [
         height: 1915,
       },
       {
+        src: "/images/gallery/snow-removal/tractor-night-holiday-lights-house.webp",
+        alt: "PVS tractor with a rear snowblower at night in front of a house strung with coloured holiday lights, two snow-covered trucks parked in the driveway",
+        caption: "Night route · holiday lights",
+        width: 1500,
+        height: 2000,
+      },
+      {
         src: "/images/gallery/snow-removal/cleared-driveway-sunny-new-build.webp",
         alt: "Wide driveway cleared to the garage doors of a newer home under a bright winter sky",
         caption: "After the pass · clean edges",
+        width: 1500,
+        height: 2000,
+      },
+      {
+        src: "/images/gallery/snow-removal/tractor-driveway-night-phone-marker.webp",
+        alt: "PVS tractor with its lights on in a driveway at night, beside a PVS marker printed with the company phone number, a house behind",
+        caption: "Lights on · marker at the edge",
         width: 1500,
         height: 2000,
       },
@@ -563,6 +598,13 @@ export const workCategories: WorkCategory[] = [
         caption: "Tree-lined driveway · from above",
         width: 1440,
         height: 981,
+      },
+      {
+        src: "/images/gallery/snow-removal/tractor-night-work-lights-snowy-trees.webp",
+        alt: "PVS tractor with its work lights on under snow-covered trees at night, PVS route markers at the edge of the driveway",
+        caption: "Work lights on · snowy trees",
+        width: 1125,
+        height: 2000,
       },
       {
         src: "/images/gallery/snow-removal/cleared-driveway-night-stone-garage.webp",
@@ -586,6 +628,13 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
+        src: "/images/gallery/snow-removal/tractor-rear-snowblower-night-white-doors.webp",
+        alt: "PVS tractor with a rear snowblower beside a building with white double doors at night, fresh snow on the ground",
+        caption: "Tight to the doors · after dark",
+        width: 1125,
+        height: 2000,
+      },
+      {
         src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
         alt: "PVS tractor snow-blowing a residential driveway at sunrise after an overnight storm in Petawawa",
         caption: "Sunrise clearing · storm done",
@@ -598,6 +647,13 @@ export const workCategories: WorkCategory[] = [
         caption: "Driveway open · bluebird day",
         width: 1350,
         height: 1800,
+      },
+      {
+        src: "/images/gallery/snow-removal/tractor-snowblowing-night-route-marker.webp",
+        alt: "PVS route marker standing in a snowbank at night with a PVS tractor blowing snow behind it",
+        caption: "Route marker · snow in the air",
+        width: 1125,
+        height: 2000,
       },
       {
         src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",

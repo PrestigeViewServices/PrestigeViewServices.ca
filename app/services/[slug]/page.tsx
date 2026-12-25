@@ -7,7 +7,10 @@ import { services, getService } from "@/lib/content/services";
 import type { DivisionSlug } from "@/lib/content/divisions";
 import { getServiceCopy } from "@/lib/content/service-copy";
 import { getOffer } from "@/lib/content/offers";
-import { serviceAreas } from "@/lib/content/service-areas";
+import {
+  areasListedForService,
+  serviceInAreaHref,
+} from "@/lib/content/service-areas";
 import { getGalleryForService } from "@/lib/content/work-categories";
 import { serviceFaqs } from "@/lib/content/faq";
 import { SectionHeading } from "@/components/section-heading";
@@ -23,6 +26,7 @@ import { EquipmentByTown } from "@/components/winter/equipment-by-town";
 import { LiveFleetMapSection } from "@/components/winter/live-fleet-map";
 import { PortalStrip } from "@/components/winter/portal-showcase";
 import { siteConfig } from "@/lib/site";
+import { BUSINESS_REF, openGraphFor } from "@/lib/seo";
 
 type Params = { slug: string };
 
@@ -50,11 +54,11 @@ export async function generateMetadata(
     title,
     description,
     alternates: { canonical: `/services/${service.slug}` },
-    openGraph: {
+    openGraph: openGraphFor({
+      path: `/services/${service.slug}`,
       title: `${service.name} · ${siteConfig.shortName}`,
       description,
-      url: `${siteConfig.url}/services/${service.slug}`,
-    },
+    }),
   };
 }
 
@@ -80,11 +84,11 @@ export default async function ServiceDetailPage(
     .map((slug) => getService(slug))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
-  // Service areas that prioritize THIS service, surfaces the local pages
-  // and gives Google a strong "service in city" cross-link signal.
-  const relevantAreas = serviceAreas.filter((a) =>
-    a.topServices.includes(service.slug)
-  );
+  // Towns to list for THIS service. Each one links to its service + town
+  // page, which gives Google a strong "service in city" cross-link signal.
+  // Snow services list every town where snow is offered, see
+  // areasListedForService.
+  const relevantAreas = areasListedForService(service.slug);
 
   // Photos for the inline strip + "View full gallery" CTA. Resolves the
   // service's own gallery first, then falls back to a related category so
@@ -101,12 +105,8 @@ export default async function ServiceDetailPage(
       name: service.name,
       description: service.shortDescription,
       serviceType: service.name,
-      provider: {
-        "@type": "LocalBusiness",
-        name: siteConfig.name,
-        url: siteConfig.url,
-        telephone: siteConfig.phone,
-      },
+      // The business is declared once, in app/layout.tsx.
+      provider: BUSINESS_REF,
       areaServed:
         service.division === "snowland"
           ? [
@@ -487,14 +487,18 @@ export default async function ServiceDetailPage(
           <SectionHeading
             eyebrow="Where We Serve"
             title={`${service.name} Across the Ottawa Valley`}
-            description={`PVS books ${service.name.toLowerCase()} jobs in these Valley towns most often.`}
+            description={
+              service.division === "snowland"
+                ? "Snow routes run in Pembroke and Petawawa. Other Valley towns are not on snow routes yet."
+                : `PVS books ${service.name.toLowerCase()} jobs in these Valley towns most often.`
+            }
             align="left"
           />
           <ul className="mt-6 flex flex-wrap gap-2">
             {relevantAreas.map((a) => (
               <li key={a.slug}>
                 <Link
-                  href={`/service-areas/${a.slug}`}
+                  href={serviceInAreaHref(service.slug, a)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-surface/60 px-4 py-2 text-sm hover:bg-surface transition-colors"
                 >
                   <MapPin className="h-3.5 w-3.5 text-primary" />

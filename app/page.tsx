@@ -26,6 +26,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { homeFaqs } from "@/lib/content/faq";
 import { getSiteContent } from "@/lib/site-content";
 import { holidayGreeting } from "@/lib/content/holiday";
+import { openGraphFor } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title:
@@ -33,14 +34,13 @@ export const metadata: Metadata = {
   description:
     "Snow removal by tractor in Petawawa & Pembroke, plus junk removal and property cleanouts all winter. Live tractor map. Free quote in one business day.",
   alternates: { canonical: "/" },
-  openGraph: {
+  openGraph: openGraphFor({
+    path: "/",
     title:
       "Seasonal Snow Removal, Petawawa & Pembroke | Prestige View Services",
     description:
       "Seasonal snow removal, junk removal and property cleanouts from one local, veteran-operated crew. Military & veteran discount. Free quotes in one business day.",
-    url: "/",
-    type: "website",
-  },
+  }),
 };
 
 // Owner-edited content (hero, banner, offers, the 5% account push) must

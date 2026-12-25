@@ -16,6 +16,7 @@ import {
   divisionLabel,
 } from "@/lib/content/careers";
 import { siteConfig } from "@/lib/site";
+import { BUSINESS_ID } from "@/lib/seo";
 import { DivisionBadge } from "@/components/careers/division-badge";
 import { ApplicationQuestionnaire } from "@/components/careers/application-questionnaire";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ export default async function RoleDetailPage(props: { params: Promise<Params> })
     employmentType: employmentTypeFor(role.type),
     hiringOrganization: {
       "@type": "Organization",
+      "@id": BUSINESS_ID,
       name: siteConfig.name,
       sameAs: siteConfig.url,
     },

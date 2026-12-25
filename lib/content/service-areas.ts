@@ -63,6 +63,20 @@ export function serviceOfferedInArea(
   return area.snowStatus !== undefined;
 }
 
+/**
+ * Where a "{Service} in {Town}" link should go: the dedicated service + town
+ * page when that route exists for the pair, otherwise the general service
+ * page. Keeps link text and link target saying the same thing.
+ */
+export function serviceInAreaHref(
+  serviceSlug: string,
+  area: ServiceArea
+): string {
+  return serviceOfferedInArea(serviceSlug, area)
+    ? `/services/${serviceSlug}/${area.slug}`
+    : `/services/${serviceSlug}`;
+}
+
 export const serviceAreas: ServiceArea[] = [
   {
     slug: "petawawa",
@@ -407,4 +421,20 @@ export const serviceAreas: ServiceArea[] = [
 
 export function getServiceArea(slug: string): ServiceArea | undefined {
   return serviceAreas.find((a) => a.slug === slug);
+}
+
+/**
+ * Towns listed on a service's own page as "{Service} in {Town}" links.
+ *
+ * Snow services list every town where snow is offered. Filtering snow by
+ * `topServices` hid Pembroke, because snow is offered there without being
+ * one of its most-booked services. Every other service keeps listing the
+ * towns that book it most.
+ */
+export function areasListedForService(serviceSlug: string): ServiceArea[] {
+  return serviceAreas.filter((a) =>
+    isSnowService(serviceSlug)
+      ? serviceOfferedInArea(serviceSlug, a)
+      : a.topServices.includes(serviceSlug)
+  );
 }
