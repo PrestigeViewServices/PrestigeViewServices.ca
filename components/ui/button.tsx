@@ -9,11 +9,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-gradient-primary text-white shadow-[0_8px_24px_-8px_rgba(59,130,246,0.5)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0",
+          "bg-gradient-primary text-white hover:brightness-110 active:brightness-95",
         lawn:
-          "bg-gradient-lawn text-white shadow-[0_8px_24px_-8px_rgba(34,197,94,0.5)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0",
+          "bg-gradient-lawn text-white hover:brightness-110 active:brightness-95",
         snowland:
-          "bg-gradient-snowland text-white shadow-[0_8px_24px_-8px_rgba(56,189,248,0.5)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0",
+          "bg-gradient-snowland text-white hover:brightness-110 active:brightness-95",
         outline:
           "border border-surface-border bg-transparent text-foreground hover:bg-surface hover:border-white/20",
         ghost:

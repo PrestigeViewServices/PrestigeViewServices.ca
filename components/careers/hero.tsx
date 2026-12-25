@@ -28,7 +28,7 @@ export function CareersHero() {
           className="heading-display text-balance mx-auto max-w-3xl"
         >
           Join the Team.{" "}
-          <span className="bg-gradient-primary bg-clip-text text-transparent">
+          <span className="text-primary">
             Build a Career.
           </span>
         </motion.h1>
