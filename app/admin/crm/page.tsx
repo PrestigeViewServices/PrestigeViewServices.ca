@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { ago, money } from "@/lib/crm/format";
 import { inboxCounts } from "@/lib/crm/inbox";
 import { billableByClient, receivables } from "@/lib/crm/invoices";
@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
 
 export default async function CrmHomePage() {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

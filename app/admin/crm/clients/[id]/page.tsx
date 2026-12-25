@@ -46,7 +46,7 @@ import {
 import { adjustCreditAction, cancelHubLinksAction, createInvoiceAction, invoiceVisitsAction, recordPaymentAction, removeCardAction } from "@/app/admin/crm/invoice-actions";
 import { openThreadAction } from "@/app/admin/crm/message-actions";
 import { createQuoteAction } from "@/app/admin/crm/quote-actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { mergeServices, servicesClientHas, servicesInJobberWork, servicesToOffer } from "@/lib/crm/cross-sell";
 import { SMS_CONSENT_LABEL, STATUS_LABEL, clientName, type ClientStatus, type SmsConsent } from "@/lib/crm/client-shared";
@@ -87,6 +87,7 @@ export default async function ClientPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;

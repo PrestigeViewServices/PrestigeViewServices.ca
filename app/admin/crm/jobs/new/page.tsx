@@ -10,11 +10,13 @@ import { clientName } from "@/lib/crm/client-shared";
 import { oneLineAddress } from "@/lib/crm/format";
 import { presetChoices } from "@/lib/crm/presets";
 import { createJobAction } from "../../job-actions";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New job" };
 
 export default async function NewJobPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

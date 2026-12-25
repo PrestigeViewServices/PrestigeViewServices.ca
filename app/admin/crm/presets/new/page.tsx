@@ -3,12 +3,13 @@ import { getDb } from "@/lib/db";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { PresetEditor } from "@/components/admin/crm/preset-editor";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New job preset" };
 
 export default async function NewPresetPage() {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const [actor, catalog] = await Promise.all([

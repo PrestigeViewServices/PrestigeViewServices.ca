@@ -9,6 +9,7 @@ import { day, dayTime, money } from "@/lib/crm/format";
 import { METHOD_LABEL } from "@/lib/crm/invoice-shared";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { addDays, monthLabel, monthStart } from "@/lib/crm/schedule-shared";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Payments" };
@@ -17,6 +18,7 @@ const SHOWS = ["money", "refunds", "credit", "all"] as const;
 type Show = (typeof SHOWS)[number];
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

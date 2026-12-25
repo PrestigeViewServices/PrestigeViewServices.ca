@@ -22,6 +22,7 @@ import { sendToDispatchAction } from "../dispatch-actions";
 import { dispatchGate, refreshDispatchStatusFor } from "@/lib/crm/dispatch-tasks";
 import { appPeopleLabel } from "@/lib/crm/dispatch-tasks-shared";
 import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Schedule" };
@@ -36,6 +37,7 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]["key"];
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

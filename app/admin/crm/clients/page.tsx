@@ -8,7 +8,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { ClientFilterBar } from "@/components/admin/crm/client-filter-bar";
 import { STATUS_BADGE, btnGhost, chip, chipOn, input } from "@/components/admin/crm/styles";
 import { deleteViewAction, saveViewAction } from "@/app/admin/crm/actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import {
   CLIENT_PAGE_SIZE,
   STATUS_LABEL,
@@ -33,6 +33,7 @@ const BUILT_IN_VIEWS = [
 ];
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

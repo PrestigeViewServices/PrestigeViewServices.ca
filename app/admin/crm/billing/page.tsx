@@ -7,7 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { CopyLink } from "@/components/admin/crm/copy-link";
 import { OwnerOnly } from "@/components/admin/crm/owner-only";
 import { btnDanger, hint, input, label, textarea } from "@/components/admin/crm/styles";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { dayTime } from "@/lib/crm/format";
 import { billingSettings, jobberLastInvoiceNumber } from "@/lib/crm/invoices";
 import { siteOrigin } from "@/lib/crm/links";
@@ -33,6 +33,7 @@ const QBO_NOTE: Record<string, { ok: boolean; text: string }> = {
 };
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

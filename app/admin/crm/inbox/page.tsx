@@ -5,7 +5,7 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { AutoRefresh } from "@/components/admin/game-plan/auto-refresh";
 import { Badge, PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { chip, chipOn } from "@/components/admin/crm/styles";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { clientName } from "@/lib/crm/client-shared";
 import { ago } from "@/lib/crm/format";
 import { inboxCounts } from "@/lib/crm/inbox";
@@ -19,6 +19,7 @@ export const metadata = { title: "Inbox" };
 
 /** Every conversation with a client: their texts, your replies and staff notes. */
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

@@ -8,11 +8,13 @@ import { hint } from "@/components/admin/crm/styles";
 import { clientName } from "@/lib/crm/client-shared";
 import { billableByClient } from "@/lib/crm/invoices";
 import { dayShort } from "@/lib/crm/schedule-shared";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Batch invoicing" };
 
 export default async function BatchInvoicePage() {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const groups = await billableByClient(db);

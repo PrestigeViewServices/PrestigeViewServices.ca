@@ -21,7 +21,7 @@ import {
   setQuotePhotoVisibleAction,
 } from "@/app/admin/crm/quote-actions";
 import { deleteAttachmentAction } from "@/app/admin/crm/actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { day, dayTime, money, oneLineAddress } from "@/lib/crm/format";
@@ -45,6 +45,7 @@ const OUTBOX_BADGE: Record<string, string> = {
 };
 
 export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;

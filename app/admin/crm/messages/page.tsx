@@ -7,7 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { TemplateEditor } from "@/components/admin/crm/template-editor";
 import { btnGhost, chip, chipOn, hint, input, label, textarea } from "@/components/admin/crm/styles";
 import { automationAction, deleteRuleAction, deleteSavedReplyAction, reminderTimingAction, saveReviewAction, saveRuleAction, saveSavedReplyAction } from "@/app/admin/crm/message-actions";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { siteOrigin } from "@/lib/crm/links";
 import {
   AUTOMATION_HELP,
@@ -36,6 +36,7 @@ const OFF = "border-white/10 bg-white/[0.04] text-slate-400";
 
 /** What the CRM sends by itself, when, and in what words. Owners change it; office staff can read it. */
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const actor = await getCrmActor();

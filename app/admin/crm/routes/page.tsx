@@ -8,7 +8,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { RouteList, type RouteStop } from "@/components/admin/crm/route-list";
 import { chip, chipOn, hint, input } from "@/components/admin/crm/styles";
 import { TileMap } from "@/components/admin/crm/tile-map";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { clientName } from "@/lib/crm/client-shared";
 import { money, oneLineAddress } from "@/lib/crm/format";
 import { torontoDay } from "@/lib/crm/quote-shared";
@@ -20,6 +20,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Routes" };
 
 export default async function RoutesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

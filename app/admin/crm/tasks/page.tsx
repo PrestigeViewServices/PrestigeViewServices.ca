@@ -5,7 +5,7 @@ import { NotConfigured } from "@/components/admin/not-configured";
 import { PageHeader, Panel, adminBtn } from "@/components/admin/page-header";
 import { TaskList } from "@/components/admin/crm/task-list";
 import { chip, chipOn } from "@/components/admin/crm/styles";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { clientName } from "@/lib/crm/client-shared";
 import { torontoDay } from "@/lib/crm/quote-shared";
 import { countTasks, sortTasks, taskState, type TaskState } from "@/lib/crm/task-shared";
@@ -28,6 +28,7 @@ const GROUPS: { state: TaskState; title: string }[] = [
 ];
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

@@ -10,6 +10,7 @@ import { CATEGORY_BADGE, torontoDay } from "@/lib/crm/quote-shared";
 import { whoLabel } from "@/lib/crm/people-shared";
 import { DIVISIONS, DIVISION_LABEL, JOB_BADGE, JOB_STATUS_LABEL, VISIT_OPEN, dayShort, recurrenceLabel } from "@/lib/crm/schedule-shared";
 import { moduleSource } from "@/lib/crm/settings";
+import { requireCrm } from "@/lib/crm/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Jobs" };
@@ -24,6 +25,7 @@ const TABS = [
 ] as const;
 
 export default async function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const sp = await searchParams;

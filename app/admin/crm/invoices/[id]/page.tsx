@@ -10,7 +10,7 @@ import { ActivityList } from "@/components/admin/crm/activity-list";
 import { CopyLink } from "@/components/admin/crm/copy-link";
 import { InvoiceEditor } from "@/components/admin/crm/invoice-editor";
 import { btnDanger, btnGhost, hint, input, label } from "@/components/admin/crm/styles";
-import { getCrmActor } from "@/lib/crm/access";
+import { getCrmActor, requireCrm } from "@/lib/crm/access";
 import { activityFor } from "@/lib/crm/activity";
 import { clientName } from "@/lib/crm/client-shared";
 import { day, dayTime, money } from "@/lib/crm/format";
@@ -33,6 +33,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice" };
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCrm();
   const db = getDb();
   if (!db) return <NotConfigured service="Database" reason="The CRM needs the database." envVars={["DATABASE_URL"]} />;
   const { id } = await params;
