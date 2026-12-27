@@ -397,6 +397,11 @@ test("photos: the new pages show only photos on the cleared list, never a privat
       assert.equal(m[1], "/images/logo.png", `${file} names a photo file: pick it from the cleared list instead`);
     }
   }
+  assert.deepEqual(
+    photosForPlan(photoPlanFor("snow-removal")!, SITE_PHOTOS.aerialDriveway).photos.map((p) => p.id).slice(0, 2),
+    ["tractor-snowblowing-dawn-residential", "night-snow-plume-tractor"],
+    "the chosen photos come first"
+  );
   for (const s of services) {
     const plan = photoPlanFor(s.slug);
     assert.ok(plan, `${s.slug} has photos`);
