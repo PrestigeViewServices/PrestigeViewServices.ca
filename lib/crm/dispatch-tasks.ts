@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { callBridge, dispatchBridgeConfig, type BridgeConfig } from "../dispatch-bridge";
 import { logCrm, type Actor } from "./activity";
+import { crmOn } from "./enabled";
 import { torontoDay } from "./quote-shared";
 import { getSetting, moduleSource, setSetting } from "./settings";
 import {
@@ -49,9 +50,10 @@ export const SETTING_SWITCH = "dispatch.tasks";
 export const SETTING_PEOPLE = "dispatch.people";
 const PEOPLE_TTL_MS = 5 * 60_000;
 
-const resolveCfg = (opts: BridgeOpts) => (opts.cfg === undefined ? dispatchBridgeConfig() : opts.cfg);
+/** No connection at all while the CRM is off: every function below then does nothing and marks nothing. */
+const resolveCfg = (opts: BridgeOpts) => (!crmOn() ? null : opts.cfg === undefined ? dispatchBridgeConfig() : opts.cfg);
 
-export async function dispatchGate(db: Db, cfg: BridgeConfig | null = dispatchBridgeConfig()): Promise<DispatchGate> {
+export async function dispatchGate(db: Db, cfg: BridgeConfig | null = resolveCfg({})): Promise<DispatchGate> {
   if (!cfg) return { configured: false, switchOn: false, jobsOnCrm: false };
   const [sw, jobs] = await Promise.all([getSetting<string>(db, SETTING_SWITCH, "off"), moduleSource(db, "jobs")]);
   return { configured: true, switchOn: sw === "on", jobsOnCrm: jobs === "crm" };

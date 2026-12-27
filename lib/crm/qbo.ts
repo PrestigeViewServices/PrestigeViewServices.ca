@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import type { PrismaClient } from "@prisma/client";
 import { recordNotification } from "@/lib/admin-notifications";
 import { clientName } from "./client-shared";
+import { crmOn } from "./enabled";
 import { siteOrigin } from "./links";
 import { getSetting, setSetting } from "./settings";
 
@@ -265,6 +266,7 @@ async function ensureQboCustomer(db: Db, s: Session, customerId: string): Promis
  */
 export async function syncQbo(db: Db, opts: { limit?: number; fetcher?: Fetcher; force?: boolean } = {}): Promise<SyncResult> {
   const out: SyncResult = { on: false, customers: 0, invoices: 0, payments: 0, voided: 0, errors: 0 };
+  if (!crmOn()) return { ...out, note: "The CRM is switched off" };
   const status = await qboStatus(db);
   if (!status.settings.on && !opts.force) return out;
   if (!status.ready) return { ...out, note: "QuickBooks is not connected or the item and tax codes are not chosen" };

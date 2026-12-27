@@ -1,3 +1,4 @@
+import "./fixtures/crm-on";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DRIVEWAY_TIER_DEFS } from "../lib/content/winter-packages";
