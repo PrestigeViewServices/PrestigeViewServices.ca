@@ -34,7 +34,7 @@ export default function V2ServicesPage() {
                 <p className="mt-2 text-pvs-text-muted">{group.blurb}</p>
                 <SitePhoto photo={group.photo} shape="mt-4 aspect-[4/3]" focus={group.focus} sizes="(min-width: 1024px) 320px, 100vw" />
               </div>
-              <ul className="min-w-0 divide-y divide-pvs-navy-700 border-y border-pvs-navy-700">
+              <ul className="min-w-0 self-start divide-y divide-pvs-navy-700 border-y border-pvs-navy-700">
                 {list.map((s) => (
                   <li key={s.slug}>
                     <Link href={`/services/${s.slug}`} className="pvs-press group flex min-h-16 flex-col justify-center py-3 hover:bg-pvs-navy-900">

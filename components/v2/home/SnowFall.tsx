@@ -9,7 +9,8 @@ import { isSnowingNow } from "@/lib/v2/season";
  * snowing right now in Petawawa or Pembroke.
  *
  * - It is asked for after the page has loaded, so it never slows the page.
- * - It sits on top of the scene without taking any room, so nothing moves.
+ * - It sits on top of the scene (and under the words) without taking any room, so nothing moves.
+ *   The z-index is needed: the scene is a flex item with an order, which would otherwise paint over it.
  * - With "reduce motion" switched on, no flakes are drawn at all.
  * - `force` is for the owner's preview only (the page decides who may use it).
  */
@@ -44,7 +45,7 @@ export function SnowFall({ force = false }: { force?: boolean }) {
 
   if (!snowing) return null;
   return (
-    <div aria-hidden className="pvs-v2-snow pointer-events-none absolute inset-0 overflow-hidden" data-snow="on">
+    <div aria-hidden className="pvs-v2-snow pointer-events-none absolute inset-0 z-[1] overflow-hidden" data-snow="on">
       <style>{`
         @keyframes pvs-v2-snowfall {
           from { transform: translate3d(0, -12%, 0); }

@@ -34,11 +34,11 @@ const SCENE_LABEL: Record<string, string> = {
 };
 
 const STRIP: { photo: SitePhotoKey; shape: string; focus?: string }[] = [
-  { photo: "aerialDriveway", shape: "aspect-[4/3] sm:col-span-2 sm:aspect-[16/9]" },
-  { photo: "nightPlume", shape: "aspect-[4/3] sm:aspect-auto sm:h-full", focus: "object-[50%_55%]" },
-  { photo: "crew", shape: "aspect-[4/3]", focus: "object-[50%_45%]" },
-  { photo: "tractorLineup", shape: "aspect-[4/3]", focus: "object-[50%_62%]" },
-  { photo: "aerialStreet", shape: "aspect-[4/3]", focus: "object-[50%_25%]" },
+  { photo: "aerialDriveway", shape: "col-span-2 aspect-[4/3] sm:aspect-[16/9]" },
+  { photo: "nightPlume", shape: "aspect-square sm:aspect-auto sm:h-full", focus: "object-[60%_55%]" },
+  { photo: "crew", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_45%]" },
+  { photo: "tractorLineup", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_62%]" },
+  { photo: "aerialStreet", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_25%]" },
 ];
 
 export default async function V2HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -114,14 +114,14 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
 
       {/* 2. Real work, straight away. */}
       <Section className="!pb-4" aria-label="Photos of PVS at work">
-        <div className="grid gap-3 sm:grid-cols-3 sm:grid-rows-[auto_auto]">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:grid-rows-[auto_auto]">
           {STRIP.map((item, i) => (
             <SitePhoto
               key={item.photo}
               photo={item.photo}
               shape={item.shape}
               focus={item.focus}
-              sizes={i === 0 ? "(min-width: 1200px) 790px, (min-width: 640px) 66vw, 100vw" : "(min-width: 1200px) 390px, (min-width: 640px) 33vw, 100vw"}
+              sizes={i === 0 ? "(min-width: 1200px) 790px, (min-width: 640px) 66vw, 100vw" : "(min-width: 1200px) 390px, (min-width: 640px) 33vw, 50vw"}
               className={i === 1 ? "sm:row-span-1" : undefined}
             />
           ))}
@@ -200,7 +200,7 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
       </Section>
 
       {/* 6. Before and after: one real pair, the same window. */}
-      <Section title="Same window. One visit apart." intro="A window and the siding around it, before and after a PVS wash.">
+      <Section title="The same window, before and after" intro="One window and the siding around it, before and after a wash.">
         <div className="grid gap-3 sm:grid-cols-2">
           {(["windowBefore", "windowAfter"] as const).map((key) => (
             <figure key={key} className="min-w-0">
