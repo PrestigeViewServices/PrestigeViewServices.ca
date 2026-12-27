@@ -9,12 +9,6 @@
 Photos/
 
 # ---------------------------------------------------------------------------
-# Photos held back from the public site (house numbers, plates, client signs)
-# See private-photos/README.md
-# ---------------------------------------------------------------------------
-private-photos/
-
-# ---------------------------------------------------------------------------
 # Stray camera video files left at the project root (~180 MB)
 # ---------------------------------------------------------------------------
 *.mov

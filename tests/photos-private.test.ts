@@ -3,17 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  PRIVATE_PHOTOS,
-  PRIVATE_PHOTO_PATHS,
-  PRIVATE_PHOTO_REASONS,
-} from "../lib/photos-private";
+import { PRIVATE_PHOTO_PATHS } from "../lib/photos-private";
 
 /**
- * Photos that show a house number, a plate, customer stops or a client's
- * sign must not be on the public site. This file is the gate:
+ * Photos the owner holds back must not be on the public site or in this
+ * repository. This file is the gate:
  *
- * 1. none of them is under public/ (so no public URL serves it),
+ * 1. none of them is anywhere in the project (so no public URL serves it),
  * 2. no file in app/, components/ or lib/ names one,
  * 3. no content list builds one of the names at run time (a list written
  *    as "job-01 to job-14" names files that no search for the name finds),
@@ -23,7 +19,10 @@ import {
 
 const ROOT = process.cwd();
 const PUBLIC = path.join(ROOT, "public");
-const PRIVATE = path.join(ROOT, "private-photos");
+/** How many photos the owner holds back today. */
+const HELD_COUNT = 78;
+/** Installed packages, build output and git itself hold no project photos. */
+const SKIP_DIRS = new Set(["node_modules", ".next", ".git"]);
 const LIST_FILE = path.join(ROOT, "lib", "photos-private.ts");
 const SOURCE_DIRS = ["app", "components", "lib"];
 const IMAGE_PATH = /^\/images\/[^\s"'`?#]+\.(?:jpe?g|png|webp|avif|gif|svg)$/i;
@@ -69,13 +68,11 @@ async function contentStrings(): Promise<Map<string, Set<string>>> {
 }
 
 test("the private photo list is well formed", () => {
-  assert.ok(PRIVATE_PHOTO_PATHS.length > 0);
+  // Change this number only when the owner releases or holds back a photo.
+  assert.equal(PRIVATE_PHOTO_PATHS.length, HELD_COUNT, "a held photo was added or dropped without the count");
   assert.equal(new Set(PRIVATE_PHOTO_PATHS).size, PRIVATE_PHOTO_PATHS.length, "a photo is listed twice");
-  for (const [reason, list] of Object.entries(PRIVATE_PHOTOS)) {
-    assert.ok(reason in PRIVATE_PHOTO_REASONS, `no explanation for ${reason}`);
-    assert.deepEqual([...list], [...list].sort(), `${reason} is not sorted`);
-    for (const src of list) assert.match(src, IMAGE_PATH, src);
-  }
+  assert.deepEqual([...PRIVATE_PHOTO_PATHS], [...PRIVATE_PHOTO_PATHS].sort(), "the list is not sorted");
+  for (const src of PRIVATE_PHOTO_PATHS) assert.match(src, IMAGE_PATH, src);
   // File names must be enough to tell a blocked photo from an allowed one.
   const names = PRIVATE_PHOTO_PATHS.map((src) => path.basename(src));
   assert.equal(new Set(names).size, names.length, "two private photos share a file name");
@@ -93,16 +90,24 @@ test("no private photo is under public/, so none has a public address", () => {
   assert.deepEqual(strays, [], "a private photo's file name is back under public/");
 });
 
-test("every private photo is kept in private-photos/, where the README explains it", () => {
-  assert.ok(existsSync(path.join(PRIVATE, "README.md")), "private-photos/README.md is missing");
-  for (const src of PRIVATE_PHOTO_PATHS) {
-    assert.ok(existsSync(path.join(PRIVATE, src)), `${src} is not in private-photos/`);
-  }
-  const kept = walk(PRIVATE)
-    .filter((file) => path.basename(file) !== "README.md")
-    .map((file) => "/" + path.relative(PRIVATE, file).split(path.sep).join("/"))
-    .sort();
-  assert.deepEqual(kept, [...PRIVATE_PHOTO_PATHS].sort(), "private-photos/ and the list do not match");
+test("no private photo is stored anywhere in the project", () => {
+  const blockedNames = new Set(PRIVATE_PHOTO_PATHS.map((src) => path.basename(src)));
+  const found: string[] = [];
+  let images = 0;
+  const visit = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) visit(path.join(dir, entry.name));
+      } else {
+        if (/\.(?:jpe?g|png|webp|avif|gif)$/i.test(entry.name)) images += 1;
+        if (blockedNames.has(entry.name)) found.push(path.relative(ROOT, path.join(dir, entry.name)));
+      }
+    }
+  };
+  visit(ROOT);
+  assert.ok(images > 100, `only ${images} images were seen: the walk is not reaching the photos`);
+  assert.deepEqual(found, [], "a held photo is back in the project");
+  assert.ok(!existsSync(path.join(ROOT, "private-photos")), "private-photos/ is back: held photos are not kept here");
 });
 
 test("no file in app/, components/ or lib/ names a private photo", () => {
