@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { crmOn } from "./crm/enabled";
 import { dispatchSsoConfig } from "./dispatch-sso";
 
 /**
@@ -16,6 +17,9 @@ import { dispatchSsoConfig } from "./dispatch-sso";
  *     one sign-in hand-over uses; configuration, not secrets);
  *   - PVS_BRIDGE_SECRET is set and at least 32 characters.
  * The secret is read from the environment only, and never logged or shown.
+ *
+ * It also sends nothing while the CRM is switched off (lib/crm/enabled.ts):
+ * the CRM's visits are the only thing this line ever carried.
  */
 
 export type BridgeConfig = { url: string; key: string; secret: string };
@@ -81,6 +85,7 @@ export async function callBridge<T>(
   payload: Record<string, unknown>,
   opts: { fetchImpl?: FetchLike; nowS?: number; timeoutMs?: number } = {},
 ): Promise<BridgeResult<T>> {
+  if (!crmOn()) return { ok: false, status: 0, error: "The CRM is switched off, so nothing is sent to PVS Dispatch." };
   const raw = JSON.stringify(payload);
   if (Buffer.byteLength(raw) > MAX_BODY) return { ok: false, status: 413, error: problem(413, "") };
   const ts = opts.nowS ?? Math.floor(Date.now() / 1000);

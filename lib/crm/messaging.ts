@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { CRM_TZ } from "./format";
+import { crmOn } from "./enabled";
 import { getSetting, moduleSource, setSetting, type CrmModule } from "./settings";
 import { numberOptedOut } from "./opt-out";
 import { canText, NUMBER_OPTED_OUT, textPurpose } from "./text-consent";
@@ -117,8 +118,13 @@ export type QueueInput = {
   createdByName?: string | null;
 };
 
-/** Add a message to the outbox. Returns `created: false` when that exact message was already queued. */
+/**
+ * Add a message to the outbox. Returns `created: false` when that exact
+ * message was already queued. While the CRM is off nothing is added at all,
+ * so no message can pile up and go out late if it is ever switched back on.
+ */
 export async function queueMessage(db: PrismaClient, m: QueueInput): Promise<{ id: string; created: boolean }> {
+  if (!crmOn()) return { id: "", created: false };
   const existing = await db.crmOutbox.findUnique({ where: { dedupeKey: m.dedupeKey }, select: { id: true } });
   if (existing) return { id: existing.id, created: false };
   try {
@@ -248,6 +254,7 @@ export type DeliverSummary = { sent: number; test: number; skipped: number; fail
 /**
  * Deliver every queued message that is due. Safe to call as often as you
  * like, from the cron or right after queueing: each row is claimed first.
+ * While the CRM is off it sends nothing and leaves every waiting row as it is.
  */
 export async function deliverDue(
   db: PrismaClient,
@@ -256,6 +263,7 @@ export async function deliverDue(
   const now = opts.now ?? new Date();
   const senders = opts.senders ?? httpSenders;
   const out: DeliverSummary = { sent: 0, test: 0, skipped: 0, failed: 0, waiting: 0 };
+  if (!crmOn()) return out;
   const due = await db.crmOutbox.findMany({
     where: { status: "queued", sendAfter: { lte: now }, ...(opts.onlyIds ? { id: { in: opts.onlyIds } } : {}) },
     orderBy: { sendAfter: "asc" },

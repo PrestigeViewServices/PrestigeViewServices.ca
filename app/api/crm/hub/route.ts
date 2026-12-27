@@ -3,9 +3,11 @@ import { getDb } from "@/lib/db";
 import { notifyOwner } from "@/lib/notify";
 import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
 import { clientName } from "@/lib/crm/client-shared";
+import { crmOn } from "@/lib/crm/enabled";
 import { checkHubToken, parseSlug, siteOrigin } from "@/lib/crm/links";
 import { SERVICE_OPTIONS } from "@/lib/crm/quote-shared";
 import { createRequest } from "@/lib/crm/requests";
+import { saveClientLead } from "@/lib/website-lead";
 
 export const runtime = "nodejs";
 
@@ -14,7 +16,7 @@ const GONE = "This link is no longer valid. Please call us and we will send a ne
 /**
  * "Request more work" on the client hub. The link's signature says who is
  * asking, so the client types nothing about themselves. Files a request and
- * alerts the owner.
+ * alerts the owner. With the CRM switched off it goes to the Leads Inbox.
  */
 export async function POST(req: NextRequest) {
   const limited = await rateLimit("crm-hub-request", clientIp(req), 5, 600);
@@ -33,11 +35,18 @@ export async function POST(req: NextRequest) {
   const propertyId = typeof body.propertyId === "string" && client.properties.some((p) => p.id === body.propertyId) ? body.propertyId : "";
   try {
     const who = clientName(client);
-    const id = await createRequest(db, { name: who, kind: "client" }, client.id, { title: services.length ? services.slice(0, 2).join(", ") : "Request from the client hub", details, services, source: "client_hub", propertyId, assignedEmail: "", assessmentAt: "" });
+    const wants = `${services.join(", ") || "see details"}${details ? `\n\n${details}` : ""}`;
+    let link: string;
+    if (crmOn()) {
+      const id = await createRequest(db, { name: who, kind: "client" }, client.id, { title: services.length ? services.slice(0, 2).join(", ") : "Request from the client hub", details, services, source: "client_hub", propertyId, assignedEmail: "", assessmentAt: "" });
+      link = `${siteOrigin()}/admin/crm/requests/${id}`;
+    } else {
+      link = (await saveClientLead(db, client.id, { message: `Existing client, asked for more work from their private page.\n\nAsked for: ${wants}`, services, propertyId })).link;
+    }
     await notifyOwner({
       kind: "lead",
       subject: `Existing client asked for more work: ${who}`,
-      text: `${who} asked from their client hub for: ${services.join(", ") || "see details"}${details ? `\n\n${details}` : ""}\n\nOpen it:\n${siteOrigin()}/admin/crm/requests/${id}`,
+      text: `${who} asked from their client hub for: ${wants}\n\nOpen it:\n${link}`,
       sms: `PVS: ${who} (existing client) asked for more work${services.length ? `: ${services.slice(0, 2).join(", ")}` : ""}.`,
     }).catch(() => {});
     return NextResponse.json({ ok: true });

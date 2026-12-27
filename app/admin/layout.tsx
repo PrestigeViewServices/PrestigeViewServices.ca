@@ -12,6 +12,7 @@ import { unreadNotificationCount } from "@/lib/admin-notifications";
 import { getMember } from "@/lib/customer-auth";
 import { isAdminEmail } from "@/lib/admin-credentials";
 import { getDb } from "@/lib/db";
+import { crmOn } from "@/lib/crm/enabled";
 import { moduleSource } from "@/lib/crm/settings";
 import { EmbeddedBridge, EmbeddedFlag } from "@/components/admin/embedded";
 
@@ -78,8 +79,9 @@ export default async function AdminLayout({
   const unread = await unreadNotificationCount();
   // The older Accounts, Job Pipeline and Crew Dispatch pages leave the menu
   // once Jobs is run from the CRM. Reading the switch fails safe: if the
-  // database cannot be reached they stay in the menu.
-  const db = getDb();
+  // database cannot be reached they stay in the menu. With the CRM switched
+  // off nothing replaces them, so they always stay.
+  const db = crmOn() ? getDb() : null;
   const hideOld = db ? (await moduleSource(db, "jobs")) === "crm" : false;
 
   // Standalone app shell (the public header/footer are hidden on /admin by

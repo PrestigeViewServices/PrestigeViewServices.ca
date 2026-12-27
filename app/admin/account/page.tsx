@@ -18,6 +18,7 @@ import {
   type ActionState,
   type SignInRow,
 } from "@/components/admin/sign-ins-manager";
+import { crmOn } from "@/lib/crm/enabled";
 import { ActionForm, SubmitButton } from "@/components/admin/crm/action-form";
 import { OwnerOnly } from "@/components/admin/crm/owner-only";
 
@@ -102,8 +103,8 @@ export default async function AdminAccountPage() {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           <strong className="text-foreground">Owner</strong> can do everything.{" "}
-          <strong className="text-foreground">Office</strong> runs the day-to-day (clients, properties, notes) but cannot
-          open this page, CRM settings, imports or exports. The name is what shows in the activity log.
+          <strong className="text-foreground">Office</strong> runs the day-to-day{crmOn() ? " (clients, properties, notes)" : ""} but cannot
+          open this page{crmOn() ? ", CRM settings, imports or exports" : ""}. The name is what shows in the activity log.
         </p>
         <ul className="mt-4 space-y-4">
           {rows.map((a) => {
@@ -197,10 +198,11 @@ export default async function AdminAccountPage() {
           <h2 className="text-lg font-semibold">Before you add someone</h2>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          A new sign-in starts with Office access: they can work in the CRM
-          but cannot open this page, CRM settings, imports or exports. Office
-          sign-ins can still open the older dashboard pages (leads, pricing,
-          site content), so only add people you trust with those. Make someone
+          A new sign-in starts with Office access:{" "}
+          {crmOn()
+            ? "they can work in the CRM but cannot open this page, CRM settings, imports or exports. Office sign-ins can still open the older dashboard pages (leads, pricing, site content),"
+            : "they can open the day-to-day pages (leads, crews, pricing, site content) but not this one,"}{" "}
+          so only add people you trust with those. Make someone
           an Owner above only if they should have the keys to everything, and
           remove people the day they stop needing access.
         </p>

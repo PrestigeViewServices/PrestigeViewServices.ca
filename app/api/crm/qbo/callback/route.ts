@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { getCrmActor } from "@/lib/crm/access";
 import { logCrm } from "@/lib/crm/activity";
+import { crmOn } from "@/lib/crm/enabled";
 import { siteOrigin } from "@/lib/crm/links";
 import { qboConnect } from "@/lib/crm/qbo";
 
@@ -17,12 +18,13 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const back = (why: string) => {
-    const res = NextResponse.redirect(`${siteOrigin()}/admin/crm/billing?qbo=${why}`);
+    const res = NextResponse.redirect(`${siteOrigin()}/admin${crmOn() ? `/crm/billing?qbo=${why}` : ""}`);
     res.cookies.set("crm_qbo_state", "", { path: "/api/crm/qbo", maxAge: 0 });
     return res;
   };
   const actor = await getCrmActor();
   if (actor?.kind !== "owner") return back("owner");
+  if (!crmOn()) return back("off");
   const p = req.nextUrl.searchParams;
   const want = req.cookies.get("crm_qbo_state")?.value ?? "";
   const got = p.get("state") ?? "";

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { isCloudinaryConfigured, uploadCrmFile } from "@/lib/cloudinary";
-import { getCrmActor } from "@/lib/crm/access";
+import { crmApiOff, getCrmActor } from "@/lib/crm/access";
 import { logCrm } from "@/lib/crm/activity";
 
 export const runtime = "nodejs";
@@ -13,6 +13,8 @@ const MAX_BYTES = 4_000_000;
 export async function POST(req: NextRequest) {
   const actor = await getCrmActor();
   if (!actor) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
+  const off = crmApiOff();
+  if (off) return off;
   const db = getDb();
   if (!db) return NextResponse.json({ error: "The database is not configured." }, { status: 503 });
   if (!isCloudinaryConfigured()) {

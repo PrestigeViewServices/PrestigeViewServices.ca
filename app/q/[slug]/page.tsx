@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 import { getCrmActor } from "@/lib/crm/access";
 import { clientName } from "@/lib/crm/client-shared";
+import { crmOn } from "@/lib/crm/enabled";
 import { day, money, oneLineAddress } from "@/lib/crm/format";
 import { checkQuoteToken, parseSlug, siteOrigin } from "@/lib/crm/links";
 import { QUOTE_OPEN, isExpired, type QuoteStatus } from "@/lib/crm/quote-shared";
@@ -65,7 +66,8 @@ export default async function PublicQuotePage({ params }: { params: Promise<{ sl
   // Mail scanners and link-preview robots fetch the link before any person does. They do not count as "opened".
   const ua = h.get("user-agent") ?? "";
   const robot = !ua || /bot|crawl|spider|preview|scan|facebookexternalhit|whatsapp|slack|skype|safelinks|proofpoint|barracuda|mimecast|headless|curl|wget|python|okhttp|go-http/i.test(ua);
-  if (!staff && !robot && status === "sent") {
+  // With the CRM switched off the page still opens and still works, but opening it alerts nobody.
+  if (crmOn() && !staff && !robot && status === "sent") {
     const first = await markViewed(db, q.id);
     if (first) {
       await notifyOwner({

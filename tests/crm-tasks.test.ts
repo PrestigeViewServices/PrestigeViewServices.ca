@@ -1,3 +1,4 @@
+import "./fixtures/crm-on";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { countTasks, daysBetween, dueLabel, isRealDay, sortTasks, taskInputSchema, taskState } from "../lib/crm/task-shared";
