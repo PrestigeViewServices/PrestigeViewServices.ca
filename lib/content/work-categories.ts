@@ -57,32 +57,11 @@ export const workCategories: WorkCategory[] = [
         height: 1800,
       },
       {
-        src: "/images/gallery/window-cleaning/downtown-storefront-sip-social.webp",
-        alt: "Downtown Pembroke storefront glass cleaned by PVS with ladders staged along the block",
-        caption: "Downtown storefronts · Pembroke",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/window-cleaning/two-storey-porch-home-clean-windows.webp",
-        alt: "Two-storey home with wraparound porch and streak-free windows after a PVS visit",
-        caption: "Two-storey · streak-free",
-        width: 1350,
-        height: 1800,
-      },
-      {
         src: "/images/gallery/window-cleaning/stone-bungalow-clean-windows.webp",
         alt: "Stone bungalow with sparkling clean windows on a sunny day in Petawawa",
         caption: "Stone bungalow · finished",
         width: 1170,
         height: 1560,
-      },
-      {
-        src: "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp",
-        alt: "Heritage brick home in Pembroke with clean bay windows after professional window cleaning",
-        caption: "Heritage home · Pembroke",
-        width: 1200,
-        height: 1600,
       },
       {
         src: "/images/gallery/window-cleaning/ladder-squeegee-cottage-upper-window.webp",
@@ -127,13 +106,6 @@ export const workCategories: WorkCategory[] = [
         height: 1200,
       },
       {
-        src: "/images/gallery/window-cleaning/residential-home-exterior.jpg",
-        alt: "Residential home with clean, streak-free exterior windows in the Ottawa Valley",
-        caption: "Residential exterior · Ottawa Valley",
-        width: 1200,
-        height: 1600,
-      },
-      {
         src: "/images/gallery/window-cleaning/storefront-squeegee.jpg",
         alt: "Prestige View Services technician squeegeeing a storefront window in Petawawa",
         caption: "Storefront detail · Petawawa",
@@ -141,44 +113,9 @@ export const workCategories: WorkCategory[] = [
         height: 1600,
       },
       {
-        src: "/images/gallery/window-cleaning/aw-exterior-rain.jpg",
-        alt: "PVS technician cleaning A&W storefront windows on a rainy day",
-        caption: "A&W exterior · Petawawa",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/window-cleaning/aw-drive-thru.jpg",
-        alt: "PVS team cleaning A&W drive-thru window",
-        caption: "A&W drive-thru detail",
-        width: 1200,
-        height: 1600,
-      },
-      {
         src: "/images/gallery/window-cleaning/interior-team-action.jpg",
         alt: "Two PVS technicians cleaning interior glass partitions on ladders",
         caption: "Interior commercial · Petawawa",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/window-cleaning/petro-canada-storefront.jpg",
-        alt: "PVS technician squeegeeing Petro-Canada storefront window",
-        caption: "Petro-Canada storefront",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/window-cleaning/star-set-jewellers.jpg",
-        alt: "PVS technician cleaning Star-Set Jewellers exterior windows",
-        caption: "Star-Set Jewellers · Pembroke",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/window-cleaning/neighbours-storefront.jpg",
-        alt: "PVS technician cleaning Neighbours storefront windows from a ladder",
-        caption: "Neighbours storefront",
         width: 1200,
         height: 1600,
       },
@@ -202,20 +139,6 @@ export const workCategories: WorkCategory[] = [
         caption: "Extended-ladder work",
         width: 1600,
         height: 1200,
-      },
-      {
-        src: "/images/gallery/window-cleaning/pembroke-victorian-home.jpg",
-        alt: "Cleaned exterior of a red brick Victorian home in Pembroke",
-        caption: "Pembroke Victorian · finished",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/window-cleaning/cape-cod-home.jpg",
-        alt: "Cleaned exterior of a white Cape Cod home with garden beds",
-        caption: "Cape Cod residence · finished",
-        width: 1200,
-        height: 1600,
       },
       {
         src: "/images/gallery/window-cleaning/stone-residence-after.jpg",
@@ -292,20 +215,6 @@ export const workCategories: WorkCategory[] = [
     icon: Droplets,
     photos: [
       {
-        src: "/images/gallery/gutter-cleaning/harnessed-tech-flushing-roof-gutters.webp",
-        alt: "Harnessed PVS technician on a roof flushing gutters with a hose at a stone two-storey home in the Ottawa Valley",
-        caption: "Gutter flush · harnessed and roped in",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/gutter-cleaning/gutter-flush-stone-two-storey-home.webp",
-        alt: "PVS crew on the roof of a large stone and stucco home flushing gutters, ladder and pressure washer staged on the lawn",
-        caption: "Full-home gutter flush · two-storey",
-        width: 1200,
-        height: 1600,
-      },
-      {
         src: "/images/gallery/gutter-cleaning/gutter-debris-before.jpg",
         alt: "Residential gutter packed with leaves and shingle grit before a Prestige View Services gutter cleaning in the Ottawa Valley",
         caption: "Clogged gutter · before",
@@ -327,21 +236,13 @@ export const workCategories: WorkCategory[] = [
         height: 1600,
       },
       {
-        src: "/images/gallery/gutter-cleaning/crew-ladder-gutters.jpg",
-        alt: "Prestige View Services crew on ladders clearing residential gutters in Petawawa",
-        caption: "PVS crew on site",
-        width: 1200,
-        height: 1600,
-      },
-      {
         src: "/images/gallery/gutter-cleaning/gutter-hand-clearing.jpg",
         alt: "Technician hand-clearing leaves and debris from a residential gutter in the Ottawa Valley",
         caption: "Hand-clearing debris",
         width: 1200,
         height: 1600,
       },
-      ...Array.from({ length: 14 }, (_, i) => {
-        const n = String(i + 1).padStart(2, "0");
+      ...["01", "02", "03", "04", "05", "06", "07", "08", "10", "11", "12", "13", "14"].map((n) => {
         return {
           src: `/images/gallery/gutter-cleaning/gutter-job-${n}.jpg`,
           alt: `Residential gutter cleaning callout by Prestige View Services in the Ottawa Valley`,
@@ -397,13 +298,6 @@ export const workCategories: WorkCategory[] = [
         height: 1600,
       },
       {
-        src: "/images/gallery/lawn-mowing/fresh-cut-front-lawn-brick-home.webp",
-        alt: "Sharp fresh-cut front lawn at a brick home in Pembroke after a PVS visit",
-        caption: "Front lawn · weekly visit",
-        width: 1200,
-        height: 1600,
-      },
-      {
         src: "/images/gallery/lawn-mowing/pvs-crew-fertilizer-spreader-modern-home.webp",
         alt: "PVS lawn care crew in branded shirts running a fertilizer spreader at a modern Petawawa home",
         caption: "Turf program · PVS crew",
@@ -431,15 +325,7 @@ export const workCategories: WorkCategory[] = [
         width: 1201,
         height: 1600,
       },
-      {
-        src: "/images/gallery/lawn-mowing/aerial-drone-property.jpg",
-        alt: "Aerial drone view of a freshly mowed residential property",
-        caption: "Aerial · drone capture",
-        width: 1600,
-        height: 1200,
-      },
-      ...Array.from({ length: 9 }, (_, i) => {
-        const n = String(i + 1).padStart(2, "0");
+      ...["01", "03", "04", "05", "07", "08", "09"].map((n) => {
         return {
           src: `/images/gallery/lawn-mowing/lawn-job-${n}.jpg`,
           alt: `PVS lawn care crew mowing a residential lawn, Ottawa Valley`,
@@ -509,13 +395,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/aerial-tractor-leaving-cleared-driveway.webp",
-        alt: "Drone view of a PVS tractor pulling out of a freshly cleared driveway onto the road",
-        caption: "From above · driveway done",
-        width: 1125,
-        height: 2000,
-      },
-      {
         src: "/images/gallery/snow-removal/tractor-side-night-beacon-phone-number.webp",
         alt: "Side view of a PVS tractor at night with its beacon and work lights on, the company phone number across the top of the cab and the driver at the wheel",
         caption: "Up close · beacon lit",
@@ -555,20 +434,6 @@ export const workCategories: WorkCategory[] = [
         alt: "Drone view straight down on a PVS tractor clearing a row of townhome driveways",
         caption: "Townhome row · from above",
         width: 1125,
-        height: 2000,
-      },
-      {
-        src: "/images/gallery/snow-removal/crew-shovelling-walkway-front-door.webp",
-        alt: "PVS crew member in a high-visibility jacket shovelling the walk to a front door",
-        caption: "Walkway · shovelled to the door",
-        width: 1320,
-        height: 1915,
-      },
-      {
-        src: "/images/gallery/snow-removal/tractor-night-holiday-lights-house.webp",
-        alt: "PVS tractor with a rear snowblower at night in front of a house strung with coloured holiday lights, two snow-covered trucks parked in the driveway",
-        caption: "Night route · holiday lights",
-        width: 1500,
         height: 2000,
       },
       {
@@ -642,13 +507,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
-        alt: "View from inside the tractor cab with the GPS route tablet during a storm run",
-        caption: "In the cab · routed by GPS",
-        width: 1350,
-        height: 1800,
-      },
-      {
         src: "/images/gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp",
         alt: "PVS tractor beside a freshly cleared estate driveway on a sunny winter day near Petawawa",
         caption: "Estate driveway · cleared & open",
@@ -675,20 +533,6 @@ export const workCategories: WorkCategory[] = [
         caption: "Night shift · storm response",
         width: 900,
         height: 1600,
-      },
-      {
-        src: "/images/gallery/snow-removal/tractor-sunny-cleared-driveway.webp",
-        alt: "PVS tractor beside a freshly cleared residential driveway on a sunny winter day in Petawawa",
-        caption: "Bluebird morning · driveway open",
-        width: 1441,
-        height: 1920,
-      },
-      {
-        src: "/images/gallery/snow-removal/tractor-blade-clearing-driveway-blue-sky.webp",
-        alt: "Tractor with front blade clearing a residential driveway under a blue winter sky in the Ottawa Valley",
-        caption: "Blade work · clean pass",
-        width: 1441,
-        height: 1920,
       },
       {
         src: "/images/gallery/snow-removal/tractors-staged-night-snowfall.webp",
@@ -725,8 +569,7 @@ export const workCategories: WorkCategory[] = [
         width: 1441,
         height: 1920,
       },
-      ...Array.from({ length: 14 }, (_, i) => {
-        const n = String(i + 1).padStart(2, "0");
+      ...["01", "02", "04", "05", "06", "07", "08", "14"].map((n) => {
         return {
           src: `/images/gallery/snow-removal/snow-job-${n}.jpg`,
           alt: `PVS snow removal crew clearing a property after a snowfall, Ottawa Valley`,
@@ -745,16 +588,22 @@ export const workCategories: WorkCategory[] = [
     description:
       "Exterior siding, soffit, deck, and driveway cleaning, bring your property's finish back to brand-new.",
     icon: Waves,
-    photos: Array.from({ length: 2 }, (_, i) => {
-      const n = String(i + 1).padStart(2, "0");
-      return {
-        src: `/images/gallery/pressure-washing/pressure-job-${n}.jpg`,
-        alt: `PVS technician soft-washing exterior siding and soffit`,
-        caption: `Exterior wash · Ottawa Valley`,
+    photos: [
+      {
+        src: "/images/gallery/pressure-washing/pressure-job-01.jpg",
+        alt: "PVS technician soft-washing exterior siding and soffit",
+        caption: "Exterior wash · Ottawa Valley",
         width: 1200,
         height: 1600,
-      };
-    }),
+      },
+      {
+        src: "/images/gallery/pressure-washing/pressure-job-04.jpg",
+        alt: "PVS crew member pressure washing a deck in a cloud of mist",
+        caption: "Deck wash · Ottawa Valley",
+        width: 1350,
+        height: 1800,
+      },
+    ],
   },
   {
     slug: "junk-removal",
@@ -792,13 +641,6 @@ export const workCategories: WorkCategory[] = [
         caption: "Emptied · ready for the next job",
         width: 1500,
         height: 2000,
-      },
-      {
-        src: "/images/gallery/junk-removal/junk-job-03.jpg",
-        alt: "PVS trailer loaded with junk and debris ready for disposal",
-        caption: "Loaded & ready for disposal",
-        width: 1013,
-        height: 1800,
       },
       {
         src: "/images/gallery/junk-removal/junk-job-04.jpg",
@@ -878,62 +720,6 @@ export const workCategories: WorkCategory[] = [
       "Interlock walkways, paver patios, garden bed refreshes, and full outdoor rebuilds. From tear-out to the final compacted stone, all by one local crew.",
     icon: Leaf,
     photos: [
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-before-old-pavers.webp",
-        alt: "Aging patio-slab front walkway with timber edging before an interlock rebuild in Petawawa",
-        caption: "Front walkway · before",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-excavation-sand-base.webp",
-        alt: "Front walkway fully excavated to a sand base ahead of new interlock pavers in Petawawa",
-        caption: "Tear-out & excavation",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-plate-compactor-base.webp",
-        alt: "PVS crew member running a plate compactor over the walkway base with string lines set",
-        caption: "Base compaction · lines set",
-        width: 1013,
-        height: 1800,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-compacting-crew.webp",
-        alt: "Crew member compacting the gravel base beside the stone front steps before laying pavers",
-        caption: "Compacting the base",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp",
-        alt: "PVS crew member setting interlock pavers by hand with a rubber mallet on a screeded bed",
-        caption: "Setting pavers by hand",
-        width: 900,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-polymeric-sand-finish.webp",
-        alt: "Finished interlock walkway being watered to set the polymeric sand joints",
-        caption: "Locking in the joints",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-after-charcoal-border.webp",
-        alt: "Completed interlock walkway with charcoal paver border leading to the front steps in Petawawa",
-        caption: "After · charcoal border",
-        width: 1200,
-        height: 1600,
-      },
-      {
-        src: "/images/gallery/landscaping/interlock-walkway-after-wide.webp",
-        alt: "Wide view of the finished interlock front walkway and stone steps at a Petawawa bungalow",
-        caption: "After · walkway complete",
-        width: 1200,
-        height: 1600,
-      },
       {
         src: "/images/gallery/landscaping/pool-deck-before-overgrown.webp",
         alt: "Overgrown vines and shifting patio slabs crowding a backyard pool before a PVS landscaping rebuild",

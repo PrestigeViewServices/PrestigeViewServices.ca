@@ -101,14 +101,6 @@ export const fleetPhotos: FleetPhoto[] = [
     tag: "Dump trailer",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
-    alt: "View from the operator seat of a PVS tractor at night, with the steering wheel, the dash and the route tablet showing a street map",
-    caption: "Route tablet mounted beside the wheel.",
-    tag: "In the cab",
-    // Keeps the wheel and the tablet in frame when the tile is wide.
-    focus: "bottom",
-  },
-  {
     src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
     alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
     caption: "Two tractors on an apartment lot.",

@@ -34,10 +34,6 @@ const PORTRAITS = [
     alt: "PVS crew member leaning on a tractor beside two walk-behind snowblowers",
   },
   {
-    src: "/images/crew/crew-support-truck.webp",
-    alt: "PVS crew member in a hi-vis jacket standing in front of a company truck",
-  },
-  {
     src: "/images/crew/crew-truck-sunrise.webp",
     alt: "PVS crew member smiling in front of a company truck at sunrise",
   },
@@ -114,7 +110,7 @@ export function CrewStrip({ id = "crew" }: { id?: string }) {
 
       {/* Portraits: sideways scroll on phones, even grid on desktop */}
       <ul
-        className="mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:gap-4 lg:grid lg:grid-cols-6 lg:overflow-visible lg:pb-0"
+        className="mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:gap-4 lg:grid lg:grid-cols-5 lg:overflow-visible lg:pb-0"
         aria-label="PVS crew members"
       >
         {PORTRAITS.map((p) => (
@@ -126,7 +122,7 @@ export function CrewStrip({ id = "crew" }: { id?: string }) {
               src={p.src}
               alt={p.alt}
               fill
-              sizes="(max-width: 640px) 44vw, (max-width: 1024px) 30vw, 190px"
+              sizes="(max-width: 640px) 44vw, (max-width: 1024px) 30vw, 230px"
               className="object-cover transition-transform duration-500 hover:scale-105"
             />
           </li>

@@ -57,8 +57,8 @@ export default function ContactPage() {
               sub={siteConfig.hoursNote}
             />
             <QuotePhoto
-              src="/images/gallery/gutter-cleaning/crew-ladder-gutters.jpg"
-              alt="PVS crew on ladders clearing leaves out of a home's gutters"
+              src="/images/gallery/window-cleaning/ladder-second-storey-window-cleaning.webp"
+              alt="PVS crew member on a ladder cleaning a second-storey window"
               className="hidden lg:block"
             />
           </div>

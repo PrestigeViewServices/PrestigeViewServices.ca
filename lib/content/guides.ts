@@ -294,8 +294,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 4,
     hero: {
-      src: "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp",
-      alt: "Heritage home bay window with freshly cleaned glass",
+      src: "/images/gallery/window-cleaning/squeegee-exterior-window-bungalow.webp",
+      alt: "Crew member squeegeeing a soaped-up bungalow window",
     },
     intro: [
       "Everyone has cleaned a window, stepped back, and watched the sun reveal a smeared mess. Streaks are not bad luck. They are one of three specific problems, and each has a specific fix.",

@@ -61,8 +61,8 @@ const fallServices = [
     name: "Window Cleaning",
     blurb:
       "Streak-free glass before the storm windows go on. Six months of winter is a long time to stare through summer grime.",
-    img: "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp",
-    alt: "Heritage home bay window gleaming after a PVS window cleaning",
+    img: "/images/gallery/window-cleaning/stone-bungalow-clean-windows.webp",
+    alt: "Stone bungalow with clean windows on a sunny day",
   },
   {
     slug: "aeration",

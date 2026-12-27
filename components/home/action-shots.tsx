@@ -49,24 +49,6 @@ const SHOTS = [
     service: "Junk removal",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
-    alt: "View from inside a PVS tractor cab with the route tablet mounted beside the wheel",
-    caption: "In the cab · route tablet",
-    service: "Snow",
-  },
-  {
-    src: "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp",
-    alt: "PVS crew member setting interlock pavers by hand with a rubber mallet",
-    caption: "Interlock · setting pavers",
-    service: "Landscaping",
-  },
-  {
-    src: "/images/gallery/landscaping/interlock-walkway-plate-compactor-base.webp",
-    alt: "Crew member running a plate compactor over a walkway base with string lines set",
-    caption: "Interlock · base compaction",
-    service: "Landscaping",
-  },
-  {
     src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp",
     alt: "PVS technician on a ladder cleaning an upper window above bright flower boxes",
     caption: "Upper storey · by hand",

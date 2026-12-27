@@ -141,10 +141,10 @@ Eganville, ON
 Upload at least:
 
 - **Logo** — `public/images/logo.png` (white-outlined version) or `logo-light.png` (black-text on white) depending on background
-- **Cover photo** — Pick one strong job shot, e.g. `public/images/gallery/window-cleaning/aw-exterior-rain.jpg`
+- **Cover photo**: Pick one strong job shot, e.g. `public/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp`
 - **Mascot** — `public/images/mascot-sam.png` (Almighty Sam — adds personality and stands out)
 - **Service photos** — 2–3 from each gallery:
-  - `public/images/gallery/lawn-mowing/aerial-drone-property.jpg`
+  - `public/images/gallery/lawn-mowing/two-person-crew-mow-trim-firepit.webp`
   - `public/images/gallery/window-cleaning/interior-team-action.jpg`
   - `public/images/gallery/snow-removal/snow-job-05.jpg`
   - `public/images/gallery/pressure-washing/pressure-job-01.jpg`

@@ -190,8 +190,8 @@ export const winterWorkPhotos: WinterWorkPhoto[] = [
     shape: "tall",
   },
   {
-    src: "/images/gallery/junk-removal/junk-job-03.jpg",
-    alt: "Prestige View Services trailer loaded with tarps, bags and old furniture, hitched to a pickup and ready to haul",
+    src: "/images/gallery/junk-removal/junk-job-01.jpg",
+    alt: "Utility trailer loaded with bags and old furniture, hitched to a pickup and ready to haul",
     focus: "50% 50%",
     shape: "tall",
   },
