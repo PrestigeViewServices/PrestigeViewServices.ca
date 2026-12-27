@@ -3,10 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Menu, Phone } from "lucide-react";
 import { Sheet } from "@/components/ui2";
 import { canonicalPath } from "@/lib/ui-v2";
 import { cn } from "@/lib/utils";
+import { siteConfig } from "@/lib/site";
+import { HOURS_PLAIN, VETERAN_LINE, telHref } from "@/lib/v2/brand";
 import { V2_NAV } from "./nav";
 
 function isCurrent(pathname: string, href: string): boolean {
@@ -52,8 +54,8 @@ export function HeaderNav() {
         className="pvs-press inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-2xl border border-pvs-navy-600 px-3 font-semibold text-pvs-text-strong hover:bg-pvs-navy-800 lg:hidden"
       >
         <Menu aria-hidden className="h-5 w-5" />
-        {/* On the narrowest phones (under 360 px) only the icon fits; the word stays for screen readers. */}
-        <span className="max-[359px]:sr-only">Menu</span>
+        {/* On phones (under 430 px) only the icon fits beside the phone link and the quote button; the word stays for screen readers. */}
+        <span className="max-[429px]:sr-only">Menu</span>
       </button>
 
       <Sheet open={open} onOpenChange={setOpen} title="Menu">
@@ -79,6 +81,18 @@ export function HeaderNav() {
             })}
           </ul>
         </nav>
+        <div className="mt-4 border-t border-pvs-navy-700 pt-4">
+          <a
+            href={telHref()}
+            className="pvs-press flex min-h-14 items-center gap-3 rounded-2xl px-4 text-lg font-semibold text-pvs-text-strong hover:bg-pvs-navy-800"
+          >
+            <Phone aria-hidden className="h-5 w-5 text-pvs-sky" />
+            Call {siteConfig.phoneDisplay}
+          </a>
+          <p className="px-4 pt-2 text-sm text-pvs-text-muted">
+            {HOURS_PLAIN}. {VETERAN_LINE}.
+          </p>
+        </div>
       </Sheet>
     </>
   );
