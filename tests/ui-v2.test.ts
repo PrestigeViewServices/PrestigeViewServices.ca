@@ -15,6 +15,7 @@ import {
   isV2Path,
   previewSecret,
   resolveUiV2,
+  v2LayoutMetadata,
   v2Robots,
   v2SwitchRewrites,
   v2TwinFor,
@@ -261,6 +262,10 @@ test("only the word on turns the switch on", () => {
 test("new pages are hidden from search engines until switched on", () => {
   assert.deepEqual(v2Robots(false), { index: false, follow: false });
   assert.equal(v2Robots(true), undefined);
+  assert.deepEqual(v2LayoutMetadata(false), { robots: { index: false, follow: false } });
+  // On: no robots key at all, so the site's own "index, follow" is inherited.
+  assert.deepEqual(v2LayoutMetadata(true), {});
+  assert.ok(!("robots" in v2LayoutMetadata(true)));
 });
 
 test("a new page knows its real address", () => {

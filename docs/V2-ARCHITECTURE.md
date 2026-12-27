@@ -228,9 +228,28 @@ for these requests: see below.
 and `/services` on main and on the branch (it finds sideways scroll on the
 current site at 768 px, and on `/quote` at 320 px; not fixed here).
 
-With `PVS_UI_V2=on` and no cookie, `/` and `/quote` still serve the current
-pages (the stubs are `ready: false`), `/v2` still answers 404, and the
-sitemap and robots files are still byte-identical to main.
+The middleware is not invoked for these requests. Its build manifest lists
+two matchers, `/v2/:path*` and the public pages with
+`has: cookie pvs_ui_v2`. Under `next start`:
+
+| Request | Status | `x-pvs-ui-v2` | Served |
+| --- | --- | --- | --- |
+| `/`, `/quote`, `/services`, no cookie | 200 | absent | current page |
+| same, with an unrelated cookie | 200 | absent | current page |
+| `/v2`, `/v2/quote`, `/v2/kit`, no cookie | 404 | `not-found` | 404 page |
+| `/`, `/quote`, forged cookie | 200 | `pass` | current page |
+| `/`, `/quote`, valid cookie | 200 | `preview` | new page, `no-store` |
+| `/services`, valid cookie | 200 | `pass` | current page (no twin) |
+
+The routes manifest has the same (empty) rewrites as main, with and without
+the `next.config.js` patch above, while `PVS_UI_V2` is unset.
+
+The switch was exercised once with the patch applied, `PVS_UI_V2=on` and
+`/` marked ready on a throwaway build: the manifest held exactly one rewrite
+(`/` to `/v2`), a visitor with no cookie got the new home page at `/` with
+no middleware header, `/quote` stayed the current page, `/v2` still answered
+404, and the sitemap and robots files were byte-identical to main. With the
+real list (no page ready) the switch changes nothing.
 
 To repeat: build both, start both, `curl` each address from each, and
 compare after masking `/_next/static/...` file names and the build id.
