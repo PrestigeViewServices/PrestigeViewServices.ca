@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- PVS icon for maskable use (Android adaptive icons). Navy fills the whole square and the drawing from pvs-icon.svg is
+       scaled to sit inside the centre 80 percent circle (radius 204.8), so no launcher shape can clip it. -->
+  <rect width="512" height="512" fill="#070B14"/>
+  <g transform="translate(256 256) scale(0.85) translate(-256 -293)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#38B6FF" stroke-width="28" d="M256 120V70M163.1 150.2 133.7 109.7M348.9 150.2 378.3 109.7M105.7 229.2 58.2 213.7M406.3 229.2 453.8 213.7"/>
+    <circle cx="256" cy="278" r="124" fill="#FFC317"/>
+    <g transform="translate(256 264)" stroke="#FFFFFF" stroke-width="20">
+      <path id="arm" d="M0 0V-86M-18-62.5 0-52 18-62.5"/>
+      <use href="#arm" transform="rotate(60)"/>
+      <use href="#arm" transform="rotate(120)"/>
+      <use href="#arm" transform="rotate(180)"/>
+      <use href="#arm" transform="rotate(240)"/>
+      <use href="#arm" transform="rotate(300)"/>
+    </g>
+    <path stroke="#070B14" stroke-width="56" d="M82 432Q256 360 430 432"/>
+    <path stroke="#00BF63" stroke-width="28" d="M82 432Q256 360 430 432"/>
+  </g>
+</svg>
