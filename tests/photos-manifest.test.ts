@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import sharp from "sharp";
 import { services } from "../lib/content/services";
 import {
@@ -24,6 +25,16 @@ import { quoteClickEvent, quoteHref } from "../lib/photos/quote";
 const PUBLIC = path.join(process.cwd(), "public");
 const AUDITED_FOLDERS = ["beforeafter", "careers", "crew", "fleet", "gallery"];
 
+const PRIVATE = path.join(process.cwd(), "private-photos");
+const PRIVATE_LIST = path.join(process.cwd(), "lib", "photos-private.ts");
+
+function scan(root: string): string[] {
+  return AUDITED_FOLDERS.flatMap((f) => {
+    const dir = path.join(root, "images", f);
+    return existsSync(dir) ? walk(dir) : [];
+  }).map((full) => "/" + path.relative(root, full).split(path.sep).join("/"));
+}
+
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
@@ -33,9 +44,14 @@ function walk(dir: string): string[] {
 }
 
 test("every photo file was audited: it is cleared, excluded, held or a duplicate, and only one of those", () => {
-  const onDisk = AUDITED_FOLDERS.flatMap((f) => walk(path.join(PUBLIC, "images", f))).map(
-    (full) => "/" + path.relative(PUBLIC, full).split(path.sep).join("/")
-  );
+  // Excluded and held files are being moved out of public/ into
+  // private-photos/ (same sub-path), so both roots count as "on disk".
+  const inPublic = scan(PUBLIC);
+  const inPrivate = scan(PRIVATE);
+  const onDisk = [...inPublic, ...inPrivate];
+  assert.deepEqual(inPublic.filter((src) => inPrivate.includes(src)), [], "a file is in public/ and in private-photos/");
+  const cleared = new Set(PHOTOS.map((p) => p.src));
+  assert.deepEqual(inPrivate.filter((src) => cleared.has(src)), [], "a private photo is in PHOTOS");
   const lists = [
     PHOTOS.map((p) => p.src),
     EXCLUDED.map((e) => e.src),
@@ -169,4 +185,14 @@ test("the new Our work page keeps the old page's title, description and canonica
   assert.ok(old.includes(`"${OUR_WORK_METADATA.description}"`));
   assert.ok(old.includes(`alternates: { canonical: "${OUR_WORK_METADATA.alternates.canonical}" }`));
   assert.ok(!old.includes("application/ld+json"), "the old page gained JSON-LD: copy it to the new page");
+});
+
+test("the shared private list, once it is in the repo, agrees with the manifest", async (t) => {
+  // lib/photos-private.ts is the one list of photos that must not be shown.
+  // It arrives with the live photo fix. Until then there is nothing to compare.
+  if (!existsSync(PRIVATE_LIST)) return t.skip("lib/photos-private.ts is not in this branch yet");
+  const mod = (await import(pathToFileURL(PRIVATE_LIST).href)) as { PRIVATE_PHOTOS: Record<string, readonly string[]> };
+  const shared = Object.values(mod.PRIVATE_PHOTOS).flat();
+  const cleared = new Set(PHOTOS.map((p) => p.src));
+  assert.deepEqual(shared.filter((src) => cleared.has(src)), [], "a photo on the private list is in PHOTOS");
 });

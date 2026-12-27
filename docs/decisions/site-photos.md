@@ -20,12 +20,12 @@ image was added.
 | | Files |
 | --- | --- |
 | Looked at | 208 |
-| Cleared to show (`PHOTOS`) | 144 |
-| Excluded (`EXCLUDED`) | 53 |
-| Held until a commercial client says yes (`HELD`) | 7 |
+| Cleared to show (`PHOTOS`) | 135 |
+| Excluded (`EXCLUDED`) | 55 |
+| Held until a client says yes or someone takes a second look (`HELD`) | 14 |
 | Same picture as a cleared one (`DUPLICATES`) | 4 |
 
-Excluded, by reason: 32 house number, 16 licence plate, 2 customer details,
+Excluded, by reason: 33 house number, 17 licence plate, 2 customer details,
 1 person who is not crew, 2 not a real photo.
 
 ## How it was checked
@@ -42,6 +42,12 @@ Excluded, by reason: 32 house number, 16 licence plate, 2 customer details,
    door and garage. That found ten more: six with a number or a lettered
    sign that can be read, one duplicate of those, and three where a number
    plaque can be seen but not read.
+
+4. The engineer clearing the old pages inspected the live photos again as
+   well and flagged nine that were still cleared here: one house number,
+   one plate, three business signs and four "needs a look". All nine are
+   out of `PHOTOS` (two excluded, seven held). Their list is the stricter
+   one and it wins: see "One list" under Wiring.
 
 Not looked at a second time: close-ups (gutters, glass, siding, decks),
 crew and shop photos, aerial photos, and photos of vehicles, which had
@@ -183,6 +189,13 @@ Added after the second look:
 | `gallery/snow-removal/tractor-sunny-cleared-driveway.webp` | House number plaque readable on the brick wall | `lib/content/work-categories.ts` |
 
 
+Taken from the second inspection of the old pages:
+
+| Photo | Reason |
+| --- | --- |
+| `gallery/snow-removal/snowy-ranch-home-blue-sky.webp` | House number |
+| `gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp` | Vehicle plate |
+
 ## Held
 
 A commercial client's name can be read. Nothing private about a home, but
@@ -201,6 +214,14 @@ the client is happy to be shown. To release one, move its entry from
 | `gallery/window-cleaning/star-set-jewellers.jpg` | Store sign readable | `lib/content/work-categories.ts` |
 
 
+Also held, from the second inspection of the old pages: a business sign
+can be read in `junk-removal/junk-job-01.jpg`, `junk-job-02.jpg` and
+`window-cleaning/timber-home-streakfree.jpg` (a supplier name on house
+wrap); and
+`junk-removal/truck-dump-trailer-loaded-landfill.webp`,
+`snow-removal/snow-job-06.jpg`, `snow-job-07.jpg` and `snow-job-08.jpg`
+wait for a second opinion.
+
 ## Kept after a closer look
 
 | Photo | Note |
@@ -213,20 +234,15 @@ the client is happy to be shown. To release one, move its entry from
 | `gallery/junk-removal/dump-trailer-empty-after-landfill-run.webp` | Trailer plate is already blurred in the file |
 | `gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp` | Trailer plate is already blurred in the file |
 | `gallery/junk-removal/dump-trailer-tipping-load-landfill.webp` | Trailer plate area is already blurred in the file |
-| `gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp` | Plate is already blurred in the file |
 | `gallery/landscaping/backyard-cleared-rock-border-after.webp` | File name says after, the photo shows overgrowth |
 | `gallery/landscaping/stone-estate-manicured-lawn-gardens.webp` | File name says estate and manicured, the photo shows a rough slope |
-| `gallery/snow-removal/snow-job-08.jpg` | The wall screen shows a map that cannot be read |
 | `gallery/snow-removal/tractor-driveway-dawn-parked-suv.webp` | SUV plate is already smudged out in the file |
-| `gallery/snow-removal/tractor-snowblower-rear-street-dawn.webp` | SUV plate is already smudged out in the file |
 | `gallery/snow-removal/tractor-snowblowing-dawn-residential.webp` | Same house as the excluded sunrise photo; the number is hidden from this angle |
 | `gallery/window-cleaning/stone-residence-after.jpg` | Reflection shows the photographer as a silhouette only |
-| `gallery/window-cleaning/timber-home-streakfree.jpg` | A supplier banner with a business phone number is readable; it is an advert, not a customer detail |
 
 
 Checked at full size in the second look and kept: no number can be seen
-on `snow-job-06.jpg`, `snowy-ranch-home-blue-sky.webp`,
-`tractor-snowblowing-dawn-residential.webp` (all snow removal) or
+on `snow-removal/tractor-snowblowing-dawn-residential.webp` or
 `window-cleaning/stone-bungalow-clean-windows.webp`. The small figures at
 the back of `lawn-mowing/lawn-job-07.jpg` and
 `lawn-mowing/stand-on-mower-backyard-stripes.webp` are crew trimming.
@@ -246,7 +262,6 @@ one line.
 - `gallery/house-washing/soft-wash-brush-scrubbing-siding.webp`
 - `gallery/house-washing/suds-soft-wash-siding-action.webp`
 - `gallery/pressure-washing/pressure-job-01.jpg`
-- `gallery/snow-removal/snow-job-07.jpg`
 - `gallery/window-cleaning/interior-team-action.jpg`
 
 
@@ -389,6 +404,16 @@ import { RevealKitDemo } from "@/components/photos";
         <RevealKitDemo />
       </Piece>
 ```
+
+One list. The live photo fix adds `lib/photos-private.ts` (the photos that
+must not be shown) and moves those files to `private-photos/`. It was not
+on main when this branch was last merged, so `EXCLUDED` and `HELD` here
+are still a second copy. Until that is fixed, a test keeps the two honest:
+`tests/photos-manifest.test.ts` skips while the file is absent and, once
+it is in the repo, fails if any photo on the private list is in `PHOTOS`.
+The fix, once the file is on main: `isBlockedSrc` reads `PRIVATE_PHOTOS`,
+`PHOTOS` is exported through that filter, and `EXCLUDED` and `HELD` are
+deleted from the manifest (this doc keeps the reasons).
 
 Not done:
 
