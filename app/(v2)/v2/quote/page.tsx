@@ -1,30 +1,26 @@
-import { cookies } from "next/headers";
 import { Phone } from "lucide-react";
 import { metadata as currentQuoteMetadata } from "@/app/quote/page";
 import { LeadForm } from "@/components/lead-form";
 import { Section } from "@/components/ui2";
-import { CopyList } from "@/components/v2/quote/CopyList";
 import { QuoteFlow } from "@/components/v2/quote/QuoteFlow";
 import { siteConfig } from "@/lib/site";
-import { UI_V2_COOKIE, previewSecret, verifyPreviewToken } from "@/lib/ui-v2";
 import { HOURS_PLAIN, INSURED, VETERAN_LINE, telHref } from "@/lib/v2/brand";
-import { jobsFor, parseParts } from "@/lib/v2/house-parts";
-import { preselectForSlug } from "@/lib/v2/quote-flow";
-import { requestsMode } from "@/lib/v2/requests-mode";
 import { seasonFor } from "@/lib/v2/season";
 
 /**
  * The new quote page. Shown at "/quote" on a preview device; built at /v2/quote.
  *
- * WHERE A REQUEST GOES IS NOT CHANGED BY THIS PAGE.
- * - Requests run from the CRM: the guided form posts to /api/crm/request,
- *   the same address, fields, checks, spam trap and owner alert as the
- *   current form (components/crm-public/request-form.tsx).
- * - Requests run through Aurora (the default): visitors get the SAME Aurora
- *   form as today, unchanged. Aurora is another company's signed page and
- *   cannot be fed answers, so the guided form is not offered to visitors.
- *   A preview device also sees the guided form in practice mode, clearly
- *   marked, where Send posts nothing.
+ * WHERE A REQUEST GOES IS NOT CHANGED BY THIS PAGE. A request is sent only
+ * from the site's own request form (components/lead-form.tsx, the Aurora
+ * form), which is on this page for every visitor, unchanged, exactly as on the
+ * current quote page. It is the only thing here that can send anything.
+ *
+ * The guided questions above it are a preparation step. The Aurora form is
+ * another company's signed page in a frame and takes no answers from this
+ * site (its embed has one fixed address and reports only its height), so the
+ * questions end by handing the visitor a short written request to paste into
+ * the form's message box. They ask for no name, number, email or address, and
+ * they send nothing. A visitor can skip them: "Skip to the request form".
  *
  * Title, description and canonical address are the current quote page's own,
  * imported. Rendered on request, like the current page.
@@ -35,14 +31,9 @@ export const metadata = currentQuoteMetadata;
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
 export default async function V2QuotePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [params, jar, mode] = await Promise.all([searchParams, cookies(), requestsMode()]);
+  const params = await searchParams;
   const season = seasonFor();
   const query = { service: one(params.service), parts: one(params.parts) };
-  const isPreview = await verifyPreviewToken(jar.get(UI_V2_COOKIE)?.value, previewSecret());
-
-  // For the Aurora form: the visitor's list in plain words, to paste in.
-  const asked = preselectForSlug(query.service);
-  const listLines = [...jobsFor(parseParts(query.parts), season), ...(asked?.askedFor ? [asked.askedFor] : asked ? [asked.option] : [])];
 
   return (
     <Section narrow={false} className="!pt-10">
@@ -50,31 +41,23 @@ export default async function V2QuotePage({ searchParams }: { searchParams: Prom
       <p className="mt-3 max-w-2xl text-lg text-pvs-text-body">
         Fully insured. Local to the Ottawa Valley. We respond within one business day, no pressure, no surprise fees.
       </p>
+      <p className="mt-2">
+        <a href="#send" className="inline-flex min-h-12 items-center font-semibold text-pvs-sky underline underline-offset-4 hover:text-pvs-sky-soft" data-testid="skip-to-form">
+          Skip to the request form
+        </a>
+      </p>
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
+      <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
         <div className="min-w-0">
-          {mode === "crm" ? (
-            <QuoteFlow season={season} query={query} mode="live" />
-          ) : (
-            <div className="flex flex-col gap-8">
-              {isPreview ? (
-                <div>
-                  <p className="mb-4 rounded-xl border border-pvs-sun bg-pvs-navy-900 px-4 py-3 text-sm text-pvs-text-body">
-                    <strong className="text-pvs-sun">Preview only.</strong> This guided form is not switched on for visitors, because requests
-                    still go through the Aurora form below. Try it freely: pressing Send here sends nothing.
-                  </p>
-                  <QuoteFlow season={season} query={query} mode="practice" />
-                </div>
-              ) : null}
-              <div data-testid="current-form">
-                {isPreview ? <h2 className="mb-4 text-xl font-bold text-pvs-text-strong">The form visitors use today</h2> : null}
-                <CopyList lines={listLines} />
-                <div className={listLines.length ? "mt-6" : undefined}>
-                  <LeadForm />
-                </div>
-              </div>
-            </div>
-          )}
+          <h2 className="mb-1 text-xl font-bold text-pvs-text-strong">1. Tell us what you need</h2>
+          <p className="mb-4 text-pvs-text-muted">Four quick questions. We turn your answers into a written request you can paste into the form.</p>
+          <QuoteFlow season={season} query={query} formId="send" />
+
+          <div id="send" className="mt-10 scroll-mt-28" data-testid="current-form">
+            <h2 className="mb-1 text-xl font-bold text-pvs-text-strong">2. Send your request</h2>
+            <p className="mb-4 text-pvs-text-muted">This is the form that reaches us. Paste your written request into its message box, or just fill it in.</p>
+            <LeadForm />
+          </div>
         </div>
 
         <aside className="min-w-0" aria-label="Other ways to reach us">

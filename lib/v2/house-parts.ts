@@ -1,15 +1,14 @@
-import { SERVICE_OPTIONS } from "@/lib/crm/quote-shared";
+import { QUOTE_SERVICES, type QuoteService } from "./quote-services";
 import type { Season } from "./season";
 
 /**
  * The parts of the house a visitor can tap to build a quote request.
  *
- * Each part names the plain job it stands for and the service on the request
- * form it belongs to (the same list the current form uses: SERVICE_OPTIONS in
- * lib/crm/quote-shared.ts). No prices anywhere: the quote is written by a
- * person after the request arrives.
+ * Each part names the plain job it stands for and the service it belongs to
+ * on the guided quote questions' list (lib/v2/quote-services.ts). No prices
+ * anywhere: the quote is written by a person after the request arrives.
  */
-export type ServiceOption = (typeof SERVICE_OPTIONS)[number];
+export type ServiceOption = QuoteService;
 
 export type HousePartId =
   | "lights"
@@ -134,7 +133,7 @@ export function jobsFor(parts: readonly string[], season: Season): string[] {
 /** The request-form services the chosen parts add up to, in the form's own order, no repeats. */
 export function servicesFor(parts: readonly string[], season: Season): ServiceOption[] {
   const wanted = new Set(HOUSE_PARTS.filter((p) => parts.includes(p.id)).map((p) => p.service(season)));
-  return SERVICE_OPTIONS.filter((s) => wanted.has(s));
+  return QUOTE_SERVICES.filter((s) => wanted.has(s));
 }
 
 /** The quote page address that carries the chosen parts. Always the real address, never /v2. */
