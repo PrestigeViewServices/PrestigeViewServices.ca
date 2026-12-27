@@ -1,7 +1,8 @@
 "use client";
 
-import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } from "framer-motion";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { useRef, type ReactNode } from "react";
+import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
 
 type Props = {
   children: ReactNode;
@@ -26,7 +27,7 @@ export function TiltCard({
   className,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useHydratedReducedMotion();
 
   const x = useMotionValue(0.5);
   const y = useMotionValue(0.5);
