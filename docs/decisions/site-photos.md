@@ -1,8 +1,9 @@
 # Site photos: the audit and the decisions
 
 Scope: every image under `public/images/beforeafter`, `careers`, `crew`,
-`fleet` and `gallery`. 208 files. Each one was opened and looked at, at full
-size where a plate, a number or a face was in doubt. The result is
+`fleet` and `gallery`. 208 files. Each one was opened and looked at. How
+closely is set out under "How it was checked", because the first look
+missed things. The result is
 `lib/photos/manifest.ts`, which is the only list the new design shows
 photos from.
 
@@ -19,13 +20,35 @@ image was added.
 | | Files |
 | --- | --- |
 | Looked at | 208 |
-| Cleared to show (`PHOTOS`) | 155 |
-| Excluded (`EXCLUDED`) | 41 |
+| Cleared to show (`PHOTOS`) | 144 |
+| Excluded (`EXCLUDED`) | 53 |
 | Held until a commercial client says yes (`HELD`) | 7 |
-| Same picture as a cleared one (`DUPLICATES`) | 5 |
+| Same picture as a cleared one (`DUPLICATES`) | 4 |
 
-Excluded, by reason: 22 house number, 16 licence plate, 1 customer details,
-2 not a real photo.
+Excluded, by reason: 32 house number, 16 licence plate, 2 customer details,
+1 person who is not crew, 2 not a real photo.
+
+## How it was checked
+
+1. First look: all 208 files, four to a sheet, with a full size crop of
+   anything that looked like a plate, a number or a face. That found 41
+   photos to exclude.
+2. The engineer taking the same photos off the old pages then found two
+   more that the first look had cleared: a small number plaque on a brick
+   wall, and a person seen through a patio door. Both were right. A number
+   that is 15 pixels tall in the file is a few pixels on a sheet of four.
+3. Second look: the 43 cleared photos that show a house front or a street
+   from a distance, at close to full size, with a full size crop of every
+   door and garage. That found ten more: six with a number or a lettered
+   sign that can be read, one duplicate of those, and three where a number
+   plaque can be seen but not read.
+
+Not looked at a second time: close-ups (gutters, glass, siding, decks),
+crew and shop photos, aerial photos, and photos of vehicles, which had
+plate crops in the first look. If a number is hiding in one of those it
+is in a close-up, where it would have been large enough to see the first
+time. That is a judgement, not a proof: a second person looking through
+`PHOTOS` at full size before launch is worth an hour.
 
 How strictly the rule was read:
 
@@ -33,10 +56,14 @@ How strictly the rule was read:
   plate, even when the characters cannot be read. A plate that has already
   been blurred in the file is fine.
 - **House numbers.** Excluded when any digit can be read, including a
-  number that is partly cut off.
+  number that is partly cut off. Also excluded when a number plaque can be
+  seen on the house but is too small to read (three photos): the file may
+  be sharper on another screen than it looked here.
 - **People.** Crew at work are staff and stay. No photo shows a customer's
   face. One photo shows a passer-by who may be a minor; it is excluded.
-- **Customer details.** A route map with customer stops is excluded.
+  One shows someone who is not crew through a patio door; it is excluded.
+- **Customer details.** A route map with customer stops is excluded, and
+  so is a photo where a lettered sign beside a front door can be read.
   A commercial client's sign is a customer detail too, but that client may
   well be happy to be shown, so those seven photos are held, not excluded.
 - Reasons below never repeat the plate, the digits or the street.
@@ -51,9 +78,10 @@ it down.
 1. **A full street address.** `gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp`
    shows the number and street name lettered above the garage. It is on
    `/quote`, `/fall-winter`, `/live-map`, the winter package picker and
-   `/our-work/snow-removal`. A clean replacement of the same scene is
-   `tractor-cleared-driveway-sun-route-marker.webp`, where the lettering
-   cannot be read.
+   `/our-work/snow-removal`. The same scene in
+   `tractor-cleared-driveway-sun-route-marker.webp` does not show the
+   lettering, but the second look found a small number plaque beside its
+   door, so it is not a safe replacement either.
 2. **House number in the home page hero.** `gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp`
    is in the home hero, on `/request-service`, `/live-map` and the snow
    coverage cards on the service area pages. `tractor-snowblowing-dawn-residential.webp` is the
@@ -83,6 +111,12 @@ it down.
    photos face opposite ways, the pool photos show different sides of the
    pool, and the two window photos are both of clean glass. The new design
    does not reuse them as pairs.
+
+10. **Found in the second look.** Twelve more photos, ten of them on the
+    old pages today, one of them in the home page hero
+    (`tractor-operator-snowblower-sunny-driveway.webp`, also in the fleet
+    list). They are in the second table under "Excluded" with where each
+    one is used.
 
 ## Excluded
 
@@ -131,6 +165,24 @@ it down.
 | `gallery/window-cleaning/two-storey-porch-home-clean-windows.webp` | House number readable on the porch, and a passer-by who may be a minor is on the street | `lib/content/work-categories.ts` |
 
 
+Added after the second look:
+
+| Photo | Reason | Where it is live today |
+| --- | --- | --- |
+| `gallery/landscaping/beige-two-storey-manicured-property.webp` | A number plaque is visible on the siding. Too small to read at full size, left out to be safe | `lib/content/guides.ts`, `lib/content/work-categories.ts` |
+| `gallery/lawn-mowing/mow-stripes-backyard-brick-home.webp` | House number readable on the brick beside the door | `lib/content/work-categories.ts` |
+| `gallery/pressure-washing/pressure-job-05.jpg` | Someone who is not crew can be seen through the patio door | not found in the code |
+| `gallery/snow-removal/box-plow-townhouse-driveway.webp` | House number plaques can be made out beside the garage doors | `lib/content/work-categories.ts` |
+| `gallery/snow-removal/cleared-driveway-night-scraped-clean.webp` | A lettered sign beside the front door can be read | `lib/content/work-categories.ts` |
+| `gallery/snow-removal/cleared-driveway-sunny-new-build.webp` | House number readable on the post by the front door, and one on the house next door | `lib/content/work-categories.ts` |
+| `gallery/snow-removal/snow-job-14.jpg` | Same photo as the next row | not found in the code |
+| `gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp` | House number readable on the post by the front door | `components/home/hero.tsx`, `lib/content/fleet.ts`, `lib/content/work-categories.ts` |
+| `gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp` | A number plaque is visible beside the front door. Too small to read at full size, left out to be safe | `components/home/fall-winter-promo.tsx`, `lib/content/work-categories.ts` |
+| `gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp` | House number readable above the garage door | `lib/content/work-categories.ts` |
+| `gallery/snow-removal/tractor-snowblower-rear-street-dawn.webp` | A number plaque is visible on the porch column. Too small to read at full size, left out to be safe | `lib/content/work-categories.ts` |
+| `gallery/snow-removal/tractor-sunny-cleared-driveway.webp` | House number plaque readable on the brick wall | `lib/content/work-categories.ts` |
+
+
 ## Held
 
 A commercial client's name can be read. Nothing private about a home, but
@@ -164,15 +216,20 @@ the client is happy to be shown. To release one, move its entry from
 | `gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp` | Plate is already blurred in the file |
 | `gallery/landscaping/backyard-cleared-rock-border-after.webp` | File name says after, the photo shows overgrowth |
 | `gallery/landscaping/stone-estate-manicured-lawn-gardens.webp` | File name says estate and manicured, the photo shows a rough slope |
-| `gallery/pressure-washing/pressure-job-05.jpg` | A dark reflection in the patio door shows no face |
 | `gallery/snow-removal/snow-job-08.jpg` | The wall screen shows a map that cannot be read |
-| `gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp` | Same frame as the excluded bluebird-day photo, but the address lettering is not readable in this file |
 | `gallery/snow-removal/tractor-driveway-dawn-parked-suv.webp` | SUV plate is already smudged out in the file |
 | `gallery/snow-removal/tractor-snowblower-rear-street-dawn.webp` | SUV plate is already smudged out in the file |
 | `gallery/snow-removal/tractor-snowblowing-dawn-residential.webp` | Same house as the excluded sunrise photo; the number is hidden from this angle |
 | `gallery/window-cleaning/stone-residence-after.jpg` | Reflection shows the photographer as a silhouette only |
 | `gallery/window-cleaning/timber-home-streakfree.jpg` | A supplier banner with a business phone number is readable; it is an advert, not a customer detail |
 
+
+Checked at full size in the second look and kept: no number can be seen
+on `snow-job-06.jpg`, `snowy-ranch-home-blue-sky.webp`,
+`tractor-snowblowing-dawn-residential.webp` (all snow removal) or
+`window-cleaning/stone-bungalow-clean-windows.webp`. The small figures at
+the back of `lawn-mowing/lawn-job-07.jpg` and
+`lawn-mowing/stand-on-mower-backyard-stripes.webp` are crew trimming.
 
 ## Crew photos to confirm
 
@@ -197,7 +254,6 @@ one line.
 
 - `gallery/snow-removal/drone-tractor-snowblowing-driveway.webp` is the same picture as `gallery/snow-removal/aerial-tractor-wooded-driveway.webp`
 - `gallery/snow-removal/snow-job-04.jpg` is the same picture as `gallery/snow-removal/aerial-tractor-wooded-driveway.webp`
-- `gallery/snow-removal/snow-job-14.jpg` is the same picture as `gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp`
 - `gallery/window-cleaning/residential-dormer.jpg` is the same picture as `beforeafter/window-before.jpg`
 - `gallery/window-cleaning/storefront-squeegee.jpg` is the same picture as `gallery/window-cleaning/storefront-squeegee-action.jpg`
 
