@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useScroll, useSpring, useReducedMotion } from "framer-motion";
+import { motion, useScroll, useSpring } from "framer-motion";
+import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
 
 /**
  * Slim scroll progress bar pinned to the top of the viewport. Uses a spring
@@ -10,7 +11,7 @@ import { motion, useScroll, useSpring, useReducedMotion } from "framer-motion";
  */
 export function ScrollProgress() {
   const { scrollYProgress } = useScroll();
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useHydratedReducedMotion();
 
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 180,
