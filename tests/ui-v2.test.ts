@@ -286,7 +286,16 @@ test("the old header and footer step aside for the new route group only", () => 
 
 // ---- The real list -----------------------------------------------------------
 
-test("every listed twin points under /v2 and has a page file", () => {
+/** "/v2/services/window-cleaning": the [slug] page beside it is built for exactly that name. */
+async function isBuiltBySlugPage(rel: string): Promise<boolean> {
+  const cut = rel.lastIndexOf("/");
+  const file = join(process.cwd(), "app/(v2)", rel.slice(0, cut), "[slug]", "page.tsx");
+  if (!existsSync(file)) return false;
+  const page = (await import(file)) as { generateStaticParams?: () => { slug: string }[] };
+  return (page.generateStaticParams?.() ?? []).some((p) => p.slug === rel.slice(cut + 1));
+}
+
+test("every listed twin points under /v2 and has a page file", async () => {
   const root = process.cwd();
   for (const [from, twin] of Object.entries(V2_TWINS)) {
     assert.ok(from.startsWith("/"), from);
@@ -297,7 +306,7 @@ test("every listed twin points under /v2 and has a page file", () => {
     const dir = join(root, "app/(v2)", rel);
     const hasPage = twin.to.endsWith("/*")
       ? existsSync(dir)
-      : existsSync(join(dir, "page.tsx"));
+      : existsSync(join(dir, "page.tsx")) || (await isBuiltBySlugPage(rel));
     assert.ok(hasPage, `${from} is listed but ${join("app/(v2)", rel)} has no page`);
   }
 });
