@@ -251,9 +251,8 @@ Looked like pairs, and are not:
    something the photo does not show; the alt text follows the photo.
 3. **The viewer is built on Radix Dialog**, the same part the kit's Sheet
    uses. The kit has no full-screen dialog and a bottom sheet is the wrong
-   shape for a photo. Nothing in `components/photos` imports the kit, so
-   it builds with or without the foundation; the gallery takes the kit's
-   AnimatedList as a prop.
+   shape for a photo. `components/photos` does not import the kit; the
+   page passes the kit's AnimatedList to the gallery as a prop.
 4. **A reveal plays for 0.9 seconds.** That is longer than the 280 ms the
    design rules allow for a panel. A wipe that fast cannot be read, and it
    is the content, not a control. It plays once on scroll, stops the
@@ -304,56 +303,18 @@ today, so they are reported above, not altered here.
 
 ## Wiring
 
-The new screens are private until the ui_v2 foundation is on `main`. That
-foundation (the `/v2` preview route, its layout and the kit in
-`components/ui2`) had not landed when this work was pushed. A page file at
-`app/(v2)/v2/our-work` committed without it would have been a public
-address with the old layout, so it is not in this branch. Everything it
-needs is: the page is two small files.
+Done in this branch (the ui_v2 foundation is merged in):
 
-When the foundation is on `main`, add these.
+- `app/(v2)/v2/our-work/page.tsx` and `OurWorkScreen.tsx`: the new "Our
+  work" page. Same title, description and canonical as the old page.
+- `lib/ui-v2.ts`: one line in `V2_TWINS`,
+  `"/our-work": { to: "/v2/our-work", ready: false }`. It stays
+  `ready: false`, so only a preview device sees the new page; everyone else
+  gets the old `/our-work` exactly as before.
 
-`app/(v2)/v2/our-work/page.tsx`
-
-```tsx
-import type { Metadata } from "next";
-import { OUR_WORK_METADATA } from "@/lib/photos/our-work-meta";
-import { OurWorkScreen } from "./OurWorkScreen";
-
-// The same title, description and canonical as the old /our-work page.
-// No `robots` here: the preview layout handles that.
-export const metadata: Metadata = {
-  title: OUR_WORK_METADATA.title,
-  description: OUR_WORK_METADATA.description,
-  alternates: { canonical: OUR_WORK_METADATA.alternates.canonical },
-};
-
-export default function OurWorkV2Page() {
-  return <OurWorkScreen />;
-}
-```
-
-`app/(v2)/v2/our-work/OurWorkScreen.tsx`
-
-```tsx
-"use client";
-
-import { AnimatedList } from "@/components/ui2";
-import { OurWorkGallery } from "@/components/photos";
-
-export function OurWorkScreen() {
-  return <OurWorkGallery List={AnimatedList} />;
-}
-```
-
-`lib/ui-v2.ts`, inside `V2_TWINS` (stays `ready: false` until checked in
-the preview):
-
-```ts
-  "/our-work": { to: "/v2/our-work", ready: false },
-```
-
-`app/(v2)/v2/kit/KitGallery.tsx`, a new piece before `<UndoToast />`:
+Left for the lead, because the file belongs to the foundation:
+`app/(v2)/v2/kit/KitGallery.tsx`, a new piece before `<UndoToast />`, so
+the three reveals (the snow one included) can be seen on the kit page.
 
 ```tsx
 import { RevealKitDemo } from "@/components/photos";
@@ -363,14 +324,14 @@ import { RevealKitDemo } from "@/components/photos";
       </Piece>
 ```
 
-Still to do once those are in: open `/our-work` with the preview switch on
-at 320, 390, 430, 768 and 1280 px and repeat the browser checks. Until
-then they were run on a throwaway page that renders the same
-`OurWorkGallery` with a copy of the kit's AnimatedList.
+Not done:
 
-The old `/our-work/<category>` pages have no twin yet. `OurWorkGallery`
-takes `initialFilter` (a service slug) if they should open the new
-gallery on one service.
+- The old `/our-work/<category>` pages have no twin. `OurWorkGallery` takes
+  `initialFilter` (a service slug) if they should open the new gallery on
+  one service.
+- The quote link on every photo goes to `/quote?service=<slug>`. The new
+  quote page is still a stub, and nothing reads `service` yet on either
+  quote page; the address is ready for whoever builds the form.
 
 ## Adding a photo later
 
