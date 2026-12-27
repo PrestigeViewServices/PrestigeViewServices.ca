@@ -33,10 +33,6 @@ const HERO_PHOTOS = [
     alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
-    alt: "PVS operator in a tractor with a rear snowblower finishing a driveway on a bright winter day",
-  },
-  {
     src: "/images/gallery/snow-removal/tractor-night-street-snowblowing.webp",
     alt: "PVS tractor snow-blowing along a Pembroke street at night during a storm",
   },

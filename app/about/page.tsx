@@ -39,8 +39,8 @@ const values = [
 
 const crewPhotos = [
   {
-    src: "/images/careers/crew-truck-lineup.webp",
-    alt: "PVS crew standing in front of the truck lineup",
+    src: "/images/careers/crew-loading-equipment.webp",
+    alt: "PVS crew member loading buckets and a pressure washer into the back of a truck",
   },
   {
     src: "/images/careers/crew-window-squeegee.webp",
@@ -51,8 +51,8 @@ const crewPhotos = [
     alt: "PVS crew with mowers ready for a route day",
   },
   {
-    src: "/images/careers/crew-ladders-banner.webp",
-    alt: "PVS crew setting up ladders on a job site",
+    src: "/images/careers/crew-roof-gutter-work.webp",
+    alt: "PVS crew member working along a roofline during a gutter cleaning",
   },
 ];
 
