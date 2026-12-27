@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- PVS icon, the master drawing: sun for summer property care, snowflake for snow, rays, ground line, on brand navy.
+       Colours are the logo colours in tokens/pvs-tokens.json. scripts/build-icons.mjs renders every PNG from the files in icons/. -->
+  <rect width="512" height="512" rx="112" fill="#070B14"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- five rays, fanned 36 degrees apart around the sun centre (256, 278) -->
+    <path stroke="#38B6FF" stroke-width="28" d="M256 120V70M163.1 150.2 133.7 109.7M348.9 150.2 378.3 109.7M105.7 229.2 58.2 213.7M406.3 229.2 453.8 213.7"/>
+    <circle cx="256" cy="278" r="124" fill="#FFC317"/>
+    <!-- six arm snowflake: one arm with one short pair of branches, drawn six times -->
+    <g transform="translate(256 264)" stroke="#FFFFFF" stroke-width="20">
+      <path id="arm" d="M0 0V-86M-18-62.5 0-52 18-62.5"/>
+      <use href="#arm" transform="rotate(60)"/>
+      <use href="#arm" transform="rotate(120)"/>
+      <use href="#arm" transform="rotate(180)"/>
+      <use href="#arm" transform="rotate(240)"/>
+      <use href="#arm" transform="rotate(300)"/>
+    </g>
+    <!-- ground: a navy band cuts the bottom of the sun, then the grass line sits in it -->
+    <path stroke="#070B14" stroke-width="56" d="M82 432Q256 360 430 432"/>
+    <path stroke="#00BF63" stroke-width="28" d="M82 432Q256 360 430 432"/>
+  </g>
+</svg>
