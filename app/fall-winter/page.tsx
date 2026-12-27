@@ -61,8 +61,8 @@ const fallServices = [
     name: "Window Cleaning",
     blurb:
       "Streak-free glass before the storm windows go on. Six months of winter is a long time to stare through summer grime.",
-    img: "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp",
-    alt: "Heritage home bay window gleaming after a PVS window cleaning",
+    img: "/images/gallery/window-cleaning/stone-bungalow-clean-windows.webp",
+    alt: "Stone bungalow with clean windows on a sunny day",
   },
   {
     slug: "aeration",
@@ -76,16 +76,16 @@ const fallServices = [
 
 const winterPhotos = [
   {
-    src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-    alt: "Perfectly cleared Petawawa driveway on a sunny winter morning after PVS snow removal",
+    src: "/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp",
+    alt: "PVS tractor on a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge",
   },
   {
     src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
     alt: "PVS tractor snowblowing a residential driveway at night mid-storm",
   },
   {
-    src: "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp",
-    alt: "Snow-covered Ottawa Valley home with a cleared driveway under a blue sky",
+    src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
+    alt: "PVS tractor throwing a plume of snow off a driveway at night",
   },
 ] as const;
 

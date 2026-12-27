@@ -31,40 +31,10 @@ const SHOTS = [
     service: "Junk removal",
   },
   {
-    src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
-    alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
-    caption: "Two tractors · apartment lot at night",
-    service: "Snow",
-  },
-  {
     src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
     alt: "PVS tractor throwing a plume of snow off a driveway at night",
     caption: "Storm night · snow thrown clear",
     service: "Snow",
-  },
-  {
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris and packaging on a haul-away run",
-    caption: "Renovation debris · hauled away",
-    service: "Junk removal",
-  },
-  {
-    src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
-    alt: "View from inside a PVS tractor cab with the route tablet mounted beside the wheel",
-    caption: "In the cab · route tablet",
-    service: "Snow",
-  },
-  {
-    src: "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp",
-    alt: "PVS crew member setting interlock pavers by hand with a rubber mallet",
-    caption: "Interlock · setting pavers",
-    service: "Landscaping",
-  },
-  {
-    src: "/images/gallery/landscaping/interlock-walkway-plate-compactor-base.webp",
-    alt: "Crew member running a plate compactor over a walkway base with string lines set",
-    caption: "Interlock · base compaction",
-    service: "Landscaping",
   },
   {
     src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp",

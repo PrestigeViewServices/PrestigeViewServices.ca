@@ -37,7 +37,7 @@ export default async function QuotePage() {
       />
 
       <div className="mt-12 grid gap-8 lg:grid-cols-12">
-        <div className="lg:col-span-7 space-y-6">
+        <div className="min-w-0 space-y-6 lg:col-span-7">
           <AccountSavingsBanner variant="strip" />
           <LeadForm />
 
@@ -82,10 +82,10 @@ export default async function QuotePage() {
           </div>
         </div>
 
-        <aside className="lg:col-span-5 space-y-5">
+        <aside className="min-w-0 space-y-5 lg:col-span-5">
           <QuotePhoto
-            src="/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp"
-            alt="Driveway cleared by a PVS tractor on a bright winter morning"
+            src="/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp"
+            alt="PVS tractor on a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge"
             caption="Real PVS work, Petawawa & Pembroke."
             className="hidden lg:block"
           />
@@ -108,7 +108,7 @@ export default async function QuotePage() {
                 <Mail className="h-4 w-4 text-primary" />
                 <a
                   href={`mailto:${siteConfig.email}`}
-                  className="font-medium hover:underline"
+                  className="min-w-0 break-words font-medium hover:underline"
                 >
                   {siteConfig.email}
                 </a>

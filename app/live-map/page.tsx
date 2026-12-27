@@ -73,8 +73,8 @@ const WHY_TRACTORS = [
 
 const PHOTOS = [
   {
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a driveway at sunrise",
+    src: "/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp",
+    alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
     caption: "Sunrise, storm done",
   },
   {
@@ -83,8 +83,8 @@ const PHOTOS = [
     caption: "Mid-storm, on route",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-    alt: "Driveway cleared edge to edge by a PVS tractor on a bright winter day",
+    src: "/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp",
+    alt: "PVS tractor on a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge",
     caption: "Open before you need out",
   },
 ];

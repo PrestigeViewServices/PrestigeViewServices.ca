@@ -112,9 +112,9 @@ export const winterJobs: WinterJob[] = [
     ],
     icon: PackageOpen,
     image: {
-      src: "/images/gallery/junk-removal/junk-job-05.jpg",
-      alt: "White pickup truck loaded with a refrigerator, cabinets and furniture, strapped down for a cleanout run",
-      focus: "50% 38%",
+      src: "/images/gallery/junk-removal/junk-job-04.jpg",
+      alt: "Utility trailer loaded with bagged junk and old furniture, ready to haul",
+      focus: "50% 60%",
     },
     href: "/services/property-cleanouts",
     cta: "See property cleanouts",
@@ -151,9 +151,9 @@ export const winterJobs: WinterJob[] = [
     ],
     icon: Footprints,
     image: {
-      src: "/images/gallery/snow-removal/snow-job-07.jpg",
-      alt: "Two crew members in high-visibility jackets shovelling snow off the front walk of a stone home",
-      focus: "50% 40%",
+      src: "/images/gallery/snow-removal/crew-shovelling-deck-snowfall.webp",
+      alt: "Two PVS crew members in high-visibility jackets shovelling snow off a backyard deck during a snowfall",
+      focus: "50% 45%",
     },
     href: "/services/walkway-clearing",
     cta: "See walkway clearing",
@@ -178,21 +178,21 @@ export type WinterWorkPhoto = WinterWorkImage & {
  */
 export const winterWorkPhotos: WinterWorkPhoto[] = [
   {
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris and packaging on a haul-away run",
-    focus: "50% 58%",
+    src: "/images/gallery/junk-removal/dump-trailer-empty-after-landfill-run.webp",
+    alt: "Empty dump trailer at the landfill after a haul-away run",
+    focus: "50% 78%",
     shape: "wide",
   },
   {
-    src: "/images/gallery/snow-removal/crew-shovelling-deck-snowfall.webp",
-    alt: "Two PVS crew members in high-visibility jackets shovelling snow off a backyard deck during a snowfall",
-    focus: "50% 45%",
+    src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
+    alt: "PVS tractor throwing a plume of snow off a driveway at night",
+    focus: "80% 50%",
     shape: "tall",
   },
   {
-    src: "/images/gallery/junk-removal/junk-job-03.jpg",
-    alt: "Prestige View Services trailer loaded with tarps, bags and old furniture, hitched to a pickup and ready to haul",
-    focus: "50% 50%",
+    src: "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
+    alt: "Dump trailer loaded with renovation debris at the landfill",
+    focus: "40% 50%",
     shape: "tall",
   },
 ];
