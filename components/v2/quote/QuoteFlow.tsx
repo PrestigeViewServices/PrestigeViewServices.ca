@@ -81,7 +81,9 @@ export function QuoteFlow({ season, query, formId }: QuoteFlowProps) {
       saved = null;
     }
     const start = applyQuery(saved?.draft ?? emptyDraft(), { service: queryService, parts: queryParts }, season);
-    const wanted = readStepFromHash() ?? saved?.step ?? "services";
+    // Sent here with a service or parts picked: open on the first question, so the visitor sees what is ticked.
+    const asked = Boolean(queryService || queryParts);
+    const wanted = readStepFromHash() ?? (asked ? "services" : saved?.step) ?? "services";
     // Never open past the one question that must be answered.
     const startStep = start.services.length === 0 ? "services" : wanted;
     setDraft(start);

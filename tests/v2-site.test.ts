@@ -13,6 +13,11 @@ import { ABOUT_INTRO_AFTER_NAME, ABOUT_PROMISE, ABOUT_SAM, ABOUT_STORY, ABOUT_TI
 import { WINTER_FAQS, WINTER_TRUST_STRIP } from "../lib/v2/winter-content";
 import { HOURS_PLAIN, SERVICE_AREA_PLAIN, VETERAN_LINE, VETERAN_SHORT } from "../lib/v2/brand";
 import { isSnowingNow, seasonFor, type Season } from "../lib/v2/season";
+import { PHOTOS, PHOTO_SERVICES, getPair, getPhoto } from "../lib/photos/manifest";
+import { quoteHref } from "../lib/photos/quote";
+import { PRIVATE_PHOTO_PATHS } from "../lib/photos-private";
+import { SITE_PHOTOS } from "../components/v2/photos";
+import { photoPlanFor, photosForPlan } from "../lib/v2/service-photos";
 import {
   QUOTE_SERVICES,
   QUOTE_STEPS,
@@ -73,7 +78,7 @@ const filled = (over: Partial<QuoteDraft> = {}): QuoteDraft => ({
 // ---- Addresses, metadata, robots ---------------------------------------------
 
 test("every twinned page built here keeps the current page's metadata, word for word", async () => {
-  const mine = Object.entries(V2_TWINS).filter(([, twin]) => !twin.to.includes("*") && !twin.to.startsWith("/v2/our-work"));
+  const mine = Object.entries(V2_TWINS).filter(([, twin]) => !twin.to.includes("*") && !twin.to.startsWith("/v2/our-work") && !twin.to.startsWith("/v2/services/"));
   assert.ok(mine.length >= 2, "home and quote are twinned");
   for (const [path, twin] of mine) {
     const v1File = `app${path === "/" ? "" : path}/page.tsx`;
@@ -87,6 +92,30 @@ test("every twinned page built here keeps the current page's metadata, word for 
     const canonical = (v2.metadata as { alternates?: { canonical?: string } }).alternates?.canonical;
     assert.equal(canonical, path, `${path}: the canonical address is the real one`);
   }
+});
+
+test("every service has a twin of its own, with the current page's metadata, word for word", async () => {
+  const listed = Object.keys(V2_TWINS).filter((k) => k.startsWith("/services/")).sort();
+  assert.deepEqual(listed, services.map((s) => `/services/${s.slug}`).sort(), "one twin per service, and none for the town pages below them");
+  const v1 = await import("../app/services/[slug]/page");
+  const v2 = await import("../app/(v2)/v2/services/[slug]/page");
+  assert.deepEqual(v2.generateStaticParams(), v1.generateStaticParams());
+  for (const s of services) {
+    assert.equal(V2_TWINS[`/services/${s.slug}`].to, `/v2/services/${s.slug}`);
+    const params = Promise.resolve({ slug: s.slug });
+    const [a, b] = [await v1.generateMetadata({ params }), await v2.generateMetadata({ params })];
+    assert.ok(a.title && a.description, s.slug);
+    assert.deepEqual(b, a, `${s.slug}: title, description, canonical and Open Graph are identical`);
+    assert.equal(b.alternates?.canonical, `/services/${s.slug}`);
+  }
+  // The search-engine markup is built by the same lines as on the current page.
+  const ld = (text: string) => {
+    const from = text.indexOf("const jsonLd: object[] = [");
+    const last = text.indexOf('acceptedAnswer: { "@type": "Answer", text: f.a }', from);
+    assert.ok(from > 0 && last > from);
+    return flat(text.slice(from, text.indexOf("\n  }\n", last)));
+  };
+  assert.equal(ld(read("app/(v2)/v2/services/[slug]/page.tsx")), ld(read("app/services/[slug]/page.tsx")));
 });
 
 test("twins stay a private preview: none is switched on, none sets robots, none links to /v2", () => {
@@ -344,38 +373,56 @@ test("the new pages use nothing from the CRM and link to no customer hub, CRM qu
 // ---- Photos ------------------------------------------------------------------
 
 /**
- * The only photo files the new pages may show. Each was opened and looked at,
- * and each is on the photo audit's cleared list (docs/decisions/site.md).
- * A photo with a house number, a street address, a licence plate or a client's
- * sign must never be added here. Adding any file means looking at it first.
+ * The new pages show photos only from the photo system's cleared list
+ * (lib/photos/manifest.ts). A photo gets on that list by being opened and
+ * looked at first (docs/decisions/site-photos.md), and nothing on the private
+ * list (lib/photos-private.ts) can be on it.
  */
-const VETTED_PHOTOS = [
-  "/images/beforeafter/window-after.jpg",
-  "/images/beforeafter/window-before.jpg",
-  "/images/careers/crew-roof-gutter-work.webp",
-  "/images/careers/crew-window-squeegee.webp",
-  "/images/fleet/crew-group-tractors-shop.webp",
-  "/images/fleet/tractor-lineup-blue-sky.webp",
-  "/images/gallery/house-washing/white-siding-clean-after-wash-pembroke.webp",
-  "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
-  "/images/gallery/lawn-mowing/fresh-mow-stripes-front-lawn.webp",
-  "/images/gallery/snow-removal/aerial-tractor-plowing-snowy-street.webp",
-  "/images/gallery/snow-removal/aerial-tractor-wooded-driveway.webp",
-  "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
-  "/images/gallery/window-cleaning/ladder-second-storey-window-cleaning.webp",
-];
-
-test("photos: the new pages show only vetted photo files, and each file exists", () => {
-  const found = new Set<string>();
+test("photos: the new pages show only photos on the cleared list, never a private one, and each file exists", () => {
+  const cleared = new Set(PHOTOS.map((p) => p.src));
+  const hidden = new Set<string>(PRIVATE_PHOTO_PATHS);
+  const allowed = (src: string, where: string) => {
+    assert.ok(cleared.has(src), `${where}: ${src} is not on the cleared list`);
+    assert.ok(!hidden.has(src), `${where}: a private photo`);
+    assert.ok(existsSync(join(ROOT, "public", src)), `${where}: ${src} exists`);
+  };
+  for (const [key, id] of Object.entries(SITE_PHOTOS)) {
+    const photo = getPhoto(id);
+    assert.ok(photo, `${key}: ${id} is not on the cleared list`);
+    allowed(photo.src, key);
+  }
+  // No page names a photo file itself: it goes through the list.
   for (const file of MINE) {
-    for (const m of read(file).matchAll(/["'`](\/images\/[^"'`]+)["'`]/g)) found.add(m[1]);
+    for (const m of read(file).matchAll(/["'`](\/images\/[^"'`]+)["'`]/g)) {
+      assert.equal(m[1], "/images/logo.png", `${file} names a photo file: pick it from the cleared list instead`);
+    }
   }
-  found.delete("/images/logo.png");
-  assert.ok(found.size > 0, "the scan found the photo list");
-  for (const src of found) {
-    assert.ok(VETTED_PHOTOS.includes(src), `${src} is not on the vetted list: look at the photo before adding it`);
-    assert.ok(existsSync(join(ROOT, "public", src)), `${src} exists`);
+  for (const s of services) {
+    const plan = photoPlanFor(s.slug);
+    assert.ok(plan, `${s.slug} has photos`);
+    const { pairs, photos } = photosForPlan(plan, SITE_PHOTOS[plan.hero]);
+    assert.ok(photos.length > 0, `${s.slug} has single photos`);
+    for (const p of photos) {
+      allowed(p.src, s.slug);
+      assert.equal(p.service, plan.from);
+      assert.notEqual(p.id, SITE_PHOTOS[plan.hero], `${s.slug}: the first photo is not repeated`);
+    }
+    if (!plan.own) assert.equal(pairs.length, 0, `${s.slug}: a before and after from another service is not shown as its own`);
+    for (const pair of pairs) assert.ok(pair.services.includes(plan.from));
   }
+});
+
+test("photos: the home page shows a true pair, and every photo's quote link picks a service on the quote page", () => {
+  assert.equal(getPair("window-siding-wash")?.registration, "close");
+  assert.ok(read("app/(v2)/v2/page.tsx").includes('getPair("window-siding-wash")'));
+  for (const { slug } of PHOTO_SERVICES) {
+    assert.equal(quoteHref(slug), `/quote?service=${slug}`);
+    const draft = applyQuery(emptyDraft(), { service: new URL(quoteHref(slug), "https://x.test").searchParams.get("service") }, "winter");
+    assert.equal(draft.services.length, 1, `${slug} is ticked`);
+    if (draft.services[0] === "Something else") assert.ok(draft.askedFor, `${slug} is named in the request`);
+  }
+  // Coming from a photo, the visitor lands on the question that shows the tick, even with saved answers.
+  assert.ok(read("components/v2/quote/QuoteFlow.tsx").includes('(asked ? "services" : saved?.step)'));
 });
 
 test("photos: none of the current site's flagged photos or mismatched pairs is reused", () => {

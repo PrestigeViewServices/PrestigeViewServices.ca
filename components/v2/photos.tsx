@@ -1,108 +1,40 @@
 import Image from "next/image";
+import { getPhoto, type Photo } from "@/lib/photos/manifest";
 import { cn } from "@/lib/utils";
 
 /**
- * The one place the new pages get photos from.
+ * The photos the new pages use by name.
  *
- * Every photo listed here was opened and looked at by hand (and crops of the
- * houses and trucks checked at full size) for a licence plate, a readable
- * house number, a child or a customer's details. The ones left out, and why,
- * are in docs/decisions/site.md.
- *
- * SWAP POINT: when the photo system (components/photos, lib/photos/manifest)
- * is merged, replace SITE_PHOTOS with picks from its cleared list (getPhoto)
- * and SitePhoto with its picture component. Nothing else on the pages reads
- * photo files directly.
+ * Every one is a pick from the photo system's cleared list
+ * (lib/photos/manifest.ts), which is where the file, the words for screen
+ * readers and the size come from. A photo that is not on that list cannot be
+ * shown: sitePhoto() throws, and tests/v2-site.test.ts fails first.
+ * How a photo gets on the list: docs/decisions/site-photos.md.
  */
-export type SitePhotoData = {
-  src: string;
-  alt: string;
-  width: number;
-  height: number;
-};
-
 export const SITE_PHOTOS = {
-  crew: {
-    src: "/images/fleet/crew-group-tractors-shop.webp",
-    alt: "The Prestige View Services crew in hi-vis jackets standing in front of their tractors and truck outside the shop",
-    width: 2000,
-    height: 1500,
-  },
-  aerialDriveway: {
-    src: "/images/gallery/snow-removal/aerial-tractor-wooded-driveway.webp",
-    alt: "A PVS tractor clearing a long driveway between snow-covered pines, seen from above",
-    width: 1440,
-    height: 981,
-  },
-  nightPlume: {
-    src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
-    alt: "A PVS tractor throwing a plume of snow off a driveway at night, lights on",
-    width: 1081,
-    height: 1920,
-  },
-  tractorLineup: {
-    src: "/images/fleet/tractor-lineup-blue-sky.webp",
-    alt: "Four PVS tractors lined up outside the shop under a clear sky",
-    width: 1500,
-    height: 2000,
-  },
-  aerialStreet: {
-    src: "/images/gallery/snow-removal/aerial-tractor-plowing-snowy-street.webp",
-    alt: "A PVS tractor on a snowy street beside a wooded lot, seen from above",
-    width: 900,
-    height: 1600,
-  },
-  windowLadder: {
-    src: "/images/gallery/window-cleaning/ladder-second-storey-window-cleaning.webp",
-    alt: "A PVS crew member on a ladder cleaning a second-storey window",
-    width: 1201,
-    height: 1600,
-  },
-  lawnStripes: {
-    src: "/images/gallery/lawn-mowing/fresh-mow-stripes-front-lawn.webp",
-    alt: "A front lawn with fresh mowing stripes",
-    width: 1201,
-    height: 1600,
-  },
-  sidingAfter: {
-    src: "/images/gallery/house-washing/white-siding-clean-after-wash-pembroke.webp",
-    alt: "Clean white siding, soffit and downspout after a house wash",
-    width: 1201,
-    height: 1600,
-  },
-  squeegee: {
-    src: "/images/careers/crew-window-squeegee.webp",
-    alt: "A PVS crew member squeegeeing a window on a brick house",
-    width: 1800,
-    height: 1200,
-  },
-  roofGutter: {
-    src: "/images/careers/crew-roof-gutter-work.webp",
-    alt: "A PVS crew member clearing a gutter from a roof",
-    width: 1800,
-    height: 1046,
-  },
-  junkTrailer: {
-    src: "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
-    alt: "A PVS dump trailer loaded with renovation debris at the landfill",
-    width: 1500,
-    height: 2000,
-  },
-  windowBefore: {
-    src: "/images/beforeafter/window-before.jpg",
-    alt: "A window and the siding around it, dull and streaked, before a wash",
-    width: 4032,
-    height: 3024,
-  },
-  windowAfter: {
-    src: "/images/beforeafter/window-after.jpg",
-    alt: "The same window and siding, clean, after a wash",
-    width: 4032,
-    height: 3024,
-  },
-} as const satisfies Record<string, SitePhotoData>;
+  crew: "crew-group-tractors-shop",
+  aerialDriveway: "aerial-tractor-wooded-driveway",
+  nightPlume: "night-snow-plume-tractor",
+  tractorLineup: "tractor-lineup-blue-sky",
+  aerialStreet: "aerial-tractor-plowing-snowy-street",
+  windowLadder: "ladder-second-storey-window-cleaning",
+  lawnStripes: "fresh-mow-stripes-front-lawn",
+  sidingAfter: "white-siding-clean-after-wash-pembroke",
+  squeegee: "crew-window-squeegee",
+  roofGutter: "crew-roof-gutter-work",
+  junkTrailer: "dump-trailer-loaded-renovation-debris",
+  hedgeCrew: "hedge-trimming-cleanup-crew-pembroke",
+  poolYard: "pool-deck-after-fresh-grade",
+  deckWashed: "pressure-job-07",
+} as const satisfies Record<string, string>;
 
 export type SitePhotoKey = keyof typeof SITE_PHOTOS;
+
+export function sitePhoto(key: SitePhotoKey): Photo {
+  const photo = getPhoto(SITE_PHOTOS[key]);
+  if (!photo) throw new Error(`${SITE_PHOTOS[key]} is not on the cleared photo list`);
+  return photo;
+}
 
 export type SitePhotoProps = {
   photo: SitePhotoKey;
@@ -117,9 +49,9 @@ export type SitePhotoProps = {
   className?: string;
 };
 
-/** A real PVS photo in a fixed-shape rounded box. Lazy unless told otherwise. */
+/** A real PVS photo in a fixed-shape rounded box. Lazy unless told otherwise. For photos that open, see PhotoSet. */
 export function SitePhoto({ photo, shape, sizes, eager = false, focus, className }: SitePhotoProps) {
-  const data = SITE_PHOTOS[photo];
+  const data = sitePhoto(photo);
   return (
     <div className={cn("relative overflow-hidden rounded-2xl bg-pvs-navy-800", shape, className)}>
       <Image

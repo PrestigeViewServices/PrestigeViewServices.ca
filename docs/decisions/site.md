@@ -9,11 +9,13 @@ Everything here is a private preview: every new page is switched OFF (`ready: fa
 | --- | --- | --- |
 | `/` | `app/(v2)/v2/page.tsx` | Seasonal house scene, real photos, house builder, reasons, services, before and after, veteran callout, service areas, questions, closing call |
 | `/quote` | `app/(v2)/v2/quote/page.tsx` | Four guided questions, one at a time, answers saved on the device, ending in the site's own request form |
-| `/services` | `app/(v2)/v2/services/page.tsx` | List only. Each service page is still the current design |
+| `/services` | `app/(v2)/v2/services/page.tsx` | Every service, in three groups |
+| `/services/<service>` | `app/(v2)/v2/services/[slug]/page.tsx` | All 19 service pages: the current page's words, search markup unchanged, with photos that open and true before and afters |
 | `/contact` | `app/(v2)/v2/contact/page.tsx` | Uses the current callback form unchanged |
 | `/service-areas` | `app/(v2)/v2/service-areas/page.tsx` | List only. Each town page is still the current design |
 | `/faq` | `app/(v2)/v2/faq/page.tsx` | Same questions, same search markup |
-| `/about` | `app/(v2)/v2/about/page.tsx` | The current About page's own words, with vetted photos |
+| `/about` | `app/(v2)/v2/about/page.tsx` | The current About page's own words, with photos from the cleared list |
+| `/our-work` | `app/(v2)/v2/our-work/page.tsx` | The photo system's gallery. See `docs/decisions/site-photos.md` |
 | `/winter-packages` | `app/(v2)/v2/winter-packages/page.tsx` | New frame and photos around the current plan picker, request form, countdown, live map and portal preview, all unchanged |
 
 Every new page imports its title, description, canonical address and Open Graph from the current page file, so they cannot drift. `tests/v2-site.test.ts` proves they are identical.
@@ -92,29 +94,12 @@ The current request forms fire no analytics events of their own. Page views are 
 
 ## Photos
 
-All photos come through one file, `components/v2/photos.tsx`. That is the swap point for the photo system (Brief G): when `components/photos` and its manifest are merged, change that one file.
+Every photo on the new pages comes from the photo system's cleared list (`lib/photos/manifest.ts`). The pages never name a photo file: they pick by name in `components/v2/photos.tsx`, or by service in `lib/v2/service-photos.ts`. A photo that is not on the cleared list cannot be shown, and a test fails if one is named anywhere else. Photos that may never be shown are in one list only, `lib/photos-private.ts`. How a photo is cleared: `docs/decisions/site-photos.md`.
 
-Each photo used was opened and looked at, and the trucks and houses were checked again at full size.
-
-Used: crew-group-tractors-shop, aerial-tractor-wooded-driveway, night-snow-plume-tractor, tractor-lineup-blue-sky, aerial-tractor-plowing-snowy-street, ladder-second-storey-window-cleaning, fresh-mow-stripes-front-lawn, white-siding-clean-after-wash-pembroke, dump-trailer-loaded-renovation-debris, window-before, window-after. (The two truck plates in these were already blurred in the files.)
-
-Looked at and left out:
-
-| Photo | Why |
-| --- | --- |
-| `snow-removal/tractor-operator-snowblower-sunny-driveway.webp` | Marks that read as a house number on the porch post |
-| `snow-removal/cleared-driveway-sunny-new-build.webp` | Same house and post; a plaque on the neighbour's porch too |
-| `snow-removal/tractor-sunny-cleared-driveway.webp` | A figure on the brick beside a window that may be a house number |
-| `fleet/fleet-lineup-shop-dusk.webp`, `fleet/full-fleet-crew-drone-shop.webp` | Truck fronts face the camera; a plate could not be ruled out |
-| `hedge-trimming/cedar-hedge-squared-sunrise-petawawa.webp` | Nothing private, just a weak photo (a tarp in front) |
-| `snow-removal/tractor-cleared-driveway-bluebird-day.webp` (on the current quote page) | A street address is lettered above the garage |
-| `gutter-cleaning/crew-ladder-gutters.jpg` (on the current contact page) | A house number is readable by the door |
-
-The last two are on the current live site today. The new pages do not use them.
-
-## The photo audit
-
-The audit of the live site's photos (`/home/user/brief/site-audit/site-photos.md` and `manifest.ts`) was checked against every image the new pages use: all are on its cleared list, none is EXCLUDED or HELD, and the one before and after pair used is the true pair (the same window and siding), not one of the three mismatched home pairs. `tests/v2-site.test.ts` locks this in: the new pages may only show the vetted files, and a flagged file fails the test.
+- The photo strips on the home and About pages, and the photos on each service page, open in the shared viewer.
+- The home page shows the one true pair that lines up well enough to wipe, with the shared reveal.
+- A service page shows a before and after only when there is a true pair of that service's own work. A service with no photos of its own borrows from the nearest one, and the heading says whose jobs they are.
+- "Get this done at my home" opens `/quote?service=...` on the first question with that service ticked. A service with no line of its own on the list (hedges, junk removal) ticks "Something else" and is named in the written request.
 
 ## The snow passes page
 
@@ -122,11 +107,18 @@ Prices and requests on `/winter-packages` are not re-typed anywhere. The new pag
 
 Those reused parts still wear the current design, so the page mixes the two looks in the middle. That is the honest cost of not touching prices.
 
+## Service pages
+
+- Each of the 19 services has its own line in `lib/ui-v2.ts`. A single "/services/*" line would also have taken over the service-in-a-town pages below them, which are not rebuilt.
+- The page list, title, description, canonical address and Open Graph are the current page's own functions. The search markup is the same lines (a test compares them). The current page prints its questions markup twice; the new one prints it once.
+- The snow pages keep the current equipment, live map and portal parts, unchanged.
+
 ## Not done, and why
 
-- `/services/[slug]` and `/services/[slug]/[town]`: not built. The twin list can only twin them together ("/services/*" covers both), and together they are about 1,000 lines with their own search-engine markup per service and town. Their links open the current design.
-- `/our-work`: belongs to the photo system (Brief G). The photo branch was not merged here: its manifest test fails against current main, because main moved two address photos to `private-photos/`.
-- Until those are built, their menu links open the current design. That is safe, but the look changes between pages during the preview.
+- `/services/<service>/<town>`: about 470 lines of their own, with search markup per service and town. Their links open the current design.
+- `/our-work/<category>`: "View full gallery" on a service page opens the current design's gallery.
+- The two video clips on the current window cleaning page are left off the new one. They are stored on another service and could not be opened from here to look at, and nothing goes on a new page unseen.
+- Until those are built, the look changes between pages during the preview.
 - Reviews: no reviews are stored in the site's code, so none are shown. The home page links to the Google reviews page and to `/reviews`.
 
 ## CONFIRM (the owner decides)
@@ -134,7 +126,7 @@ Those reused parts still wear the current design, so the page mixes the two look
 1. **"Veteran-owned" or "veteran operated"?** The published wording is used. Say the word and it changes in one file.
 2. **Bare "#1" claim** needs proof before it is published: Google rating against competitors, storm clearing times.
 3. **The guided questions end in a copy and paste** into the Aurora form, because that form cannot be filled in from outside. Confirm that is acceptable, or ask Aurora whether their form can take answers.
-4. **Two photos on the live site show an address or house number** (see the table). Replace or blur them.
+4. **The window cleaning clips:** look at both, then say if they should go on the new page.
+5. **Holiday lights and hedge trimming** are offered in the house builder because the request form and the services list already offer them. Confirm both are still sold.
 6. **"My account" in the footer** (`/account`, the club page) is kept because the current footer has it. Say if it should go with the CRM.
 7. **"Hundreds of homes"** on the About page is the current page's own sentence, kept as written. Confirm it is still true.
-5. **Holiday lights and hedge trimming** are offered in the house builder because the request form and the services list already offer them. Confirm both are still sold.

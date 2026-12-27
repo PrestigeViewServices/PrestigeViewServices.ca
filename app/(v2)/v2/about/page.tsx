@@ -3,6 +3,7 @@ import { metadata as currentMetadata } from "@/app/about/page";
 import { SamImage } from "@/components/sam";
 import { Section } from "@/components/ui2";
 import { ClosingCall, PageIntro } from "@/components/v2/PageIntro";
+import { PhotoSet, type PhotoSetItem } from "@/components/v2/PhotoSet";
 import { SitePhoto } from "@/components/v2/photos";
 import { siteConfig } from "@/lib/site";
 import { ABOUT_INTRO_AFTER_NAME, ABOUT_PROMISE, ABOUT_SAM, ABOUT_STORY, ABOUT_TITLE, ABOUT_VALUES } from "@/lib/v2/about-content";
@@ -12,11 +13,18 @@ import { INSURED, VETERAN_DISCOUNT, VETERAN_LINE } from "@/lib/v2/brand";
  * About, new design. Shown at "/about" on a preview device.
  * Metadata is the current page's own, imported. Static, like the current page.
  * Every sentence is the current page's (lib/v2/about-content.ts); the photos
- * are vetted PVS photos (components/v2/photos.tsx).
+ * are picks from the cleared list (components/v2/photos.tsx).
  */
 export const metadata = currentMetadata;
 
 const linkClass = "font-semibold text-pvs-sky underline underline-offset-4 hover:text-pvs-sky-soft";
+
+const HALF = "(min-width: 1200px) 390px, (min-width: 640px) 33vw, 50vw";
+const AT_WORK: readonly PhotoSetItem[] = [
+  { photo: "squeegee", shape: "aspect-[3/2] sm:aspect-[4/5]", className: "col-span-2 sm:col-span-1", focus: "object-[45%_30%]", sizes: "(min-width: 1200px) 390px, (min-width: 640px) 33vw, 100vw" },
+  { photo: "roofGutter", shape: "aspect-square sm:aspect-[4/5]", focus: "object-[65%_50%]", sizes: HALF },
+  { photo: "tractorLineup", shape: "aspect-square sm:aspect-[4/5]", focus: "object-[40%_60%]", sizes: HALF },
+];
 
 export default function V2AboutPage() {
   return (
@@ -47,11 +55,7 @@ export default function V2AboutPage() {
       </Section>
 
       <Section aria-label="The crew at work" className="!pt-0">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <SitePhoto photo="squeegee" shape="col-span-2 aspect-[3/2] sm:col-span-1 sm:aspect-[4/5]" focus="object-[45%_30%]" sizes="(min-width: 1200px) 390px, (min-width: 640px) 33vw, 100vw" />
-          <SitePhoto photo="roofGutter" shape="aspect-square sm:aspect-[4/5]" focus="object-[65%_50%]" sizes="(min-width: 1200px) 390px, (min-width: 640px) 33vw, 50vw" />
-          <SitePhoto photo="tractorLineup" shape="aspect-square sm:aspect-[4/5]" focus="object-[40%_60%]" sizes="(min-width: 1200px) 390px, (min-width: 640px) 33vw, 50vw" />
-        </div>
+        <PhotoSet items={AT_WORK} className="grid grid-cols-2 gap-3 sm:grid-cols-3" />
       </Section>
 
       <Section title="How we work">

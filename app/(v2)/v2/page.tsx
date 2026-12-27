@@ -6,8 +6,11 @@ import { Button, Section } from "@/components/ui2";
 import { HouseBuilder } from "@/components/v2/home/HouseBuilder";
 import { HouseScene } from "@/components/v2/home/HouseScene";
 import { SnowFall } from "@/components/v2/home/SnowFall";
-import { SitePhoto, type SitePhotoKey } from "@/components/v2/photos";
+import { PairView } from "@/components/photos";
+import { PhotoSet, type PhotoSetItem } from "@/components/v2/PhotoSet";
+import { SitePhoto } from "@/components/v2/photos";
 import { SixReasons } from "@/components/v2/SixReasons";
+import { getPair } from "@/lib/photos/manifest";
 import { homeFaqs } from "@/lib/content/faq";
 import { serviceAreas } from "@/lib/content/service-areas";
 import { getSiteContent } from "@/lib/site-content";
@@ -34,13 +37,16 @@ const SCENE_LABEL: Record<string, string> = {
   fall: "A fall evening: a house among golden trees with a tidy lawn",
 };
 
-const STRIP: { photo: SitePhotoKey; shape: string; focus?: string }[] = [
-  { photo: "aerialDriveway", shape: "col-span-2 aspect-[4/3] sm:aspect-[16/9]" },
-  { photo: "nightPlume", shape: "aspect-square sm:aspect-auto sm:h-full", focus: "object-[60%_55%]" },
-  { photo: "crew", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_45%]" },
-  { photo: "tractorLineup", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_62%]" },
-  { photo: "aerialStreet", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_25%]" },
+const STRIP_SMALL = "(min-width: 1200px) 390px, (min-width: 640px) 33vw, 50vw";
+const STRIP: readonly PhotoSetItem[] = [
+  { photo: "aerialDriveway", shape: "aspect-[4/3] sm:aspect-[16/9]", className: "col-span-2", sizes: "(min-width: 1200px) 790px, (min-width: 640px) 66vw, 100vw" },
+  { photo: "nightPlume", shape: "aspect-square sm:aspect-auto sm:h-full", focus: "object-[60%_55%]", sizes: STRIP_SMALL },
+  { photo: "crew", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_45%]", sizes: STRIP_SMALL },
+  { photo: "tractorLineup", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_62%]", sizes: STRIP_SMALL },
+  { photo: "aerialStreet", shape: "aspect-square sm:aspect-[4/3]", focus: "object-[50%_25%]", sizes: STRIP_SMALL },
 ];
+/** One window and the siding around it: the only pair that lines up well enough to wipe. */
+const HOME_PAIR = getPair("window-siding-wash");
 
 export default async function V2HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [content, params, jar] = await Promise.all([getSiteContent(), searchParams, cookies()]);
@@ -115,18 +121,7 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
 
       {/* 2. Real work, straight away. */}
       <Section className="!pb-4" aria-label="Photos of PVS at work">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:grid-rows-[auto_auto]">
-          {STRIP.map((item, i) => (
-            <SitePhoto
-              key={item.photo}
-              photo={item.photo}
-              shape={item.shape}
-              focus={item.focus}
-              sizes={i === 0 ? "(min-width: 1200px) 790px, (min-width: 640px) 66vw, 100vw" : "(min-width: 1200px) 390px, (min-width: 640px) 33vw, 50vw"}
-              className={i === 1 ? "sm:row-span-1" : undefined}
-            />
-          ))}
-        </div>
+        <PhotoSet items={STRIP} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:grid-rows-[auto_auto]" />
         <p className="mt-3 text-sm text-pvs-text-muted">
           Our own crew and tractors, on real jobs in the Valley.{" "}
           <Link href="/our-work" className="font-semibold text-pvs-sky underline underline-offset-4 hover:text-pvs-sky-soft">
@@ -170,17 +165,12 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
         </p>
       </Section>
 
-      {/* 6. Before and after: one real pair, the same window. */}
-      <Section title="The same window, before and after" intro="One window and the siding around it, before and after a wash.">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(["windowBefore", "windowAfter"] as const).map((key) => (
-            <figure key={key} className="min-w-0">
-              <SitePhoto photo={key} shape="aspect-[4/3]" sizes="(min-width: 1200px) 580px, (min-width: 640px) 50vw, 100vw" />
-              <figcaption className="mt-2 text-sm font-bold uppercase tracking-wide text-pvs-text-muted">{key === "windowBefore" ? "Before" : "After"}</figcaption>
-            </figure>
-          ))}
-        </div>
-      </Section>
+      {/* 6. Before and after: one real pair, the same window, with the shared reveal. */}
+      {HOME_PAIR ? (
+        <Section title="The same window, before and after" intro="Drag across the photo to wash it.">
+          <PairView pair={HOME_PAIR} service="house-washing" serviceLabel="House washing" sizes="(min-width: 900px) 768px, 100vw" className="max-w-3xl" />
+        </Section>
+      ) : null}
 
       {/* 7. Veteran operated, stated plainly, in the site's existing words. */}
       <Section>
