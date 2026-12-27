@@ -99,3 +99,13 @@ test("very dense screens are asked for a 2x file, not a 3x one", async () => {
   // A cropped photo scales every length, the dense twins too.
   assert.equal(scaleSizes(capDensity("90vw"), 1.5), "(min-resolution: 2.5dppx) 90vw, 135vw");
 });
+
+test("a reveal fetches its photos itself: a lazy photo that is clipped away never loads on its own", async () => {
+  // At the start the after photo is clipped to nothing (see the first test),
+  // so the frame has to switch its photos off lazy loading as it comes near.
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync("components/photos/BeforeAfter.tsx", "utf8");
+  const frame = src.slice(src.indexOf("export function RevealFrame"), src.indexOf("export type BeforeAfterProps"));
+  assert.match(frame, /img\.loading = "eager"/);
+  assert.match(frame, /rootMargin/);
+});

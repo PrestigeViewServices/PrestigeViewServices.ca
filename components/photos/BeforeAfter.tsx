@@ -107,6 +107,29 @@ export function RevealFrame({ variant = "slider", aspectRatio, before, after, la
   const [canReplay, setCanReplay] = useState(false);
   useEffect(() => setCanReplay(plays && reducedMotion === false), [plays, reducedMotion]);
 
+  // Fetch both photos as the frame comes near the screen. A browser never
+  // loads a lazy photo that is clipped away completely, and before a reveal
+  // plays the after photo is: left alone it would never arrive, and the
+  // reveal, which waits for it, would never play.
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const fetchNow = () => {
+      for (const img of el.querySelectorAll("img")) img.loading = "eager";
+    };
+    if (typeof IntersectionObserver === "undefined") return fetchNow();
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        near.disconnect();
+        fetchNow();
+      },
+      { rootMargin: "600px 0px" }
+    );
+    near.observe(el);
+    return () => near.disconnect();
+  }, []);
+
   // Play once, the first time most of the frame is on screen and its photos
   // have arrived (a wipe between two empty boxes shows nothing).
   useEffect(() => {
