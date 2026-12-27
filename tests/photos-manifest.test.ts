@@ -161,3 +161,12 @@ test("the new photo code never names an excluded or held file", () => {
     for (const src of blocked) assert.ok(!text.includes(src), `${file} names ${src}`);
   }
 });
+
+test("the new Our work page keeps the old page's title, description and canonical", async () => {
+  const { OUR_WORK_METADATA } = await import("../lib/photos/our-work-meta");
+  const old = readFileSync(path.join(process.cwd(), "app", "our-work", "page.tsx"), "utf8");
+  assert.ok(old.includes(`title: "${OUR_WORK_METADATA.title}"`));
+  assert.ok(old.includes(`"${OUR_WORK_METADATA.description}"`));
+  assert.ok(old.includes(`alternates: { canonical: "${OUR_WORK_METADATA.alternates.canonical}" }`));
+  assert.ok(!old.includes("application/ld+json"), "the old page gained JSON-LD: copy it to the new page");
+});

@@ -147,6 +147,14 @@ export function revealProgressAt(variant: RevealVariant, fx: number, fy: number)
   }
 }
 
+/** The reveal that suits a service. Anything else gets the plain slider. */
+export function revealVariantForService(service: string | null | undefined): RevealVariant {
+  if (service === "window-cleaning") return "squeegee";
+  if (service === "house-washing") return "water";
+  if (service === "snow-removal" || service === "seasonal-snow-contract" || service === "walkway-clearing") return "snow";
+  return "slider";
+}
+
 /**
  * The value a screen reader is told (0 to 1): where the handle sits on its
  * track, counted from the left for the sideways reveals and from the bottom
