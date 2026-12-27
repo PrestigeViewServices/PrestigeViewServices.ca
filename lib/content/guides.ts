@@ -175,8 +175,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 5,
     hero: {
-      src: "/images/gallery/house-washing/half-cleaned-siding-soft-wash-progress.webp",
-      alt: "Half-cleaned siding showing the before and after of a soft wash",
+      src: "/images/gallery/house-washing/soft-wash-siding-crew-petawawa.webp",
+      alt: "PVS crew member, seen from behind, rinsing white siding with a low-pressure wand",
     },
     intro: [
       "The rental-store pressure washer has ruined more siding in the Valley than any hailstorm. The machine is not the problem, the method is: different surfaces need completely different pressure, and the wrong choice does permanent damage.",

@@ -15,16 +15,16 @@ export type PrivatePhotoReason =
   | "person"
   | "placeholder"
   | "clientSign"
-  | "needsALook";
+  | "ageToConfirm";
 
 export const PRIVATE_PHOTO_REASONS: Record<PrivatePhotoReason, string> = {
   houseNumber: "A house number, a number plaque or a street address shows on a house front, readable or not.",
-  plate: "A vehicle or trailer plate can be read.",
-  customerDetails: "A screen shows customer stops on named streets, or a lettered sign at a customer's door can be seen.",
-  person: "Someone who is not PVS crew can be seen, at or in their home.",
+  plate: "A plate can be read, or a plate on a vehicle that is not PVS's can be seen.",
+  customerDetails: "A screen shows a route or customer stops on a street map, or a lettered sign at a customer's door can be seen.",
+  person: "Someone who is not PVS crew can be seen.",
   placeholder: "Not a photo: a colour panel that was shown as a result.",
   clientSign: "A client's sign or another business's name can be read. Held until that business says yes.",
-  needsALook: "Might show a number, a plate, a name or a person. Held until someone checks it at full size.",
+  ageToConfirm: "Age to be confirmed by the owner: a crew member looks young. Comes back once the owner confirms they are an adult, or has permission.",
 };
 
 /** Paths as they were under public/. Keep each list sorted. */
@@ -48,9 +48,11 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/pressure-washing/pressure-job-08.jpg",
     "/images/gallery/snow-removal/box-plow-townhouse-driveway.webp",
     "/images/gallery/snow-removal/cleared-driveway-sunny-new-build.webp",
+    "/images/gallery/snow-removal/snow-job-06.jpg",
     "/images/gallery/snow-removal/snow-job-10.jpg",
     "/images/gallery/snow-removal/snow-job-11.jpg",
     "/images/gallery/snow-removal/snow-job-13.jpg",
+    "/images/gallery/snow-removal/snow-job-14.jpg",
     "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp",
     "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
     "/images/gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp",
@@ -68,6 +70,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/gutter-cleaning/gutter-job-09.jpg",
     "/images/gallery/gutter-cleaning/harnessed-tech-flushing-roof-gutters.webp",
     "/images/gallery/junk-removal/junk-job-03.jpg",
+    "/images/gallery/junk-removal/junk-job-05.jpg",
     "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp",
     "/images/gallery/landscaping/interlock-walkway-plate-compactor-base.webp",
     "/images/gallery/lawn-mowing/aerial-drone-property.jpg",
@@ -84,9 +87,11 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
   ],
   customerDetails: [
     "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp",
+    "/images/gallery/snow-removal/snow-job-08.jpg",
     "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
   ],
   person: [
+    "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
     "/images/gallery/pressure-washing/pressure-job-05.jpg",
   ],
   placeholder: [
@@ -105,12 +110,16 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/window-cleaning/star-set-jewellers.jpg",
     "/images/gallery/window-cleaning/timber-home-streakfree.jpg",
   ],
-  needsALook: [
-    "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    "/images/gallery/snow-removal/snow-job-06.jpg",
+  ageToConfirm: [
+    "/images/careers/crew-gutter-scoop-roof.webp",
+    "/images/careers/crew-ladders-banner.webp",
+    "/images/careers/crew-truck-lineup.webp",
+    "/images/crew/crew-truck-sunrise.webp",
+    "/images/gallery/house-washing/half-cleaned-siding-soft-wash-progress.webp",
+    "/images/gallery/house-washing/soft-wash-brush-scrubbing-siding.webp",
+    "/images/gallery/house-washing/suds-soft-wash-siding-action.webp",
+    "/images/gallery/pressure-washing/pressure-job-01.jpg",
     "/images/gallery/snow-removal/snow-job-07.jpg",
-    "/images/gallery/snow-removal/snow-job-08.jpg",
-    "/images/gallery/snow-removal/snow-job-14.jpg",
   ],
 };
 

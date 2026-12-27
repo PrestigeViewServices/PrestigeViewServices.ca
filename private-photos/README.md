@@ -17,12 +17,12 @@ or customer details without permission.
 | Group in the list | Why it is here |
 | --- | --- |
 | `houseNumber` | A house number, a number plaque or a street address shows on a house front. That points at one customer's home. A plaque counts even when it cannot be read at this size: a sharper screen may read it. Some of these also show a family name plaque or a person who is not crew, so removing the number alone is not enough. |
-| `plate` | A vehicle or trailer plate can be read. |
-| `customerDetails` | The route tablet in the tractor cab shows customer stops on named streets, or a lettered sign at a customer's front door can be seen. |
-| `person` | Someone who is not PVS crew can be seen, at or in their home. |
+| `plate` | A plate can be read, or a plate on a vehicle that is not PVS's can be seen, even too small to read. An unreadable sliver of a plate on a PVS truck is fine and stays on the site. |
+| `customerDetails` | A screen shows a route or customer stops on a street map (the cab tablet, the shop wall screen), or a lettered sign at a customer's front door can be seen. |
+| `person` | Someone who is not PVS crew can be seen. |
 | `placeholder` | Not photos at all. Two colour panels that were shown on the house washing page as if they were results. |
 | `clientSign` | A business client's sign, or another business's name, can be read. Held until that business says yes in writing. |
-| `needsALook` | A second check could not tell whether a small plaque, plate or figure can be read. Held until someone looks at the photo at full size. If it is clean, it goes straight back. |
+| `ageToConfirm` | Age to be confirmed by the owner. A crew member in the photo looks young, and the owner's rule bars children without permission. Only the owner knows their ages. Once he confirms each person is an adult (or has permission), the whole group goes back in one edit: move the files back and delete the `ageToConfirm` list. |
 
 This file does not repeat what the numbers, plates or addresses are, on
 purpose. Open the photo to see it.

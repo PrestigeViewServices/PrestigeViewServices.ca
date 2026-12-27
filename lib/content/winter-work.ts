@@ -112,9 +112,9 @@ export const winterJobs: WinterJob[] = [
     ],
     icon: PackageOpen,
     image: {
-      src: "/images/gallery/junk-removal/junk-job-05.jpg",
-      alt: "White pickup truck loaded with a refrigerator, cabinets and furniture, strapped down for a cleanout run",
-      focus: "50% 38%",
+      src: "/images/gallery/junk-removal/junk-job-04.jpg",
+      alt: "Utility trailer loaded with bagged junk and old furniture, ready to haul",
+      focus: "50% 60%",
     },
     href: "/services/property-cleanouts",
     cta: "See property cleanouts",
