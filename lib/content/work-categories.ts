@@ -85,13 +85,6 @@ export const workCategories: WorkCategory[] = [
         height: 1600,
       },
       {
-        src: "/images/gallery/window-cleaning/timber-home-streakfree.jpg",
-        alt: "Large timber-frame home with streak-free windows after professional exterior window cleaning in the Ottawa Valley",
-        caption: "Timber home · streak-free finish",
-        width: 900,
-        height: 1600,
-      },
-      {
         src: "/images/gallery/window-cleaning/commercial-glass-tower.jpg",
         alt: "Floor-to-ceiling commercial windows cleaned streak-free by Prestige View Services in Pembroke",
         caption: "Commercial glass · Pembroke",

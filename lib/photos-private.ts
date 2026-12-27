@@ -102,6 +102,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/window-cleaning/pembroke-victorian-home.jpg",
     "/images/gallery/window-cleaning/petro-canada-storefront.jpg",
     "/images/gallery/window-cleaning/star-set-jewellers.jpg",
+    "/images/gallery/window-cleaning/timber-home-streakfree.jpg",
   ],
   needsALook: [
     "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
