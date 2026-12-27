@@ -364,14 +364,21 @@ keyboard user, none of them visible:
    divider only moves for a sideways drag or a tap; an up or down swipe
    scrolls the page and leaves it alone. Mouse behaviour is unchanged.
 
-Proof that nothing visible moved: the slider on `/services/house-washing`
-was photographed at 390 px and 1280 px before and after the change, and 0
-pixels differ. The three home page sliders sit below content whose height
-is not the same on every load, so two screenshots of them never line up
-exactly, changed or not. For those, the old and the changed component
-were rendered next to each other on a test page with the same photos:
-under 1 percent of pixels differ, by at most 8 levels out of 255, which is
-the browser resampling a photo at a different position.
+Proof that nothing visible moved, and where the proof stops:
+
+- The slider on `/services/house-washing` was photographed at 390 px and
+  1280 px before and after the change. 0 pixels differ.
+- The three home page sliders sit below content whose height is not the
+  same on every load, so two screenshots of them never line up, changed
+  or not. For those, the old and the changed component were put on one
+  test page with the same photos. At 358 px wide all four pairs differ in
+  under 1 percent of pixels, by at most 8 levels out of 255 (the browser
+  resampling a photo at a different place). At 768 px two pairs match the
+  same way and two (the tall 3:4 ones) differ in 3 percent of pixels along
+  edges, which is what a one pixel offset between the two copies on the
+  test page looks like. That was not run down, so for those two at that
+  width the claim rests on the code: the only visual addition is an
+  invisible, larger touch area around the handle.
 
 Measured on a phone-sized touch screen, old then new: an up or down swipe
 over the photo moved the divider by 30 points before, 0 after, and the
