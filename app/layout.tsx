@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Barlow_Condensed, Inter, Sora } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics as VercelAnalytics } from "@vercel/analytics/react";
 import { TrackPageview } from "@/components/track-pageview";
 // NOTE: auth is fully in-house (lib/admin-session.ts + lib/customer-auth.ts);
@@ -18,29 +18,37 @@ import { siteConfig } from "@/lib/site";
 import { DEFAULT_OG_IMAGE, businessJsonLd } from "@/lib/seo";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
+// The font files are kept in app/fonts, not fetched from Google while the
+// site builds: one bad reply from Google stopped a build on 2026-12-27.
+// They are Google's own Latin files, which include the French accents.
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
   variable: "--font-inter",
   display: "swap",
 });
 
 // Display/heading face: tall, narrow and bold, like lettering on a truck
 // door. Paired with Inter body.
-const display = Barlow_Condensed({
-  subsets: ["latin"],
+const display = localFont({
+  src: [
+    { path: "./fonts/barlow-condensed-500-latin.woff2", weight: "500" },
+    { path: "./fonts/barlow-condensed-600-latin.woff2", weight: "600" },
+    { path: "./fonts/barlow-condensed-700-latin.woff2", weight: "700" },
+    { path: "./fonts/barlow-condensed-800-latin.woff2", weight: "800" },
+  ],
   variable: "--font-display",
   display: "swap",
-  weight: ["500", "600", "700", "800"],
 });
 
 // The previous heading face. Only the crew screens still use it (font-crew),
 // so they look the way the crews know them. Not preloaded: public pages never
 // download it.
-const sora = Sora({
-  subsets: ["latin"],
+const sora = localFont({
+  src: "./fonts/sora-latin.woff2",
+  weight: "500 800",
   variable: "--font-sora",
   display: "swap",
-  weight: ["500", "600", "700", "800"],
   preload: false,
 });
 
