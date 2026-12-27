@@ -7,12 +7,15 @@ live one without changing it. Code: `lib/ui-v2.ts`, `middleware.ts`,
 ## 1. New pages live in a parallel tree, served by a rewrite
 
 New pages are files under `app/(v2)/v2/...`. Visitors never see `/v2` in the
-address bar. `middleware.ts` rewrites a real address (`/quote`) to its new
-version (`/v2/quote`) when both of these hold:
+address bar. A real address (`/quote`) is rewritten to its new version
+(`/v2/quote`) when it is listed in `V2_TWINS` in `lib/ui-v2.ts` and one of
+these holds:
 
-- the address is listed in `V2_TWINS` in `lib/ui-v2.ts`, and
-- the visitor has a valid preview cookie, or the site-wide switch is on and
-  that page is marked `ready: true`.
+- **Preview.** The request carries a valid signed preview cookie.
+  `middleware.ts` does this rewrite.
+- **On for everyone.** `PVS_UI_V2=on` at build time and the page is marked
+  `ready: true`. `next.config.js` does this, with the list from
+  `v2SwitchRewrites()` under `beforeFiles`.
 
 Everything else passes through untouched. A direct visit to `/v2/...` without
 a valid preview cookie answers 404, switch on or off.
@@ -23,36 +26,45 @@ tree and not `if (v2)` inside each page: the old pages stay byte for byte what
 they are, and they stay static. A page that reads a cookie to pick a design
 turns dynamic for everyone.
 
-## 2. The site-wide switch is an environment variable, not a database toggle
+## 2. No code of ours runs for an ordinary visitor
 
-`PVS_UI_V2=on` (exactly `on`) in the hosting environment, then redeploy.
+The site takes real leads, so nothing new sits in the path of a normal
+request, not even one line that returns early: a future bug there would
+break every page.
 
-A database-backed toggle was considered and rejected for now:
+- `middleware.ts` has two matcher entries: `/v2/:path*`, and the public pages
+  **only when the request has the `pvs_ui_v2` cookie** (`has`). Next checks
+  the matcher before it calls the middleware, so a request with no cookie to
+  `/`, `/quote` or any other page never invokes it. Every response the
+  middleware does return carries `x-pvs-ui-v2`; its absence is the proof.
+- "On for everyone" is a routing table written when the site is built. It is
+  empty unless `PVS_UI_V2` is `on`, and then holds only finished pages.
 
-- Middleware runs before every request and cannot use Prisma. Reading the
-  toggle would mean a network call from middleware on every page view: more
-  latency, and a new way for the whole public site to fail.
-- A value cached in memory differs between server instances, so visitors
-  would flip between designs until every instance refreshed.
-- The edge key-value store that would make this cheap is a new dependency,
-  and this task allows none.
+The site-wide switch is an environment variable, not a database toggle. A
+database toggle would need a network call per page view from middleware
+(which cannot use Prisma), or a cached value that differs between server
+instances; the key-value store that would make it cheap is a new dependency,
+and this task allows none. An environment variable is read once per build and
+cannot fail at request time. The cost: switching takes a redeploy, and
+rolling back is the same step in reverse. There is no admin button that
+switches the public site.
 
-An environment variable is read once per build, is the same on every instance
-and cannot fail at request time. The cost: switching takes a redeploy (about
-as long as a deploy takes), and rolling back is the same step in reverse.
-
-So today it is **environment variable plus preview cookie only**. There is no
-admin button that switches the public site.
+`next.config.js` is the lead's file. Until it calls `v2SwitchRewrites()` the
+switch does nothing, which is the safe default.
 
 ## 3. Failing closed
 
 Nothing in the decision can throw a visitor onto an error page:
 
-- No cookie, switch off, not a `/v2` address: middleware returns at once
-  without doing any work. This is every normal visitor today.
-- Bad, expired or forged cookie: treated as no cookie. The old page is served.
-- No signing key configured: no cookie can be valid. The old page is served.
-- Any unexpected error in middleware: the old page is served (404 for `/v2`).
+- No cookie, not a `/v2` address: the middleware is not called. This is
+  every normal visitor.
+- Bad, expired or forged cookie: the middleware runs, treats it as no cookie
+  and passes the request on. The current page is served (or, with the switch
+  on, whatever the routing table says, exactly as for any visitor).
+- No signing key configured: no cookie can be valid. Same result.
+- Any unexpected error in middleware: the request is passed on (404 for
+  `/v2`).
+- `next.config.js` cannot load the list: no rewrites, the current site.
 
 ## 4. `ready` flag per page
 
@@ -141,14 +153,11 @@ and leaves `app/globals.css` identical to main.
 
 Tailwind gets additive `pvs` keys; no existing key changed.
 
-## 9. Middleware runs on every public page view
+## 9. What the preview costs a preview device
 
-The matcher covers all public pages (not assets, `/api`, `/admin`, portals or
-private links), so page owners add a twin in one file and never edit
-`middleware.ts`. For a normal visitor it returns on its first line. The
-alternative, a matcher listing only twinned addresses, saves those calls but
-makes every new page a change to a shared file. Revisit if the hosting bill
-or latency shows it.
+A device that holds the cookie (staff) runs the middleware on every public
+page: one HMAC check. Its pages are sent with `no-store`. Nobody else pays
+anything.
 
 ## 10. What changed for a visitor with ui_v2 off
 
