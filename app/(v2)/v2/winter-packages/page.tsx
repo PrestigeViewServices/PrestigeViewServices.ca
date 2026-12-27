@@ -59,8 +59,9 @@ function Cell({ value }: { value: boolean | string }) {
 function Comparison() {
   return (
     <Section id="compare" title="Compare all four passes" intro="The difference between tiers is how early we move and how fast you are open again." className="scroll-mt-28">
-      {/* On a phone the table scrolls sideways inside its own box, with the feature column pinned. The page itself never does. */}
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      {/* On a phone the table scrolls sideways inside its own box, with the feature column pinned. The page itself never does: "relative"
+          keeps the hidden words for screen readers inside the box, where they would otherwise widen the page. */}
+      <div className="relative -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <table className="w-full min-w-[46rem] border-collapse text-sm">
           <caption className="sr-only">Seasonal snow pass features compared across the Bronze, Silver, Gold, and Platinum tiers.</caption>
           <thead>
