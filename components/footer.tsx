@@ -180,7 +180,7 @@ export function Footer() {
                 <Mail className="h-4 w-4 mt-0.5 shrink-0 opacity-70" />
                 <a
                   href={`mailto:${siteConfig.email}`}
-                  className="hover:text-foreground transition-colors"
+                  className="min-w-0 break-words hover:text-foreground transition-colors"
                 >
                   {siteConfig.email}
                 </a>

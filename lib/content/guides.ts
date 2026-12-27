@@ -175,8 +175,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 5,
     hero: {
-      src: "/images/gallery/house-washing/half-cleaned-siding-soft-wash-progress.webp",
-      alt: "Half-cleaned siding showing the before and after of a soft wash",
+      src: "/images/gallery/house-washing/soft-wash-siding-crew-petawawa.webp",
+      alt: "PVS crew member, seen from behind, rinsing white siding with a low-pressure wand",
     },
     intro: [
       "The rental-store pressure washer has ruined more siding in the Valley than any hailstorm. The machine is not the problem, the method is: different surfaces need completely different pressure, and the wrong choice does permanent damage.",
@@ -294,8 +294,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 4,
     hero: {
-      src: "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp",
-      alt: "Heritage home bay window with freshly cleaned glass",
+      src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp",
+      alt: "PVS technician on a ladder cleaning an upper window above bright flower boxes",
     },
     intro: [
       "Everyone has cleaned a window, stepped back, and watched the sun reveal a smeared mess. Streaks are not bad luck. They are one of three specific problems, and each has a specific fix.",
@@ -355,8 +355,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 5,
     hero: {
-      src: "/images/gallery/landscaping/beige-two-storey-manicured-property.webp",
-      alt: "Two-storey home with manicured lawn and refreshed garden beds",
+      src: "/images/gallery/lawn-mowing/striped-backyard-evergreens-deep-river.webp",
+      alt: "Fresh mow stripes across a lawn bordered by evergreens and garden beds",
     },
     intro: [
       "Posting season compresses a house sale into weeks. The houses that show well in the first listing photos are the ones that move, and almost everything buyers see in those photos is outside.",

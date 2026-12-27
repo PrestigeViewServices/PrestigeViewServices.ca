@@ -88,32 +88,6 @@ export const fleetPhotos: FleetPhoto[] = [
     caption: "Tractors lined up and ready.",
     tag: "Tractors",
   },
-  {
-    src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
-    alt: "PVS operator in a tractor with a rear snowblower finishing a residential driveway on a bright winter day",
-    caption: "On a route, operator in the cab.",
-    tag: "On route",
-  },
-  {
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris on a haul-away run",
-    caption: "Pickup and dump trailer, loaded.",
-    tag: "Dump trailer",
-  },
-  {
-    src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
-    alt: "View from the operator seat of a PVS tractor at night, with the steering wheel, the dash and the route tablet showing a street map",
-    caption: "Route tablet mounted beside the wheel.",
-    tag: "In the cab",
-    // Keeps the wheel and the tablet in frame when the tile is wide.
-    focus: "bottom",
-  },
-  {
-    src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
-    alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
-    caption: "Two tractors on an apartment lot.",
-    tag: "From above",
-  },
 ];
 
 export type FleetFact = {

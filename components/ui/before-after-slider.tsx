@@ -9,6 +9,11 @@ type BeforeAfterSliderProps = {
   afterSrc: string;
   beforeAlt: string;
   afterAlt: string;
+  /**
+   * Part of the before photo to show, as fractions of that photo. For a
+   * before shot framed wider than the after, so the two line up.
+   */
+  beforeCrop?: { x: number; y: number; w: number; h: number };
   /** Initial divider position as a percentage (0-100). Defaults to 50. */
   initialPosition?: number;
   beforeLabel?: string;
@@ -31,6 +36,7 @@ export function BeforeAfterSlider({
   afterSrc,
   beforeAlt,
   afterAlt,
+  beforeCrop,
   initialPosition = 50,
   beforeLabel = "Before",
   afterLabel = "After",
@@ -114,6 +120,19 @@ export function BeforeAfterSlider({
           fill
           sizes="(min-width: 1024px) 60vw, 100vw"
           className="object-cover"
+          style={
+            beforeCrop
+              ? {
+                  width: `${100 / beforeCrop.w}%`,
+                  height: `${100 / beforeCrop.h}%`,
+                  maxWidth: "none",
+                  left: `${(-beforeCrop.x / beforeCrop.w) * 100}%`,
+                  top: `${(-beforeCrop.y / beforeCrop.h) * 100}%`,
+                  right: "auto",
+                  bottom: "auto",
+                }
+              : undefined
+          }
         />
       </div>
 
