@@ -76,8 +76,8 @@ const fallServices = [
 
 const winterPhotos = [
   {
-    src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-    alt: "Perfectly cleared Petawawa driveway on a sunny winter morning after PVS snow removal",
+    src: "/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp",
+    alt: "PVS tractor on a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge",
   },
   {
     src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",

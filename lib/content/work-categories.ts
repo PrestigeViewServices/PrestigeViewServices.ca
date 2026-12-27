@@ -635,20 +635,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-        alt: "PVS tractor snow-blowing a residential driveway at sunrise after an overnight storm in Petawawa",
-        caption: "Sunrise clearing · storm done",
-        width: 1350,
-        height: 1800,
-      },
-      {
-        src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
-        alt: "John Deere tractor on a freshly cleared driveway under a bright winter sky in Petawawa",
-        caption: "Driveway open · bluebird day",
-        width: 1350,
-        height: 1800,
-      },
-      {
         src: "/images/gallery/snow-removal/tractor-snowblowing-night-route-marker.webp",
         alt: "PVS route marker standing in a snowbank at night with a PVS tractor blowing snow behind it",
         caption: "Route marker · snow in the air",

@@ -388,8 +388,8 @@ export function PackageSelector({
           </ul>
 
           <QuotePhoto
-            src="/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp"
-            alt="Driveway cleared by a PVS tractor on a bright winter morning"
+            src="/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp"
+            alt="PVS tractor on a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge"
             caption="Cleared before you head out the door."
             className="mt-8 hidden lg:block"
           />
