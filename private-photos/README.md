@@ -1,0 +1,57 @@
+# Private photos
+
+These are real PVS job photos that must not be on the public website. They
+were moved here from `public/` so that no web address serves them. Nothing
+in this folder is published: the site only serves files under `public/`.
+
+Each file sits at the same sub-path it had under `public/`. The one list of
+them is `lib/photos-private.ts`. A test (`tests/photos-private.test.ts`)
+fails if one of these files is put back under `public/`, or if a page,
+component or content list names one.
+
+The owner's rule: real PVS photos only. No plates, house numbers, children
+or customer details without permission.
+
+## Why each group is held back
+
+| Group in the list | Why it is here |
+| --- | --- |
+| `houseNumber` | A house number or a street address can be read in the photo. That points at one customer's home. |
+| `plate` | A vehicle or trailer plate can be read. |
+| `customerDetails` | The route tablet in the tractor cab shows customer stops on named streets. |
+| `placeholder` | Not photos at all. Two colour panels that were shown on the house washing page as if they were results. |
+| `clientSign` | A business client's sign can be read. Held until that client says yes in writing. |
+
+This file does not repeat what the numbers, plates or addresses are, on
+purpose. Open the photo to see it.
+
+## How a photo comes back
+
+1. Fix the reason it is here. Pick one:
+   - Blur or crop the number, plate, screen or sign, and save the result
+     over the file. Check the result at full size, not as a thumbnail.
+   - Or get permission. For a home, from the customer. For a business
+     sign, from the business. Keep the yes in writing (an email is fine).
+2. Move the file back to the same sub-path under `public/`, with `git mv`.
+3. Take its line out of `lib/photos-private.ts`.
+4. Add it to the photo manifest of the site (`lib/photos/manifest.ts`, once
+   the new photo pages are merged) with alt text that says what is in the
+   photo. Until that file exists, add it to the page or list that should
+   show it.
+5. Run `npm test`. It passes only when the list, this folder and
+   `public/` agree.
+
+The two placeholder panels should not come back. Replace them with a real
+before and after pair of the same spot.
+
+## Adding a photo to this folder
+
+If a photo on the site turns out to show a number, a plate, customer
+details or a client's sign: take it off every page first, `git mv` it here
+at the same sub-path, and add its path to `lib/photos-private.ts`.
+
+## One thing this folder does not do
+
+The photos are still in this repository and in its history. Anyone who can
+read the repository can see them. Moving them here takes them off the
+website, not out of the repository.

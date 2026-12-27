@@ -1,0 +1,91 @@
+/**
+ * Photos that must never be shown on the site or served from public/.
+ *
+ * The files live in /private-photos (same sub-path as they had under
+ * public/), which is not served. tests/photos-private.test.ts fails when
+ * one of these names is referenced in app/, components/ or lib/, or when
+ * one of these files exists under public/.
+ *
+ * How a photo comes back: private-photos/README.md.
+ */
+export type PrivatePhotoReason =
+  | "houseNumber"
+  | "plate"
+  | "customerDetails"
+  | "placeholder"
+  | "clientSign";
+
+export const PRIVATE_PHOTO_REASONS: Record<PrivatePhotoReason, string> = {
+  houseNumber: "A house number or street address can be read.",
+  plate: "A vehicle or trailer plate can be read.",
+  customerDetails: "A screen in the photo shows customer stops on named streets.",
+  placeholder: "Not a photo: a colour panel that was shown as a result.",
+  clientSign: "A business client's sign can be read. Held until that client says yes.",
+};
+
+/** Paths as they were under public/. Keep each list sorted. */
+export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
+  houseNumber: [
+    "/images/gallery/gutter-cleaning/crew-ladder-gutters.jpg",
+    "/images/gallery/gutter-cleaning/gutter-flush-stone-two-storey-home.webp",
+    "/images/gallery/landscaping/interlock-walkway-after-charcoal-border.webp",
+    "/images/gallery/landscaping/interlock-walkway-after-wide.webp",
+    "/images/gallery/landscaping/interlock-walkway-before-old-pavers.webp",
+    "/images/gallery/landscaping/interlock-walkway-compacting-crew.webp",
+    "/images/gallery/landscaping/interlock-walkway-excavation-sand-base.webp",
+    "/images/gallery/landscaping/interlock-walkway-polymeric-sand-finish.webp",
+    "/images/gallery/lawn-mowing/fresh-cut-front-lawn-brick-home.webp",
+    "/images/gallery/lawn-mowing/lawn-job-06.jpg",
+    "/images/gallery/pressure-washing/pressure-job-02.jpg",
+    "/images/gallery/pressure-washing/pressure-job-03.jpg",
+    "/images/gallery/pressure-washing/pressure-job-08.jpg",
+    "/images/gallery/snow-removal/snow-job-10.jpg",
+    "/images/gallery/snow-removal/snow-job-11.jpg",
+    "/images/gallery/snow-removal/snow-job-13.jpg",
+    "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
+    "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
+    "/images/gallery/snow-removal/tractor-sunny-cleared-driveway.webp",
+    "/images/gallery/window-cleaning/cape-cod-home.jpg",
+    "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp",
+    "/images/gallery/window-cleaning/residential-home-exterior.jpg",
+    "/images/gallery/window-cleaning/two-storey-porch-home-clean-windows.webp",
+  ],
+  plate: [
+    "/images/crew/crew-support-truck.webp",
+    "/images/gallery/gutter-cleaning/gutter-job-09.jpg",
+    "/images/gallery/gutter-cleaning/harnessed-tech-flushing-roof-gutters.webp",
+    "/images/gallery/junk-removal/junk-job-03.jpg",
+    "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp",
+    "/images/gallery/landscaping/interlock-walkway-plate-compactor-base.webp",
+    "/images/gallery/lawn-mowing/aerial-drone-property.jpg",
+    "/images/gallery/lawn-mowing/lawn-job-02.jpg",
+    "/images/gallery/snow-removal/aerial-tractor-leaving-cleared-driveway.webp",
+    "/images/gallery/snow-removal/crew-shovelling-walkway-front-door.webp",
+    "/images/gallery/snow-removal/pvs-truck-commercial-lot-night.webp",
+    "/images/gallery/snow-removal/snow-job-03.jpg",
+    "/images/gallery/snow-removal/snow-job-09.jpg",
+    "/images/gallery/snow-removal/snow-job-12.jpg",
+    "/images/gallery/snow-removal/tractor-blade-clearing-driveway-blue-sky.webp",
+    "/images/gallery/snow-removal/tractor-night-holiday-lights-house.webp",
+  ],
+  customerDetails: [
+    "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
+  ],
+  placeholder: [
+    "/images/beforeafter/house-after.jpg",
+    "/images/beforeafter/house-before.jpg",
+  ],
+  clientSign: [
+    "/images/gallery/window-cleaning/aw-drive-thru.jpg",
+    "/images/gallery/window-cleaning/aw-exterior-rain.jpg",
+    "/images/gallery/window-cleaning/downtown-storefront-sip-social.webp",
+    "/images/gallery/window-cleaning/neighbours-storefront.jpg",
+    "/images/gallery/window-cleaning/pembroke-victorian-home.jpg",
+    "/images/gallery/window-cleaning/petro-canada-storefront.jpg",
+    "/images/gallery/window-cleaning/star-set-jewellers.jpg",
+  ],
+};
+
+/** Every blocked path, in one flat list. */
+export const PRIVATE_PHOTO_PATHS: readonly string[] =
+  Object.values(PRIVATE_PHOTOS).flat();
