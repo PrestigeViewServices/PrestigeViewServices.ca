@@ -60,6 +60,7 @@ import {
   Radar,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { crmOn, isCrmPath } from "@/lib/crm/enabled";
 import { DISPATCH_APP_ORIGIN } from "@/lib/dispatch-embed";
 import { SCOUT_NAME } from "@/lib/pass-advisor/brand";
 
@@ -72,7 +73,8 @@ export type NavItem = {
   /**
    * An older tool the CRM replaces. It stays in the menu, marked "old", until
    * Jobs is run from the CRM; then it leaves the menu. The page itself is
-   * never removed and still opens from its address.
+   * never removed and still opens from its address. With the CRM switched off
+   * nothing replaces it, so it is a normal page again and the mark is dropped.
    */
   old?: boolean;
   /** A link out of the website admin (PVS Dispatch). Opens in a new tab with that app's own sign-in. */
@@ -104,7 +106,7 @@ const pinned: NavItem[] = [
  * short; tap a category to open or close it, and the choice is remembered
  * on that device.
  */
-const groups: NavGroup[] = [
+const everyGroup: NavGroup[] = [
   {
     id: "crm",
     title: "CRM",
@@ -205,6 +207,19 @@ const groups: NavGroup[] = [
     ],
   },
 ];
+
+/**
+ * The menu with the CRM on or off (lib/crm/enabled.ts). Off: no CRM page
+ * anywhere, no category left empty, and the older tools are plain pages again.
+ */
+export function menuGroups(crm: boolean): NavGroup[] {
+  if (crm) return everyGroup;
+  return everyGroup
+    .map((g) => ({ ...g, items: g.items.filter((i) => !isCrmPath(i.href)).map((i) => ({ ...i, old: undefined })) }))
+    .filter((g) => g.items.length > 0);
+}
+
+const groups = menuGroups(crmOn());
 
 const everyItem: NavItem[] = [...pinned, ...groups.flatMap((g) => g.items)];
 
