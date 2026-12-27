@@ -85,11 +85,30 @@ const securityHeaders = (framedBy) => [
   { key: "X-DNS-Prefetch-Control", value: "on" },
 ];
 
+// ui_v2 site-wide switch. Returns no rewrites unless PVS_UI_V2=on, so the
+// current site's routing is untouched until the owner turns it on. Only pages
+// marked ready in lib/ui-v2.ts are rewritten to their new-design twins.
+function uiV2Rewrites() {
+  if ((process.env.PVS_UI_V2 || "").trim().toLowerCase() !== "on") return [];
+  try {
+    return require("./lib/ui-v2.ts").v2SwitchRewrites(process.env.PVS_UI_V2);
+  } catch (err) {
+    console.warn(
+      "[ui_v2] PVS_UI_V2 is on but lib/ui-v2.ts could not be loaded. Serving the current design.",
+      err,
+    );
+    return [];
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   // Don't advertise the framework in response headers.
   poweredByHeader: false,
+  async rewrites() {
+    return { beforeFiles: uiV2Rewrites(), afterFiles: [], fallback: [] };
+  },
   // Care Plans was retired 2026-08-23 at the owner's request. Old inbound
   // links and any lingering search results land on the services hub instead
   // of a 404. Permanent so the ranking signal transfers.
