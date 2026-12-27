@@ -1,0 +1,59 @@
+/* GENERATED from tokens/pvs-tokens.json by scripts/gen-pvs-tokens.ts.
+   Do not edit by hand: change the JSON (in both repositories), then run
+   `npx tsx scripts/gen-pvs-tokens.ts`. Variables only, nothing here
+   changes how a page looks. */
+:root {
+  --pvs-navy-600: #33456B;
+  --pvs-navy-700: #1E2A44;
+  --pvs-navy-800: #121B2F;
+  --pvs-navy-900: #0D1424;
+  --pvs-navy-950: #070B14;
+  --pvs-sun: #FFC317;
+  --pvs-sun-soft: #FFD860;
+  --pvs-sun-deep: #D99E00;
+  --pvs-sky: #38B6FF;
+  --pvs-sky-soft: #8AD4FF;
+  --pvs-sky-deep: #0B84D6;
+  --pvs-grass: #00BF63;
+  --pvs-grass-soft: #5EE0A0;
+  --pvs-grass-deep: #008A47;
+  --pvs-white: #FFFFFF;
+  --pvs-text-strong: #FFFFFF;
+  --pvs-text-body: #E6EDF7;
+  --pvs-text-muted: #A9B6CB;
+  --pvs-text-faint: #7C8BA5;
+  --pvs-danger: #F04438;
+  --pvs-danger-soft: #FDA29B;
+  --pvs-space-0: 0px;
+  --pvs-space-1: 4px;
+  --pvs-space-2: 8px;
+  --pvs-space-3: 12px;
+  --pvs-space-4: 16px;
+  --pvs-space-5: 20px;
+  --pvs-space-6: 24px;
+  --pvs-space-8: 32px;
+  --pvs-space-10: 40px;
+  --pvs-space-12: 48px;
+  --pvs-space-16: 64px;
+  --pvs-radius-sm: 8px;
+  --pvs-radius-md: 12px;
+  --pvs-radius-lg: 16px;
+  --pvs-radius-pill: 9999px;
+  --pvs-size-touch: 48px;
+  --pvs-size-touch-glove: 56px;
+  --pvs-dur-feedback: 120ms;
+  --pvs-dur-feedback-max: 160ms;
+  --pvs-dur-panel: 240ms;
+  --pvs-dur-panel-max: 280ms;
+  --pvs-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --pvs-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --pvs-dur-undo-window: 6000ms;
+  --pvs-dur-hold-to-delete: 900ms;
+  --pvs-type-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --pvs-type-xs: 12px;
+  --pvs-type-sm: 14px;
+  --pvs-type-base: 16px;
+  --pvs-type-lg: 18px;
+  --pvs-type-xl: 24px;
+  --pvs-type-2xl: 32px;
+}

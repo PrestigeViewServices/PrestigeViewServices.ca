@@ -1,0 +1,28 @@
+{
+  "name": "pvs-tokens",
+  "version": 1,
+  "note": "One token set for My PVS (app) and prestigeviewservices.ca (website). This file must be byte-identical in both repositories; a test in each repo holds its hash. Brand colours are sampled from public/logo-mark.png.",
+  "color": {
+    "navy": { "950": "#070B14", "900": "#0D1424", "800": "#121B2F", "700": "#1E2A44", "600": "#33456B" },
+    "sun": { "DEFAULT": "#FFC317", "soft": "#FFD860", "deep": "#D99E00" },
+    "sky": { "DEFAULT": "#38B6FF", "soft": "#8AD4FF", "deep": "#0B84D6" },
+    "grass": { "DEFAULT": "#00BF63", "soft": "#5EE0A0", "deep": "#008A47" },
+    "white": "#FFFFFF",
+    "text": { "strong": "#FFFFFF", "body": "#E6EDF7", "muted": "#A9B6CB", "faint": "#7C8BA5" },
+    "danger": { "DEFAULT": "#F04438", "soft": "#FDA29B" }
+  },
+  "space": { "0": "0px", "1": "4px", "2": "8px", "3": "12px", "4": "16px", "5": "20px", "6": "24px", "8": "32px", "10": "40px", "12": "48px", "16": "64px" },
+  "radius": { "sm": "8px", "md": "12px", "lg": "16px", "pill": "9999px" },
+  "size": { "touch": "48px", "touchGlove": "56px" },
+  "motion": {
+    "feedback": "120ms",
+    "feedbackMax": "160ms",
+    "panel": "240ms",
+    "panelMax": "280ms",
+    "easeOut": "cubic-bezier(0.2, 0, 0, 1)",
+    "easeInOut": "cubic-bezier(0.4, 0, 0.2, 1)",
+    "undoWindow": "6000ms",
+    "holdToDelete": "900ms"
+  },
+  "type": { "family": "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif", "xs": "12px", "sm": "14px", "base": "16px", "lg": "18px", "xl": "24px", "2xl": "32px" }
+}

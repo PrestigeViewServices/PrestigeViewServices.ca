@@ -1,0 +1,135 @@
+/* The new design (ui_v2). EVERY rule in this file is scoped to
+   [data-ui="v2"], so a page without that attribute looks exactly as it did
+   before this file existed. tests/pvs-tokens.test.ts fails on a rule that is
+   not scoped. Colours, spacing and timings come from styles/pvs-tokens.css. */
+
+[data-ui="v2"] {
+  background-color: var(--pvs-navy-950);
+  color: var(--pvs-text-body);
+  font-family: var(--font-inter), var(--pvs-type-family);
+  font-size: var(--pvs-type-base);
+  line-height: 1.5;
+}
+
+/* The page wrapper (app/(v2)/v2/layout.tsx). Portalled panels carry
+   data-ui="v2" too, so they get the rule above but not this one. */
+[data-ui="v2"].pvs-v2-root {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  /* Covers the old design's page wash and film grain behind it. */
+  position: relative;
+  isolation: isolate;
+}
+
+[data-ui="v2"] :focus-visible {
+  outline: 2px solid var(--pvs-sky);
+  outline-offset: 2px;
+}
+
+[data-ui="v2"] ::selection {
+  background-color: var(--pvs-sky-deep);
+  color: var(--pvs-white);
+}
+
+/* Card: solid navy-900 with a 1 px navy-700 border. Cards are never nested:
+   a card placed inside a card loses its surface and becomes plain content. */
+[data-ui="v2"] .pvs-card {
+  background-color: var(--pvs-navy-900);
+  border: 1px solid var(--pvs-navy-700);
+  border-radius: var(--pvs-radius-lg);
+  padding: var(--pvs-space-5);
+}
+
+[data-ui="v2"] .pvs-card .pvs-card {
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* Press feedback for Button and other pressable pieces. */
+[data-ui="v2"] .pvs-press {
+  transition:
+    transform var(--pvs-dur-feedback) var(--pvs-ease-out),
+    background-color var(--pvs-dur-feedback) var(--pvs-ease-out),
+    border-color var(--pvs-dur-feedback) var(--pvs-ease-out),
+    color var(--pvs-dur-feedback) var(--pvs-ease-out);
+}
+
+[data-ui="v2"] .pvs-press:active {
+  transform: scale(0.97);
+}
+
+/* Spotlight: a soft light that follows the mouse. Mouse only, so a finger
+   on a touch screen never leaves a stuck highlight. */
+[data-ui="v2"] .pvs-spotlight {
+  position: relative;
+}
+
+[data-ui="v2"] .pvs-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    240px circle at var(--pvs-spot-x, 50%) var(--pvs-spot-y, 50%),
+    rgba(56, 182, 255, 0.14),
+    transparent 70%
+  );
+  transition: opacity var(--pvs-dur-feedback-max) var(--pvs-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-ui="v2"] .pvs-spotlight:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Undo toast countdown: the bar empties over the undo window. */
+@keyframes pvs-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+[data-ui="v2"] .pvs-countdown {
+  transform-origin: left center;
+  animation: pvs-countdown var(--pvs-dur-undo-window) linear forwards;
+}
+
+/* Hold to delete: the ring fills over the hold time, and snaps back on release. */
+[data-ui="v2"] .pvs-hold-ring {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset var(--pvs-dur-feedback) var(--pvs-ease-out);
+}
+
+[data-ui="v2"] .pvs-hold-ring[data-holding="true"] {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--pvs-dur-hold-to-delete) linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="v2"] .pvs-press:active {
+    transform: none;
+  }
+
+  /* No moving bar: it stays full for the whole window, the Undo button and
+     the time limit work the same. */
+  [data-ui="v2"] .pvs-countdown {
+    animation: none;
+  }
+
+  /* The ring still shows how long is left to hold, so it keeps its timing.
+     globals.css would otherwise cut every transition to nothing. */
+  [data-ui="v2"] .pvs-hold-ring[data-holding="true"] {
+    transition-duration: var(--pvs-dur-hold-to-delete) !important;
+  }
+}

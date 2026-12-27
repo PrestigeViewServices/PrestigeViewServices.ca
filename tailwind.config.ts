@@ -1,5 +1,6 @@
 import type { Config } from "tailwindcss";
 import plugin from "tailwindcss/plugin";
+import pvsTokens from "./tokens/pvs-tokens.json";
 
 const config: Config = {
   darkMode: ["class"],
@@ -59,6 +60,23 @@ const config: Config = {
           from: "#38BDF8",
           to: "#0EA5E9",
         },
+        // The new design (ui_v2), straight from tokens/pvs-tokens.json:
+        // bg-pvs-navy-950, text-pvs-sun, border-pvs-navy-700, text-pvs-text-muted.
+        pvs: pvsTokens.color,
+      },
+      // ui_v2 sizes. Gaps and padding use the normal Tailwind scale, which is
+      // already the 4 px scale in the tokens (gap-4 is 16px).
+      spacing: {
+        "pvs-touch": pvsTokens.size.touch,
+        "pvs-touch-glove": pvsTokens.size.touchGlove,
+      },
+      transitionDuration: {
+        "pvs-feedback": pvsTokens.motion.feedback,
+        "pvs-panel": pvsTokens.motion.panel,
+      },
+      transitionTimingFunction: {
+        "pvs-out": pvsTokens.motion.easeOut,
+        "pvs-in-out": pvsTokens.motion.easeInOut,
       },
       backgroundImage: {
         "gradient-primary":
@@ -83,6 +101,10 @@ const config: Config = {
         lg: "10px",
         md: "8px",
         sm: "6px",
+        // ui_v2 radii (rounded-pvs-md).
+        "pvs-sm": pvsTokens.radius.sm,
+        "pvs-md": pvsTokens.radius.md,
+        "pvs-lg": pvsTokens.radius.lg,
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],

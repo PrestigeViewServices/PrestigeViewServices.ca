@@ -1,3 +1,8 @@
+/* ui_v2 design tokens (variables only) and the new design's own rules, which
+   apply only inside [data-ui="v2"]. Neither changes an existing page. */
+@import "../styles/pvs-tokens.css";
+@import "../styles/pvs-v2.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
