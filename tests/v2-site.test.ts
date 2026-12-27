@@ -193,6 +193,7 @@ test("every part of the house is a big enough target, inside the drawing, and no
   for (const p of HOUSE_PARTS) {
     // 67 of 400 units is 48 px when the drawing is 288 px wide (a 320 px phone).
     assert.ok(p.box.w >= 67 && p.box.h >= 67, `${p.label} is at least 48 px both ways on a 320 px phone`);
+    assert.ok(p.label.toLowerCase().includes(p.short.toLowerCase()), `${p.label}: the word on the picture is part of the button's full name`);
     assert.ok(p.box.x >= 0 && p.box.y >= 0 && p.box.x + p.box.w <= 400 && p.box.y + p.box.h <= 400, `${p.label} is inside the drawing`);
   }
   for (const a of HOUSE_PARTS) {

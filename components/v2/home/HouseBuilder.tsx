@@ -56,7 +56,7 @@ export function HouseBuilder({ season }: { season: Season }) {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-10">
       <div className="min-w-0">
         <div className="relative mx-auto aspect-square w-full max-w-[560px] overflow-hidden rounded-2xl border border-pvs-navy-700 bg-pvs-navy-900">
-          <HouseScene season={season} selected={picked} className="absolute inset-0 h-full w-full" />
+          <HouseScene season={season} selected={picked} sun={false} className="absolute inset-0 h-full w-full" />
           <div role="group" aria-label="Parts of the house">
             {HOUSE_PARTS.map((part) => {
               const on = picked.includes(part.id);
@@ -65,8 +65,8 @@ export function HouseBuilder({ season }: { season: Season }) {
                   key={part.id}
                   type="button"
                   aria-pressed={on}
+                  aria-label={part.label}
                   onClick={() => toggle(part.id)}
-                  title={part.label}
                   style={{
                     left: `${part.box.x / 4}%`,
                     top: `${part.box.y / 4}%`,
@@ -77,14 +77,14 @@ export function HouseBuilder({ season }: { season: Season }) {
                 >
                   <span
                     className={cn(
-                      "flex max-w-full items-center gap-1 rounded-full border px-1 py-1 text-xs font-bold leading-none transition-colors duration-pvs-feedback ease-pvs-out group-active:scale-95 sm:px-2",
+                      "flex items-center gap-0.5 rounded-full border px-1 py-1 text-[11px] font-bold leading-none transition-colors duration-pvs-feedback ease-pvs-out group-active:scale-95 sm:gap-1 sm:px-2 sm:text-xs",
                       on
                         ? "border-pvs-sun bg-pvs-sun text-pvs-navy-950"
                         : "border-pvs-navy-600 bg-pvs-navy-950/90 text-pvs-text-strong group-hover:border-pvs-sky"
                     )}
                   >
                     {on ? <Check aria-hidden className="h-4 w-4 shrink-0" strokeWidth={3} /> : <Plus aria-hidden className="h-4 w-4 shrink-0" strokeWidth={3} />}
-                    <span className="sr-only truncate sm:not-sr-only sm:pr-1">{part.label}</span>
+                    <span className="whitespace-nowrap pr-1">{part.short}</span>
                   </span>
                 </button>
               );

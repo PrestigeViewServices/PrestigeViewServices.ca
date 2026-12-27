@@ -105,6 +105,8 @@ export type HouseSceneProps = {
   lightsOn?: boolean;
   /** A PVS tractor on the driveway. */
   tractor?: boolean;
+  /** The logo's sun behind the hill. Off for the square house-builder picture, where only a sliver would show. */
+  sun?: boolean;
   /** Where the house sits when the box is wider than it is tall. */
   align?: "right" | "center";
   /** Read out by screen readers. Leave out when the scene is decoration next to text that says the same. */
@@ -112,7 +114,7 @@ export type HouseSceneProps = {
   className?: string;
 };
 
-export function HouseScene({ season, selected = [], lightsOn = false, tractor = false, align = "center", label, className }: HouseSceneProps) {
+export function HouseScene({ season, selected = [], lightsOn = false, tractor = false, sun = true, align = "center", label, className }: HouseSceneProps) {
   const look = LOOKS[season];
   const on = (id: HousePartId) => selected.includes(id);
   const showLights = lightsOn || on("lights");
@@ -128,12 +130,14 @@ export function HouseScene({ season, selected = [], lightsOn = false, tractor = 
     >
       {/* Sky: the logo's sun and rays, low behind the hill. */}
       <rect x={-2400} y={-400} width={4800} height={800} fill={C.navy900} />
-      <g transform="translate(-150 268)">
-        {[-80, -60, -40, -20, 0, 20, 40, 60, 80].map((deg, i) => (
-          <rect key={deg} x={-4} y={i % 2 ? -150 : -138} width={8} height={i % 2 ? 44 : 32} rx={4} fill={i % 2 ? C.sky : C.sun} transform={`rotate(${deg})`} />
-        ))}
-        <circle r={84} fill={C.sun} />
-      </g>
+      {sun ? (
+        <g transform="translate(-130 268)">
+          {[-80, -60, -40, -20, 0, 20, 40, 60, 80].map((deg, i) => (
+            <rect key={deg} x={-4} y={i % 2 ? -150 : -138} width={8} height={i % 2 ? 44 : 32} rx={4} fill={i % 2 ? C.sky : C.sun} transform={`rotate(${deg})`} />
+          ))}
+          <circle r={84} fill={C.sun} />
+        </g>
+      ) : null}
       {/* A few stars, far from the text side. */}
       {[[330, 30], [372, 84], [20, 22], [448, 46], [520, 110], [-60, 60]].map(([x, y]) => (
         <circle key={`${x}-${y}`} cx={x} cy={y} r={1.6} fill={C.skySoft} />
@@ -220,7 +224,7 @@ export function HouseScene({ season, selected = [], lightsOn = false, tractor = 
       <Bush x={114} y={256} w={38} fill={C.grass} snow={look.snow} />
 
       {/* Near trees, either side. */}
-      <Pine x={-90} y={330} s={1.7} fill={look.tree} snow={look.snow} />
+      <Pine x={-290} y={332} s={1.7} fill={look.tree} snow={look.snow} />
       <Pine x={480} y={336} s={1.9} fill={look.treeAlt} snow={look.snow} />
 
       {tractor ? (
@@ -250,7 +254,7 @@ export function HouseScene({ season, selected = [], lightsOn = false, tractor = 
         <path
           key={id}
           d={OUTLINES[id]}
-          fill={id === "lights" || id === "gutters" ? "none" : C.sun}
+          fill={id === "lights" || id === "gutters" || id === "windows" ? "none" : C.sun}
           fillOpacity={0.22}
           stroke={C.sun}
           strokeWidth={id === "lights" || id === "gutters" ? 7 : 4}

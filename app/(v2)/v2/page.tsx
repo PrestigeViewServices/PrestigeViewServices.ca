@@ -62,14 +62,17 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
   return (
     <>
       {/* 1. The scene. It follows the season; the text says what PVS does, in the owner's own words. */}
-      <section className="relative overflow-hidden bg-pvs-navy-900" aria-labelledby="home-heading">
-        <div className="relative mx-auto w-full max-w-[1200px] lg:min-h-[640px]">
-          <div className="relative z-10 px-4 pb-2 pt-10 sm:px-6 lg:max-w-[34rem] lg:px-8 lg:pb-0 lg:pt-16 xl:max-w-[38rem]">
-            <h1 id="home-heading" className="text-[2rem] font-extrabold leading-[1.1] tracking-tight text-pvs-text-strong sm:text-5xl">
+      <section className="relative flex flex-col overflow-hidden bg-pvs-navy-900" aria-labelledby="home-heading">
+        {/* On a phone: headline, then the scene, then the rest. On a wide screen: all the words above the scene, in two columns. */}
+        <div className="contents lg:order-1 lg:mx-auto lg:grid lg:w-full lg:max-w-[1200px] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-12 lg:px-8 lg:pt-14">
+          <div className="relative z-10 order-1 px-4 pt-8 sm:px-6 sm:pt-10 lg:p-0">
+            <h1 id="home-heading" className="text-[2rem] font-extrabold leading-[1.1] tracking-tight text-pvs-text-strong sm:text-5xl lg:text-[3.5rem]">
               {content.hero.headlineTop} <span className="text-pvs-sun">{content.hero.headlineAccent}</span>
             </h1>
-            <p className="mt-4 max-w-xl text-lg text-pvs-text-body">{content.hero.subtext}</p>
-            <ul className="mt-5 flex flex-col gap-1 text-sm font-semibold text-pvs-text-strong sm:flex-row sm:flex-wrap sm:gap-x-5">
+          </div>
+          <div className="relative z-10 order-3 min-w-0 bg-pvs-navy-950 px-4 pb-10 pt-6 sm:px-6 lg:bg-transparent lg:p-0">
+            <p className="text-lg text-pvs-text-body">{content.hero.subtext}</p>
+            <ul className="mt-4 flex flex-col gap-1 text-sm font-semibold text-pvs-text-strong sm:flex-row sm:flex-wrap sm:gap-x-5">
               {[VETERAN_LINE, VETERAN_DISCOUNT, INSURED].map((line) => (
                 <li key={line} className="flex items-center gap-2">
                   <Check aria-hidden className="h-4 w-4 shrink-0 text-pvs-grass" strokeWidth={3} />
@@ -77,32 +80,34 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
                 </li>
               ))}
             </ul>
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button asChild variant="secondary" size="lg">
                 <a href="#build">
                   Build your request on the house
-                  <ArrowRight aria-hidden className="ml-2 h-5 w-5" />
+                  <ArrowRight aria-hidden className="ml-2 h-5 w-5 shrink-0" />
                 </a>
               </Button>
               <Button asChild variant="ghost" size="lg">
                 <a href={telHref()}>
-                  <Phone aria-hidden className="mr-2 h-5 w-5 text-pvs-sky" />
+                  <Phone aria-hidden className="mr-2 h-5 w-5 shrink-0 text-pvs-sky" />
                   {siteConfig.phoneDisplay}
                 </a>
               </Button>
             </div>
           </div>
-          {/* The box has a fixed shape at every width, so the drawing never moves the page. */}
-          <div className="relative mt-6 aspect-[5/4] w-full lg:absolute lg:inset-0 lg:mt-0 lg:aspect-auto">
-            <HouseScene
-              season={season}
-              lightsOn={season === "winter"}
-              tractor={season === "winter"}
-              align="right"
-              label={SCENE_LABEL[season]}
-              className="absolute inset-0 h-full w-full"
-            />
-          </div>
+        </div>
+        {/* The scene. Its box has a fixed shape at every width, so the drawing never moves the page.
+            The sky is the section's own colour, so headline and scene read as one picture. On a wide
+            screen the house sits at the right edge of the page column and the land runs edge to edge. */}
+        <div className="relative order-2 mt-2 aspect-[5/4] w-full sm:aspect-auto sm:h-[400px] lg:mt-0 lg:h-[420px]">
+          <HouseScene
+            season={season}
+            lightsOn={season === "winter"}
+            tractor={season === "winter"}
+            align="right"
+            label={SCENE_LABEL[season]}
+            className="absolute inset-y-0 left-0 h-full w-full overflow-visible lg:w-[calc(100%_-_max(0px,(100vw_-_1200px)/2))]"
+          />
         </div>
         {season === "winter" ? <SnowFall force={forceSnow} /> : null}
       </section>

@@ -54,8 +54,8 @@ export function HeaderNav() {
         className="pvs-press inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-2xl border border-pvs-navy-600 px-3 font-semibold text-pvs-text-strong hover:bg-pvs-navy-800 lg:hidden"
       >
         <Menu aria-hidden className="h-5 w-5" />
-        {/* On the narrowest phones (under 360 px) only the icon fits; the word stays for screen readers. */}
-        <span className="max-[359px]:sr-only">Menu</span>
+        {/* On phones (under 430 px) only the icon fits beside the phone link and the quote button; the word stays for screen readers. */}
+        <span className="max-[429px]:sr-only">Menu</span>
       </button>
 
       <Sheet open={open} onOpenChange={setOpen} title="Menu">

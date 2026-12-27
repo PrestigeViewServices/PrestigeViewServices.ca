@@ -24,8 +24,10 @@ export type HousePartId =
 
 export type HousePart = {
   id: HousePartId;
-  /** The part's name, as on its button. */
+  /** The part's full name: the button's name for screen readers, and the checklist. */
   label: string;
+  /** The one word shown on the picture. Always part of the full name. */
+  short: string;
   /** Where its button sits on the 400 x 400 drawing. Each is at least 67 units both ways, 48 px on a 320 px phone. */
   box: { x: number; y: number; w: number; h: number };
   /** The job in plain words, for the running list. */
@@ -40,6 +42,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "lights",
     label: "Roofline lights",
+    short: "Lights",
     box: { x: 70, y: 28, w: 200, h: 70 },
     job: () => "Put up holiday lights along the roofline",
     service: () => "Holiday lights",
@@ -47,6 +50,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "gutters",
     label: "Gutters",
+    short: "Gutters",
     box: { x: 12, y: 100, w: 316, h: 68 },
     job: () => "Clean out the gutters and downspouts",
     service: () => "Gutter cleaning",
@@ -54,6 +58,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "windows",
     label: "Windows",
+    short: "Windows",
     box: { x: 34, y: 170, w: 124, h: 75 },
     job: () => "Clean the windows",
     service: () => "Window cleaning",
@@ -61,6 +66,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "siding",
     label: "Siding",
+    short: "Siding",
     box: { x: 232, y: 170, w: 80, h: 110 },
     job: () => "Wash the siding",
     service: () => "Pressure or house washing",
@@ -68,6 +74,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "deck",
     label: "Deck or patio",
+    short: "Deck",
     box: { x: 316, y: 190, w: 84, h: 122 },
     job: (s) => (isWinter(s) ? "Clear snow off the deck or patio" : "Wash the deck or patio"),
     service: (s) => (isWinter(s) ? "Snow removal" : "Pressure or house washing"),
@@ -75,6 +82,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "hedges",
     label: "Hedges",
+    short: "Hedges",
     box: { x: 34, y: 247, w: 124, h: 67 },
     job: () => "Trim the hedges and shrubs",
     service: () => "Something else",
@@ -82,6 +90,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "walkway",
     label: "Walkway and steps",
+    short: "Walkway",
     box: { x: 160, y: 200, w: 70, h: 200 },
     job: (s) => (isWinter(s) ? "Shovel the walkway and steps" : "Wash the walkway and steps"),
     service: (s) => (isWinter(s) ? "Snow removal" : "Pressure or house washing"),
@@ -89,6 +98,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "lawn",
     label: "Lawn",
+    short: "Lawn",
     box: { x: 0, y: 316, w: 158, h: 84 },
     job: (s) => (isWinter(s) ? "Mow the lawn, starting in spring" : "Mow the lawn"),
     service: () => "Lawn mowing",
@@ -96,6 +106,7 @@ export const HOUSE_PARTS: readonly HousePart[] = [
   {
     id: "driveway",
     label: "Driveway",
+    short: "Driveway",
     box: { x: 232, y: 314, w: 168, h: 86 },
     job: (s) => (isWinter(s) ? "Clear snow from the driveway" : "Wash the driveway"),
     service: (s) => (isWinter(s) ? "Snow removal" : "Pressure or house washing"),

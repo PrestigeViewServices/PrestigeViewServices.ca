@@ -40,7 +40,7 @@ export function Header() {
           <a
             href={telHref()}
             aria-label={`Call ${siteConfig.shortName} at ${siteConfig.phoneDisplay}`}
-            className="pvs-press hidden h-12 min-w-12 items-center justify-center gap-2 rounded-2xl px-3 font-semibold text-pvs-text-strong hover:bg-pvs-navy-800 min-[400px]:inline-flex"
+            className="pvs-press hidden h-12 min-w-12 items-center justify-center gap-2 rounded-2xl px-3 font-semibold text-pvs-text-strong hover:bg-pvs-navy-800 min-[380px]:inline-flex"
           >
             <Phone aria-hidden className="h-5 w-5 text-pvs-sky" />
             <span className="hidden xl:inline">{siteConfig.phoneDisplay}</span>
