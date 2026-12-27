@@ -8,11 +8,13 @@ Everything here is a private preview: every new page is switched OFF (`ready: fa
 | Real address | New page file | Notes |
 | --- | --- | --- |
 | `/` | `app/(v2)/v2/page.tsx` | Seasonal house scene, real photos, house builder, reasons, services, before and after, veteran callout, service areas, questions, closing call |
-| `/quote` | `app/(v2)/v2/quote/page.tsx` | One question at a time, answers saved on the device |
+| `/quote` | `app/(v2)/v2/quote/page.tsx` | Four guided questions, one at a time, answers saved on the device, ending in the site's own request form |
 | `/services` | `app/(v2)/v2/services/page.tsx` | List only. Each service page is still the current design |
 | `/contact` | `app/(v2)/v2/contact/page.tsx` | Uses the current callback form unchanged |
 | `/service-areas` | `app/(v2)/v2/service-areas/page.tsx` | List only. Each town page is still the current design |
 | `/faq` | `app/(v2)/v2/faq/page.tsx` | Same questions, same search markup |
+| `/about` | `app/(v2)/v2/about/page.tsx` | The current About page's own words, with vetted photos |
+| `/winter-packages` | `app/(v2)/v2/winter-packages/page.tsx` | New frame and photos around the current plan picker, request form, countdown, live map and portal preview, all unchanged |
 
 Every new page imports its title, description, canonical address and Open Graph from the current page file, so they cannot drift. `tests/v2-site.test.ts` proves they are identical.
 
@@ -59,22 +61,30 @@ No bare "#1" or "fastest" claim is made. The home page reuses the current site's
 - No prices. "Get my quote" opens `/quote?parts=...`. Nothing is sent from the builder.
 - Each part maps to a service on the request form's existing list (`SERVICE_OPTIONS`). Hedges have no line of their own on that list, so they tick "Something else" and the request text says "Trim the hedges and shrubs".
 
-## The quote form and where requests go
+## The quote page and where requests go
 
 This is the part that must not break. The site takes real requests today.
 
-How the current site decides (`components/lead-form.tsx`): if Requests are run from the CRM, the site's own form posts to `/api/crm/request`. Otherwise, which is the default, it shows the Aurora form, another company's signed page inside a frame.
+The owner asked for the CRM to come off the site (December 2026). So the rule is simple: **a request is sent only by the site's own request form** (`components/lead-form.tsx`, the Aurora form). The new pages never send one themselves.
 
-What the new quote page does (`app/(v2)/v2/quote/page.tsx`, `lib/v2/requests-mode.ts`):
+I looked for another way for the guided questions to deliver a request and did not find one:
 
-- It asks the same question the same way, and fails safe to Aurora on any error, exactly like the current form.
-- **Requests on the CRM:** the guided form sends the same eleven fields the current form sends, to the same address, checked by the same schema (`publicRequestSchema`), with the same spam trap field, the same rate limit, the same saving and the same owner alert, because it is the same server code. The extra answers (storeys, driveway size, timing, what was picked on the house) are written into the existing "details" text. Nothing new is stored.
-- **Requests on Aurora (today's default):** visitors get the same Aurora form as today. The Aurora frame cannot be fed answers, so the guided form is not offered to visitors. If they came from the house builder, their list is shown above the form with a Copy button to paste into its message box.
-- **Preview device while on Aurora:** the guided form is also shown, clearly marked "Preview only", in practice mode. Pressing Send there posts nothing at all.
+- No public address on the site files into the Leads Inbox except `/api/crm/request`. Leads are otherwise created only from the admin pages (`lib/lead-import.ts`, `app/admin/leads/new`).
+- The Aurora form (`components/AuroraLeadForm.tsx`) is another company's signed page in a frame. Its embed is one fixed address and it reports only its height. It takes no answers from this site, so nothing can be filled in for the visitor. No parameters were guessed.
 
-Saved answers: kept in the browser's own storage under `pvs.quote`, with a version number, for up to 30 days. They come back after a reload, the Back button or closing the tab, and are cleared after a successful send. A save from another version, an old one, or a damaged one is dropped. The spam trap field is never saved. Nothing leaves the device until Send.
+So no new pipeline was invented. What the new quote page does (`app/(v2)/v2/quote/page.tsx`, `components/v2/quote/QuoteFlow.tsx`, `lib/v2/quote-flow.ts`):
 
-Back: the on-screen Back and the browser's Back both move one question back (each question has its own `#step` in the address).
+1. **Step 1, guided questions.** What do you need, a little about the property, when, anything else. They ask for no name, phone number, email or address. They send nothing: there is no network call in that code and a test fails if one is added.
+2. They end in a short written request ("I would like a quote for: Window cleaning, Snow removal. ...") with a "Copy my request" button and a "Go to the request form" button. The screen says plainly that nothing has been sent yet.
+3. **Step 2, the request form.** The same Aurora form as today is on the page for every visitor, with no condition around it. The visitor pastes the written request into its message box, or ignores the questions and just fills it in ("Skip to the request form" is at the top).
+
+The new pages import nothing from the CRM (`lib/crm`, `components/crm-public`, `/api/crm`) and link to no customer hub, CRM quote or CRM pay page. Tests enforce both. The contact page and the snow passes page use the same `LeadForm`, unchanged.
+
+Saved answers: kept in the browser's own storage under `pvs.quote`, with a version number, for up to 30 days. They come back after a reload, the Back button, or closing the tab. Nothing personal is in them. A save from the earlier version of this page (which kept a name and number) is dropped, not read. "Start over" clears them.
+
+Back: the on-screen Back and the browser's Back both move one question back (each question has its own `#step` in the address), and keep the answers.
+
+The trade-off, stated plainly: the visitor copies and pastes once. The alternative was a second way of taking requests, which is exactly what the owner asked to remove. If Aurora ever documents a way to pass answers into its form, the copy step can go.
 
 ## Analytics
 
@@ -102,12 +112,20 @@ Looked at and left out:
 
 The last two are on the current live site today. The new pages do not use them.
 
+## The photo audit
+
+The audit of the live site's photos (`/home/user/brief/site-audit/site-photos.md` and `manifest.ts`) was checked against every image the new pages use: all are on its cleared list, none is EXCLUDED or HELD, and the one before and after pair used is the true pair (the same window and siding), not one of the three mismatched home pairs. `tests/v2-site.test.ts` locks this in: the new pages may only show the vetted files, and a flagged file fails the test.
+
+## The snow passes page
+
+Prices and requests on `/winter-packages` are not re-typed anywhere. The new page renders the current page's own `PackageSelector`, `LeadForm`, `OfferCountdown`, `LiveFleetMapSection`, `PortalShowcase` and `EquipmentByTown`. The words around them and the search-engine markup are copied from the current page, and a test compares them with it character for character. The only customer link is the one the current site already has: the Customer Portal page and the Aurora portal login.
+
+Those reused parts still wear the current design, so the page mixes the two looks in the middle. That is the honest cost of not touching prices.
+
 ## Not done, and why
 
-- `/services/[slug]` and `/services/[slug]/[town]`: about 1,000 lines of page with its own markup for search engines per service and town. Not started; a rushed copy would risk the search listing.
-- `/winter-packages`: has its own plan picker and its own request form. It needs the same care as the quote form and was left for a pass of its own.
-- `/about`: not started.
-- `/our-work`: belongs to the photo system (Brief G).
+- `/services/[slug]` and `/services/[slug]/[town]`: not built. The twin list can only twin them together ("/services/*" covers both), and together they are about 1,000 lines with their own search-engine markup per service and town. Their links open the current design.
+- `/our-work`: belongs to the photo system (Brief G). The photo branch was not merged here: its manifest test fails against current main, because main moved two address photos to `private-photos/`.
 - Until those are built, their menu links open the current design. That is safe, but the look changes between pages during the preview.
 - Reviews: no reviews are stored in the site's code, so none are shown. The home page links to the Google reviews page and to `/reviews`.
 
@@ -115,6 +133,8 @@ The last two are on the current live site today. The new pages do not use them.
 
 1. **"Veteran-owned" or "veteran operated"?** The published wording is used. Say the word and it changes in one file.
 2. **Bare "#1" claim** needs proof before it is published: Google rating against competitors, storm clearing times.
-3. **The guided quote form only sends when Requests are run from the CRM.** While requests go through Aurora it is a preview. Switching Requests to the CRM is the owner's call.
+3. **The guided questions end in a copy and paste** into the Aurora form, because that form cannot be filled in from outside. Confirm that is acceptable, or ask Aurora whether their form can take answers.
 4. **Two photos on the live site show an address or house number** (see the table). Replace or blur them.
+6. **"My account" in the footer** (`/account`, the club page) is kept because the current footer has it. Say if it should go with the CRM.
+7. **"Hundreds of homes"** on the About page is the current page's own sentence, kept as written. Confirm it is still true.
 5. **Holiday lights and hedge trimming** are offered in the house builder because the request form and the services list already offer them. Confirm both are still sold.
