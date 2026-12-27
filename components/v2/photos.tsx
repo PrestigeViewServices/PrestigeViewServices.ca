@@ -70,6 +70,18 @@ export const SITE_PHOTOS = {
     width: 1201,
     height: 1600,
   },
+  squeegee: {
+    src: "/images/careers/crew-window-squeegee.webp",
+    alt: "A PVS crew member squeegeeing a window on a brick house",
+    width: 1800,
+    height: 1200,
+  },
+  roofGutter: {
+    src: "/images/careers/crew-roof-gutter-work.webp",
+    alt: "A PVS crew member clearing a gutter from a roof",
+    width: 1800,
+    height: 1046,
+  },
   junkTrailer: {
     src: "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
     alt: "A PVS dump trailer loaded with renovation debris at the landfill",

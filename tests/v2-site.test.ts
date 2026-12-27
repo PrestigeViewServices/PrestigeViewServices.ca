@@ -11,6 +11,7 @@ import { V2_NAV, V2_NAV_MAX } from "../components/v2/nav";
 import { allFooterHrefs } from "../lib/v2/footer-links";
 import { HOUSE_PARTS, jobsFor, parseParts, quoteHrefForParts, servicesFor } from "../lib/v2/house-parts";
 import { HOME_REASONS, VETERAN_CALLOUT } from "../lib/v2/home-content";
+import { ABOUT_INTRO_AFTER_NAME, ABOUT_PROMISE, ABOUT_SAM, ABOUT_STORY, ABOUT_TITLE, ABOUT_VALUES } from "../lib/v2/about-content";
 import { HOURS_PLAIN, SERVICE_AREA_PLAIN, VETERAN_LINE, VETERAN_SHORT } from "../lib/v2/brand";
 import { isSnowingNow, seasonFor, type Season } from "../lib/v2/season";
 import {
@@ -382,4 +383,80 @@ test("the spam trap still works for the new form, and a bad request is turned aw
     assert.deepEqual(await bad.json(), { error: "Please leave a phone number or an email so we can reach you", field: "phone" });
     assert.equal(sent.length, 0);
   });
+});
+
+// ---- Photos ------------------------------------------------------------------
+
+/**
+ * The only photo files the new pages may show. Each was opened and looked at,
+ * and each is on the photo audit's cleared list (docs/decisions/site.md).
+ * A photo with a house number, a street address, a licence plate or a client's
+ * sign must never be added here. Adding any file means looking at it first.
+ */
+const VETTED_PHOTOS = [
+  "/images/beforeafter/window-after.jpg",
+  "/images/beforeafter/window-before.jpg",
+  "/images/careers/crew-roof-gutter-work.webp",
+  "/images/careers/crew-window-squeegee.webp",
+  "/images/fleet/crew-group-tractors-shop.webp",
+  "/images/fleet/tractor-lineup-blue-sky.webp",
+  "/images/gallery/house-washing/white-siding-clean-after-wash-pembroke.webp",
+  "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
+  "/images/gallery/lawn-mowing/fresh-mow-stripes-front-lawn.webp",
+  "/images/gallery/snow-removal/aerial-tractor-plowing-snowy-street.webp",
+  "/images/gallery/snow-removal/aerial-tractor-wooded-driveway.webp",
+  "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
+  "/images/gallery/window-cleaning/ladder-second-storey-window-cleaning.webp",
+];
+
+test("photos: the new pages show only vetted photo files, and each file exists", () => {
+  const found = new Set<string>();
+  for (const file of MINE) {
+    for (const m of read(file).matchAll(/["'`](\/images\/[^"'`]+)["'`]/g)) found.add(m[1]);
+  }
+  found.delete("/images/logo.png");
+  assert.ok(found.size > 0, "the scan found the photo list");
+  for (const src of found) {
+    assert.ok(VETTED_PHOTOS.includes(src), `${src} is not on the vetted list: look at the photo before adding it`);
+    assert.ok(existsSync(join(ROOT, "public", src)), `${src} exists`);
+  }
+});
+
+test("photos: none of the current site's flagged photos or mismatched pairs is reused", () => {
+  const flagged = [
+    "tractor-cleared-driveway-bluebird-day",
+    "tractor-snowblowing-sunrise-residential",
+    "crew-ladder-gutters",
+    "interlock-walkway",
+    "house-before",
+    "house-after",
+    "before-after-slider",
+    "before-after-section",
+  ];
+  for (const file of MINE.filter((f) => !f.endsWith(".md"))) {
+    const text = read(file);
+    for (const name of flagged) assert.ok(!text.includes(name), `${file} must not use ${name}`);
+  }
+});
+
+test("about: every sentence is the current About page's own", () => {
+  const source = flat(read("app/about/page.tsx"));
+  const lines = [
+    ABOUT_TITLE,
+    ABOUT_INTRO_AFTER_NAME,
+    ...ABOUT_STORY,
+    ABOUT_PROMISE.before,
+    ABOUT_PROMISE.strong,
+    ABOUT_PROMISE.after,
+    ...ABOUT_VALUES.flatMap((v) => [v.title, v.body]),
+    ABOUT_SAM.kicker,
+    ABOUT_SAM.title,
+    ABOUT_SAM.before,
+    ABOUT_SAM.plannerLabel,
+    ABOUT_SAM.between,
+    ABOUT_SAM.guidesLabel,
+  ];
+  for (const line of lines) assert.ok(source.includes(flat(line)), `not on the current About page: ${line.slice(0, 60)}`);
+  const page = read("app/(v2)/v2/about/page.tsx");
+  for (const href of ["/seasonal-planner", "/guides"]) assert.ok(page.includes(`href="${href}"`), `the About page keeps its link to ${href}`);
 });
