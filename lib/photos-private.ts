@@ -41,6 +41,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/landscaping/interlock-walkway-polymeric-sand-finish.webp",
     "/images/gallery/lawn-mowing/fresh-cut-front-lawn-brick-home.webp",
     "/images/gallery/lawn-mowing/lawn-job-06.jpg",
+    "/images/gallery/lawn-mowing/lawn-job-08.jpg",
     "/images/gallery/lawn-mowing/mow-stripes-backyard-brick-home.webp",
     "/images/gallery/pressure-washing/pressure-job-02.jpg",
     "/images/gallery/pressure-washing/pressure-job-03.jpg",

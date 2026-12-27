@@ -311,7 +311,7 @@ export const workCategories: WorkCategory[] = [
         width: 1201,
         height: 1600,
       },
-      ...["01", "03", "04", "05", "07", "08", "09"].map((n) => {
+      ...["01", "03", "04", "05", "07", "09"].map((n) => {
         return {
           src: `/images/gallery/lawn-mowing/lawn-job-${n}.jpg`,
           alt: `PVS lawn care crew mowing a residential lawn, Ottawa Valley`,
