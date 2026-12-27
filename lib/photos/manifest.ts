@@ -1,24 +1,23 @@
 /**
- * Every photo the new design may show, and every photo it may not.
+ * Every photo the new design may show.
  *
- * Built from a photo-by-photo audit of public/images (208 files looked at one
- * by one). The reasons are in docs/decisions/site-photos.md.
- *
- * The owner's rule: "Real PVS photos only. No plates, house numbers, children
- * or customer details without permission."
+ * Real PVS photos only, each one looked at before it was added. How to add
+ * one: docs/decisions/site-photos.md.
  *
  * - PHOTOS: cleared to show. Alt text says what is in the photo, not what the
  *   file name hopes is in it.
  * - PAIRS: a before and an after of the SAME spot. Nothing else is ever
  *   shown as before and after.
- * - EXCLUDED: never shown. A plate, a house number, a customer detail, or not
- *   a real photo. The files are left alone on disk.
- * - HELD: a commercial client's name is readable. Shown only after the owner
- *   confirms that client's permission (move the entry into PHOTOS).
+ * - NOT_USED: on the current pages, not used here.
  * - DUPLICATES: the same picture as one already in PHOTOS.
  *
- * Pure data: no React, no DOM. tests/photos-manifest.test.ts checks it
- * against the files on disk.
+ * Photos that may never be shown are listed in ONE place,
+ * lib/photos-private.ts. This file does not import or repeat that list: the
+ * gallery runs in the browser, and the list has no business in a script
+ * every visitor downloads. tests/photos-manifest.test.ts proves the two do
+ * not overlap, and that every photo on disk is in exactly one list.
+ *
+ * Pure data: no React, no DOM.
  */
 
 /** Service slugs from lib/content/services.ts that have photos. */
@@ -35,12 +34,8 @@ export type PhotoService =
 
 export type PhotoKind = "before" | "after" | "single";
 
-/**
- * "crew-face": a crew member can be recognised.
- * "confirm-crew-consent": shows a young-looking crew member; the owner is
- * asked to confirm consent is on file. See hidePhotosTagged().
- */
-export type PhotoTag = "crew-face" | "confirm-crew-consent";
+/** "crew-face": a crew member can be recognised. */
+export type PhotoTag = "crew-face";
 
 export type Photo = {
   id: string;
@@ -77,25 +72,17 @@ export type PhotoPair = {
   caption: string;
 };
 
-export type ExcludedReason = "plate" | "house-number" | "customer-details" | "person" | "not-a-real-photo";
-export type ExcludedPhoto = { src: string; reason: ExcludedReason; detail: string };
-export type HeldPhoto = { src: string; detail: string };
-
 export const PHOTOS: readonly Photo[] = [
   { id: "window-after", src: "/images/beforeafter/window-after.jpg", service: "house-washing", kind: "after", alt: "The same window and siding after a wash: clean white siding and a bright window frame", width: 4032, height: 3024, pairId: "window-siding-wash" },
   { id: "window-before", src: "/images/beforeafter/window-before.jpg", service: "house-washing", kind: "before", alt: "A white sliding window on grey, weather-stained siding above a shingle roof, before washing", width: 4032, height: 3024, pairId: "window-siding-wash" },
   { id: "crew-banner-mowers", src: "/images/careers/crew-banner-mowers.webp", service: null, kind: "single", alt: "Three PVS crew members at the shop with mowers and a PVS banner", width: 1800, height: 1189, tags: ["crew-face"] },
-  { id: "crew-gutter-scoop-roof", src: "/images/careers/crew-gutter-scoop-roof.webp", service: null, kind: "single", alt: "A PVS crew member scooping leaves out of a gutter from the roof", width: 1800, height: 1774, tags: ["crew-face", "confirm-crew-consent"] },
-  { id: "crew-ladders-banner", src: "/images/careers/crew-ladders-banner.webp", service: null, kind: "single", alt: "Three PVS crew members holding ladders beside a PVS banner", width: 1800, height: 1375, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "crew-loading-equipment", src: "/images/careers/crew-loading-equipment.webp", service: null, kind: "single", alt: "A PVS crew member loading a pressure washer and buckets into a truck", width: 1800, height: 1458, tags: ["crew-face"] },
   { id: "crew-roof-gutter-work", src: "/images/careers/crew-roof-gutter-work.webp", service: null, kind: "single", alt: "A PVS crew member clearing a gutter from a roof", width: 1800, height: 1046 },
-  { id: "crew-truck-lineup", src: "/images/careers/crew-truck-lineup.webp", service: null, kind: "single", alt: "Five PVS crew members standing beside a white PVS truck", width: 1800, height: 1136, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "crew-window-squeegee", src: "/images/careers/crew-window-squeegee.webp", service: null, kind: "single", alt: "A PVS crew member squeegeeing a window on a brick house, seen from behind", width: 1800, height: 1200 },
   { id: "crew-box-plow-tractor", src: "/images/crew/crew-box-plow-tractor.webp", service: null, kind: "single", alt: "PVS crew with a tractor and box plow at the shop", width: 1500, height: 2000, tags: ["crew-face"] },
   { id: "crew-tractor-front", src: "/images/crew/crew-tractor-front.webp", service: null, kind: "single", alt: "PVS crew standing in front of a John Deere tractor", width: 1500, height: 2000, tags: ["crew-face"] },
   { id: "crew-tractor-snowblowers", src: "/images/crew/crew-tractor-snowblowers.webp", service: null, kind: "single", alt: "PVS crew with tractors fitted with snowblowers", width: 1500, height: 2000, tags: ["crew-face"] },
   { id: "crew-tractor-walk-behind-blowers", src: "/images/crew/crew-tractor-walk-behind-blowers.webp", service: null, kind: "single", alt: "PVS crew with a tractor and walk-behind snowblowers", width: 1500, height: 2000, tags: ["crew-face"] },
-  { id: "crew-truck-sunrise", src: "/images/crew/crew-truck-sunrise.webp", service: null, kind: "single", alt: "A PVS crew member in front of a pickup at sunrise", width: 1500, height: 2000, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "crew-group-tractors-shop", src: "/images/fleet/crew-group-tractors-shop.webp", service: null, kind: "single", alt: "The PVS crew grouped with tractors and a truck outside the shop", width: 2000, height: 1500, tags: ["crew-face"] },
   { id: "fleet-lineup-shop-dusk", src: "/images/fleet/fleet-lineup-shop-dusk.webp", service: null, kind: "single", alt: "PVS trucks lined up outside the shop at dusk", width: 2000, height: 1500 },
   { id: "full-fleet-crew-drone-shop", src: "/images/fleet/full-fleet-crew-drone-shop.webp", service: null, kind: "single", alt: "Drone view of the PVS fleet and crew outside the shop", width: 2000, height: 1125 },
@@ -126,18 +113,14 @@ export const PHOTOS: readonly Photo[] = [
   { id: "pole-trimmer-tall-cedar-hedge", src: "/images/gallery/hedge-trimming/pole-trimmer-tall-cedar-hedge.webp", service: "hedge-trimming", kind: "single", alt: "A PVS crew member using a pole trimmer on a tall cedar hedge, seen from behind", width: 1441, height: 1920 },
   { id: "shrub-pruning-crew-ottawa-valley", src: "/images/gallery/hedge-trimming/shrub-pruning-crew-ottawa-valley.webp", service: "hedge-trimming", kind: "single", alt: "A PVS crew member kneeling to prune a shrub beside a blue house", width: 900, height: 1600 },
   { id: "trimmed-shrubs-ottawa-valley-view", src: "/images/gallery/hedge-trimming/trimmed-shrubs-ottawa-valley-view.webp", service: "hedge-trimming", kind: "after", alt: "Trimmed shrubs with a view over the valley", width: 1201, height: 1600 },
-  { id: "half-cleaned-siding-soft-wash-progress", src: "/images/gallery/house-washing/half-cleaned-siding-soft-wash-progress.webp", service: "house-washing", kind: "single", alt: "A PVS crew member brushing soap onto streaked white siding from a deck, part way through a wash", width: 1081, height: 1920, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "rinsing-soffit-eaves-pressure-wand", src: "/images/gallery/house-washing/rinsing-soffit-eaves-pressure-wand.webp", service: "house-washing", kind: "single", alt: "Rinsing the eaves and soffit of a white house with a pressure wand", width: 1441, height: 1920 },
   { id: "siding-soffit-clean-after-ottawa-valley", src: "/images/gallery/house-washing/siding-soffit-clean-after-ottawa-valley.webp", service: "house-washing", kind: "after", alt: "Clean white siding and soffit at the corner of a house after washing", width: 1201, height: 1600 },
-  { id: "soft-wash-brush-scrubbing-siding", src: "/images/gallery/house-washing/soft-wash-brush-scrubbing-siding.webp", service: "house-washing", kind: "single", alt: "A PVS crew member scrubbing siding with a soft-wash brush", width: 1081, height: 1920, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "soft-wash-siding-crew-petawawa", src: "/images/gallery/house-washing/soft-wash-siding-crew-petawawa.webp", service: "house-washing", kind: "single", alt: "A PVS crew member in uniform spraying siding, seen from behind", width: 1201, height: 1600 },
-  { id: "suds-soft-wash-siding-action", src: "/images/gallery/house-washing/suds-soft-wash-siding-action.webp", service: "house-washing", kind: "single", alt: "Suds running down white siding during a soft wash", width: 1441, height: 1920, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "white-siding-clean-after-wash-pembroke", src: "/images/gallery/house-washing/white-siding-clean-after-wash-pembroke.webp", service: "house-washing", kind: "after", alt: "A clean white side wall after a house wash, with patio slabs below", width: 1201, height: 1600 },
   { id: "dump-trailer-empty-after-landfill-run", src: "/images/gallery/junk-removal/dump-trailer-empty-after-landfill-run.webp", service: "junk-removal", kind: "single", alt: "An empty PVS dump trailer at the landfill after a run", width: 1500, height: 2000 },
   { id: "dump-trailer-loaded-renovation-debris", src: "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp", service: "junk-removal", kind: "single", alt: "A PVS dump trailer loaded with renovation debris at the landfill", width: 1500, height: 2000 },
   { id: "dump-trailer-tipping-load-landfill", src: "/images/gallery/junk-removal/dump-trailer-tipping-load-landfill.webp", service: "junk-removal", kind: "single", alt: "A PVS dump trailer tipping its load at the landfill", width: 1500, height: 2000 },
   { id: "junk-job-04", src: "/images/gallery/junk-removal/junk-job-04.jpg", service: "junk-removal", kind: "single", alt: "A loaded junk trailer seen from the side under a grey sky", width: 1013, height: 1800 },
-  { id: "junk-job-05", src: "/images/gallery/junk-removal/junk-job-05.jpg", service: "junk-removal", kind: "single", alt: "A white pickup loaded with old cabinets", width: 1013, height: 1800 },
   { id: "backyard-cleared-rock-border-after", src: "/images/gallery/landscaping/backyard-cleared-rock-border-after.webp", service: "landscaping-services", kind: "before", alt: "Overgrown brush and tall weeds at the edge of a yard", width: 1201, height: 1600 },
   { id: "hillside-garden-refresh-laurentian-valley", src: "/images/gallery/landscaping/hillside-garden-refresh-laurentian-valley.webp", service: "landscaping-services", kind: "after", alt: "A hillside garden with fresh graded soil and trimmed hedges, valley behind", width: 1600, height: 1201 },
   { id: "pool-deck-after-evening-wide", src: "/images/gallery/landscaping/pool-deck-after-evening-wide.webp", service: "landscaping-services", kind: "after", alt: "A pool yard with fresh graded soil in the evening, a crew member standing by the pool", width: 1350, height: 1800 },
@@ -154,7 +137,6 @@ export const PHOTOS: readonly Photo[] = [
   { id: "lawn-job-04", src: "/images/gallery/lawn-mowing/lawn-job-04.jpg", service: "lawn-mowing", kind: "single", alt: "A stand-on mower parked at the curb", width: 1350, height: 1800 },
   { id: "lawn-job-05", src: "/images/gallery/lawn-mowing/lawn-job-05.jpg", service: "lawn-mowing", kind: "single", alt: "A PVS crew member on a mower cutting long grass in a fenced yard", width: 1200, height: 1600 },
   { id: "lawn-job-07", src: "/images/gallery/lawn-mowing/lawn-job-07.jpg", service: "lawn-mowing", kind: "after", alt: "A striped back lawn with two crew members finishing along the fence", width: 1200, height: 1600 },
-  { id: "lawn-job-08", src: "/images/gallery/lawn-mowing/lawn-job-08.jpg", service: "lawn-mowing", kind: "after", alt: "A wide striped lawn under a large maple", width: 1350, height: 1800 },
   { id: "lawn-job-09", src: "/images/gallery/lawn-mowing/lawn-job-09.jpg", service: "lawn-mowing", kind: "single", alt: "A PVS crew member blowing leaves, leaves flying past the camera", width: 1013, height: 1800 },
   { id: "pvs-crew-fertilizer-spreader-modern-home", src: "/images/gallery/lawn-mowing/pvs-crew-fertilizer-spreader-modern-home.webp", service: "lawn-mowing", kind: "single", alt: "A PVS crew member pushing a fertilizer spreader across a lawn while another looks on", width: 1441, height: 1920 },
   { id: "stand-on-mower-backyard-stripes", src: "/images/gallery/lawn-mowing/stand-on-mower-backyard-stripes.webp", service: "lawn-mowing", kind: "after", alt: "A stand-on mower parked on a striped back lawn", width: 1200, height: 1600 },
@@ -163,7 +145,6 @@ export const PHOTOS: readonly Photo[] = [
   { id: "string-trimming-brick-bungalow-hedge", src: "/images/gallery/lawn-mowing/string-trimming-brick-bungalow-hedge.webp", service: "lawn-mowing", kind: "single", alt: "A PVS crew member string trimming beside a brick bungalow, seen from behind", width: 1125, height: 1500 },
   { id: "striped-backyard-evergreens-deep-river", src: "/images/gallery/lawn-mowing/striped-backyard-evergreens-deep-river.webp", service: "lawn-mowing", kind: "after", alt: "A striped back lawn under tall evergreens", width: 1201, height: 1600 },
   { id: "two-person-crew-mow-trim-firepit", src: "/images/gallery/lawn-mowing/two-person-crew-mow-trim-firepit.webp", service: "lawn-mowing", kind: "single", alt: "Two PVS crew members mowing and trimming a fenced yard with a stone fire pit", width: 1200, height: 1600 },
-  { id: "pressure-job-01", src: "/images/gallery/pressure-washing/pressure-job-01.jpg", service: "house-washing", kind: "single", alt: "A PVS crew member brushing the soffit of a blue house with a long pole", width: 1013, height: 1800, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "pressure-job-04", src: "/images/gallery/pressure-washing/pressure-job-04.jpg", service: "pressure-washing", kind: "single", alt: "A PVS crew member pressure washing a deck in a cloud of mist", width: 1350, height: 1800 },
   { id: "pressure-job-06", src: "/images/gallery/pressure-washing/pressure-job-06.jpg", service: "pressure-washing", kind: "single", alt: "A wet, freshly washed grey deck beside a lake, a crew member working at the far end", width: 1350, height: 1800 },
   { id: "pressure-job-07", src: "/images/gallery/pressure-washing/pressure-job-07.jpg", service: "pressure-washing", kind: "after", alt: "A clean wooden deck and steps after pressure washing", width: 1350, height: 1800 },
@@ -194,7 +175,6 @@ export const PHOTOS: readonly Photo[] = [
   { id: "tractor-snowblowing-night-route-marker", src: "/images/gallery/snow-removal/tractor-snowblowing-night-route-marker.webp", service: "snow-removal", kind: "single", alt: "A PVS tractor blowing snow at night beside a PVS route marker", width: 1125, height: 2000 },
   { id: "tractors-staged-night-snowfall", src: "/images/gallery/snow-removal/tractors-staged-night-snowfall.webp", service: "snow-removal", kind: "single", alt: "Two PVS tractors staged at night in falling snow", width: 1441, height: 1920 },
   { id: "commercial-glass-tower", src: "/images/gallery/window-cleaning/commercial-glass-tower.jpg", service: "window-cleaning", kind: "single", alt: "A PVS crew member squeegeeing a large commercial window, seen from inside through the suds", width: 900, height: 1600 },
-  { id: "interior-team-action", src: "/images/gallery/window-cleaning/interior-team-action.jpg", service: "window-cleaning", kind: "single", alt: "Two PVS crew members cleaning interior glass, one on a ladder", width: 1013, height: 1800, tags: ["crew-face", "confirm-crew-consent"] },
   { id: "ladder-second-storey-window-cleaning", src: "/images/gallery/window-cleaning/ladder-second-storey-window-cleaning.webp", service: "window-cleaning", kind: "single", alt: "A PVS crew member on a ladder cleaning a second-storey window", width: 1201, height: 1600 },
   { id: "ladder-squeegee-cottage-upper-window", src: "/images/gallery/window-cleaning/ladder-squeegee-cottage-upper-window.webp", service: "window-cleaning", kind: "single", alt: "A PVS crew member on a ladder squeegeeing an upper window, flower box in front", width: 1441, height: 1920 },
   { id: "ladder-upper-window-flower-boxes", src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp", service: "window-cleaning", kind: "single", alt: "A PVS crew member on a ladder at an upper window above flower boxes", width: 1350, height: 1800 },
@@ -255,81 +235,13 @@ export const PAIRS: readonly PhotoPair[] = [
   },
 ];
 
-/** Never shown. The files stay on disk untouched. */
-export const EXCLUDED: readonly ExcludedPhoto[] = [
-  { src: "/images/beforeafter/house-after.jpg", reason: "not-a-real-photo", detail: "Placeholder colour panel with the word placeholder on it, not a photo" },
-  { src: "/images/beforeafter/house-before.jpg", reason: "not-a-real-photo", detail: "Placeholder colour panel with the word placeholder on it, not a photo" },
-  { src: "/images/crew/crew-support-truck.webp", reason: "plate", detail: "Front licence plate of the truck is partly readable" },
-  { src: "/images/gallery/gutter-cleaning/crew-ladder-gutters.jpg", reason: "house-number", detail: "House number readable on the door glass and on the plaque beside it" },
-  { src: "/images/gallery/gutter-cleaning/gutter-flush-stone-two-storey-home.webp", reason: "house-number", detail: "House number readable beside the garage" },
-  { src: "/images/gallery/gutter-cleaning/gutter-job-09.jpg", reason: "plate", detail: "Rear plate of a parked car is visible (out of focus)" },
-  { src: "/images/gallery/gutter-cleaning/harnessed-tech-flushing-roof-gutters.webp", reason: "plate", detail: "Front plate of a parked SUV is visible (not legible)" },
-  { src: "/images/gallery/junk-removal/junk-job-03.jpg", reason: "plate", detail: "Trailer licence plate is fully readable" },
-  { src: "/images/gallery/landscaping/beige-two-storey-manicured-property.webp", reason: "house-number", detail: "A number plaque is visible on the siding. Too small to read at full size, left out to be safe" },
-  { src: "/images/gallery/landscaping/interlock-walkway-after-charcoal-border.webp", reason: "house-number", detail: "House number readable on the plaque by the door" },
-  { src: "/images/gallery/landscaping/interlock-walkway-after-wide.webp", reason: "house-number", detail: "House number readable on the plaque on the brick wall" },
-  { src: "/images/gallery/landscaping/interlock-walkway-before-old-pavers.webp", reason: "house-number", detail: "House number readable beside the front door" },
-  { src: "/images/gallery/landscaping/interlock-walkway-compacting-crew.webp", reason: "house-number", detail: "House number readable beside the front door" },
-  { src: "/images/gallery/landscaping/interlock-walkway-excavation-sand-base.webp", reason: "house-number", detail: "Part of the house number plaque and a name-style sign by the door are in frame" },
-  { src: "/images/gallery/landscaping/interlock-walkway-laying-pavers.webp", reason: "plate", detail: "Rear plate of a neighbour's car is visible (not legible)" },
-  { src: "/images/gallery/landscaping/interlock-walkway-plate-compactor-base.webp", reason: "plate", detail: "Front plates of parked neighbour vehicles are visible (not legible)" },
-  { src: "/images/gallery/landscaping/interlock-walkway-polymeric-sand-finish.webp", reason: "house-number", detail: "Last digit of the house number is readable at the left edge" },
-  { src: "/images/gallery/lawn-mowing/aerial-drone-property.jpg", reason: "plate", detail: "Rear plate of a PVS truck is visible" },
-  { src: "/images/gallery/lawn-mowing/fresh-cut-front-lawn-brick-home.webp", reason: "house-number", detail: "House number readable on the brick beside the door light" },
-  { src: "/images/gallery/lawn-mowing/lawn-job-02.jpg", reason: "plate", detail: "Rear plate of the truck is fully readable" },
-  { src: "/images/gallery/lawn-mowing/lawn-job-06.jpg", reason: "house-number", detail: "House number readable beside the garage" },
-  { src: "/images/gallery/lawn-mowing/mow-stripes-backyard-brick-home.webp", reason: "house-number", detail: "House number readable on the brick beside the door" },
-  { src: "/images/gallery/pressure-washing/pressure-job-02.jpg", reason: "house-number", detail: "House number readable above the garage door" },
-  { src: "/images/gallery/pressure-washing/pressure-job-03.jpg", reason: "house-number", detail: "House number readable beside the front door" },
-  { src: "/images/gallery/pressure-washing/pressure-job-05.jpg", reason: "person", detail: "Someone who is not crew can be seen through the patio door" },
-  { src: "/images/gallery/pressure-washing/pressure-job-08.jpg", reason: "house-number", detail: "House number readable beside the front door" },
-  { src: "/images/gallery/snow-removal/aerial-tractor-leaving-cleared-driveway.webp", reason: "plate", detail: "Rear plate of the pickup in the driveway is visible (not legible)" },
-  { src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp", reason: "plate", detail: "Flagged for a vehicle plate by the second inspection of the old pages" },
-  { src: "/images/gallery/snow-removal/box-plow-townhouse-driveway.webp", reason: "house-number", detail: "House number plaques can be made out beside the garage doors" },
-  { src: "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp", reason: "customer-details", detail: "A lettered sign beside the front door can be read" },
-  { src: "/images/gallery/snow-removal/cleared-driveway-sunny-new-build.webp", reason: "house-number", detail: "House number readable on the post by the front door, and one on the house next door" },
-  { src: "/images/gallery/snow-removal/crew-shovelling-walkway-front-door.webp", reason: "plate", detail: "Rear plate of the parked SUV is visible (not legible)" },
-  { src: "/images/gallery/snow-removal/pvs-truck-commercial-lot-night.webp", reason: "plate", detail: "Front plate of the truck is visible, and the commercial client's signs are readable" },
-  { src: "/images/gallery/snow-removal/snow-job-03.jpg", reason: "plate", detail: "Front plate of a truck is visible (not legible)" },
-  { src: "/images/gallery/snow-removal/snow-job-09.jpg", reason: "plate", detail: "Rear plate of a parked car is visible (not legible)" },
-  { src: "/images/gallery/snow-removal/snow-job-10.jpg", reason: "house-number", detail: "House number visible beside the garage" },
-  { src: "/images/gallery/snow-removal/snow-job-11.jpg", reason: "house-number", detail: "House number readable beside the garage" },
-  { src: "/images/gallery/snow-removal/snow-job-12.jpg", reason: "plate", detail: "Rear plate of a parked SUV is visible (not legible)" },
-  { src: "/images/gallery/snow-removal/snow-job-13.jpg", reason: "house-number", detail: "Full street address (number and street name) is lettered above the garage" },
-  { src: "/images/gallery/snow-removal/snow-job-14.jpg", reason: "house-number", detail: "Same photo as tractor-operator-snowblower-sunny-driveway: house number readable on the post by the front door" },
-  { src: "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp", reason: "house-number", detail: "Flagged for a house number by the second inspection of the old pages" },
-  { src: "/images/gallery/snow-removal/tractor-blade-clearing-driveway-blue-sky.webp", reason: "plate", detail: "Rear plate of a parked car is visible (not legible)" },
-  { src: "/images/gallery/snow-removal/tractor-cab-route-tablet.webp", reason: "customer-details", detail: "The cab tablet shows the route map with customer stops marked on named streets" },
-  { src: "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp", reason: "house-number", detail: "Full street address (number and street name) is lettered above the garage" },
-  { src: "/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp", reason: "house-number", detail: "A number plaque is visible beside the front door. Too small to read at full size, left out to be safe" },
-  { src: "/images/gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp", reason: "house-number", detail: "House number readable above the garage door" },
-  { src: "/images/gallery/snow-removal/tractor-night-holiday-lights-house.webp", reason: "plate", detail: "Front plate of a parked pickup is visible" },
-  { src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp", reason: "house-number", detail: "House number readable on the post by the front door" },
-  { src: "/images/gallery/snow-removal/tractor-snowblower-rear-street-dawn.webp", reason: "house-number", detail: "A number plaque is visible on the porch column. Too small to read at full size, left out to be safe" },
-  { src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp", reason: "house-number", detail: "House number readable beside the garage" },
-  { src: "/images/gallery/snow-removal/tractor-sunny-cleared-driveway.webp", reason: "house-number", detail: "House number plaque readable on the brick wall" },
-  { src: "/images/gallery/window-cleaning/cape-cod-home.jpg", reason: "house-number", detail: "House number readable above the front door, and the edge of a car plate is in frame" },
-  { src: "/images/gallery/window-cleaning/heritage-home-bay-window-clean.webp", reason: "house-number", detail: "House number readable on the plaque by the door" },
-  { src: "/images/gallery/window-cleaning/residential-home-exterior.jpg", reason: "house-number", detail: "House number readable beside the garage" },
-  { src: "/images/gallery/window-cleaning/two-storey-porch-home-clean-windows.webp", reason: "house-number", detail: "House number readable on the porch, and a passer-by who may be a minor is on the street" },
-];
-
-/** A commercial client's name is readable. Not shown until the owner confirms permission. */
-export const HELD: readonly HeldPhoto[] = [
-  { src: "/images/gallery/junk-removal/junk-job-01.jpg", detail: "A business sign can be read (second inspection of the old pages)" },
-  { src: "/images/gallery/junk-removal/junk-job-02.jpg", detail: "A business sign can be read (second inspection of the old pages)" },
-  { src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp", detail: "Held for a second opinion by the second inspection of the old pages" },
-  { src: "/images/gallery/snow-removal/snow-job-06.jpg", detail: "Held for a second opinion by the second inspection of the old pages" },
-  { src: "/images/gallery/snow-removal/snow-job-07.jpg", detail: "Held for a second opinion by the second inspection of the old pages" },
-  { src: "/images/gallery/snow-removal/snow-job-08.jpg", detail: "Held for a second opinion by the second inspection of the old pages" },
-  { src: "/images/gallery/window-cleaning/aw-drive-thru.jpg", detail: "Restaurant sign readable" },
-  { src: "/images/gallery/window-cleaning/aw-exterior-rain.jpg", detail: "Restaurant sign readable" },
-  { src: "/images/gallery/window-cleaning/downtown-storefront-sip-social.webp", detail: "Storefront sign readable" },
-  { src: "/images/gallery/window-cleaning/neighbours-storefront.jpg", detail: "Store sign readable" },
-  { src: "/images/gallery/window-cleaning/pembroke-victorian-home.jpg", detail: "Law office sign readable" },
-  { src: "/images/gallery/window-cleaning/petro-canada-storefront.jpg", detail: "Gas station sign readable through the glass; also shows a young-looking crew member" },
-  { src: "/images/gallery/window-cleaning/star-set-jewellers.jpg", detail: "Store sign readable" },
-  { src: "/images/gallery/window-cleaning/timber-home-streakfree.jpg", detail: "A supplier name and phone number can be read on the house wrap (second inspection of the old pages)" },
+/**
+ * Fit for the current pages, but not used by the new design until the owner
+ * has looked at them again. To use one, move it into PHOTOS.
+ */
+export const NOT_USED: readonly string[] = [
+  "/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp",
+  "/images/gallery/window-cleaning/interior-team-action.jpg",
 ];
 
 /** The same picture as a photo already in PHOTOS (value is that photo's id). */
@@ -402,22 +314,3 @@ export const PHOTO_SERVICES: readonly { slug: PhotoService; label: string }[] = 
   { slug: "junk-removal", label: "Junk removal" },
   { slug: "snow-removal", label: "Snow" },
 ];
-
-/**
- * Drop photos carrying a tag. Use hidePhotosTagged("confirm-crew-consent")
- * to pull every photo of the young-looking crew member in one line if the
- * owner says consent is not on file.
- */
-export function hidePhotosTagged(tag: PhotoTag, photos: readonly Photo[] = PHOTOS): Photo[] {
-  return photos.filter((p) => !p.tags?.includes(tag));
-}
-
-const BLOCKED: ReadonlySet<string> = new Set([
-  ...EXCLUDED.map((e) => e.src),
-  ...HELD.map((h) => h.src),
-]);
-
-/** True when a path must not be shown by the new design. */
-export function isBlockedSrc(src: string): boolean {
-  return BLOCKED.has(src);
-}

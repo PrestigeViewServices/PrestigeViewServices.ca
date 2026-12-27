@@ -20,6 +20,8 @@ or customer details without permission."
   `PairView` decides this for you.
 - A new photo file fails `npm test` until someone has looked at it and
   added it to the manifest.
+- Photos that may never be shown are in `lib/photos-private.ts`, and only
+  there. Do not import that file from anything the site runs.
 
 ## What is here
 
@@ -36,10 +38,9 @@ or customer details without permission."
 | `RevealKitDemo` | The reveals on labelled placeholder colour panels, for `/v2/kit`. |
 | `tileId` | The DOM id of a photo's open button, so the viewer can hand focus back. |
 
-From `lib/photos/manifest`: `PHOTOS`, `PAIRS`, `EXCLUDED`, `HELD`,
-`PHOTO_SERVICES`, `getPhoto`, `getPair`, `pairPhotos`, `pairsForService`,
-`wipePairForService`, `photosForService`, `teamPhotos`, `hidePhotosTagged`,
-`isBlockedSrc`, and the types `Photo`, `PhotoPair`, `PhotoService`.
+From `lib/photos/manifest`: `PHOTOS`, `PAIRS`, `PHOTO_SERVICES`,
+`getPhoto`, `getPair`, `pairPhotos`, `pairsForService`,
+`wipePairForService`, `photosForService`, `teamPhotos`, and the types `Photo`, `PhotoPair`, `PhotoService`.
 
 ## Examples
 
