@@ -11,7 +11,7 @@ Decisions and reasons: `docs/decisions/web-foundation.md`.
 | `styles/pvs-tokens.css` | generated | `npx tsx scripts/gen-pvs-tokens.ts`. The site gets the same variables through `tailwind.config.ts`. |
 | `styles/pvs-v2.css` | foundation | Every rule scoped to `[data-ui="v2"]`. Loaded by the new layout only. |
 | `lib/ui-v2.ts` | foundation | Twin list and the serve decision. Page owners add one line to `V2_TWINS`. |
-| `middleware.ts` | foundation | Do not add logic here. |
+| `middleware.ts` | foundation | Preview only. Runs only for `/v2` and for requests with the preview cookie. Do not add logic here. |
 | `components/ui2/` | foundation | The interaction kit. Use it, do not copy it. |
 | `components/v2/` | page agents | Header, Footer, QuoteButton, PreviewBadge, `nav.ts`. |
 | `components/photos/` | photos agent | Empty for now. |
@@ -27,18 +27,35 @@ Shared files (`app/layout.tsx`, `app/globals.css`, `tailwind.config.ts`,
 
 ## How a page is served
 
-1. A visitor asks for `/quote`.
-2. `middleware.ts` asks `resolveUiV2` in `lib/ui-v2.ts`.
-3. `/quote` is in `V2_TWINS`, and the visitor has a valid preview cookie (or
-   the switch is on and the twin is `ready`): the request is rewritten to
-   `/v2/quote`. The address bar still says `/quote`.
-4. Otherwise the current page is served, untouched.
+An ordinary visitor (no preview cookie, `PVS_UI_V2` not `on`):
 
-`/v2/...` typed directly answers 404 without the preview cookie.
+1. Asks for `/quote`.
+2. No middleware runs: its matcher needs the `pvs_ui_v2` cookie or a `/v2`
+   address. There are no rewrites. The current page is served, as on main.
 
-Never touched by middleware: `/admin`, `/api`, `/account`, `/crew`, `/portal`,
-`/q/`, `/v/`, `/pay/`, `/hub/`, `/_next/`, and any address whose last part
-has a dot (`/sitemap.xml`, `/robots.txt`, images, icons).
+A preview device (signed cookie from `/admin/site/preview`):
+
+1. Asks for `/quote`. The cookie is there, so `middleware.ts` runs and asks
+   `resolveUiV2` in `lib/ui-v2.ts`.
+2. The signature is good and `/quote` is in `V2_TWINS`: the request is
+   rewritten to `/v2/quote`. The address bar still says `/quote`. The
+   response is `no-store` and carries `x-pvs-ui-v2: preview`.
+3. A forged or expired cookie, or an address with no twin: passed on
+   untouched (`x-pvs-ui-v2: pass`).
+
+Everyone, once `PVS_UI_V2=on` at build time:
+
+1. `next.config.js` holds one rewrite per twin marked `ready: true`
+   (`v2SwitchRewrites()` in `lib/ui-v2.ts`, under `beforeFiles`).
+2. `/quote` is served by `/v2/quote` straight from the routing table. Still
+   no middleware.
+
+`/v2/...` typed directly always goes through the middleware and answers 404
+without a valid preview cookie.
+
+Never previewed or switched: `/admin`, `/api`, `/account`, `/crew`,
+`/portal`, `/q/`, `/v/`, `/pay/`, `/hub/`, `/_next/`, and any address whose
+last part has a dot (`/sitemap.xml`, `/robots.txt`, images, icons).
 
 ## Add a new version of a page
 
@@ -53,7 +70,7 @@ has a dot (`/sitemap.xml`, `/robots.txt`, images, icons).
 5. Keep the page static: no `cookies()`, `headers()` or `searchParams` in a
    server component unless the old page was already dynamic.
 6. When it is finished and checked, set `ready: true`. From then on the
-   site-wide switch serves it.
+   site-wide switch serves it (after the next deploy with `PVS_UI_V2=on`).
 
 `tests/ui-v2.test.ts` fails if a listed twin has no page file.
 
@@ -129,8 +146,36 @@ See every piece: turn the preview on, then open `/v2/kit`.
   this device". Lasts 30 days on that browser.
 - Off: the Exit button on the Preview badge, or "Back to the current design"
   on the same admin page.
-- For everyone: set `PVS_UI_V2=on` in the hosting environment and redeploy.
-  Only pages marked `ready: true` are served.
+
+## On for everyone
+
+Set `PVS_UI_V2=on` in the hosting environment (Vercel, Production) and
+redeploy. Only pages marked `ready: true` are served; today none are. To go
+back, remove the variable and redeploy.
+
+This needs `next.config.js` to call `v2SwitchRewrites()` (the lead's file):
+
+```js
+// ui_v2 "on for everyone": finished new pages at their real addresses.
+// Empty unless PVS_UI_V2 is "on". The list is in lib/ui-v2.ts (ready twins).
+function uiV2Rewrites() {
+  if ((process.env.PVS_UI_V2 || "").trim().toLowerCase() !== "on") return [];
+  try {
+    return require("./lib/ui-v2.ts").v2SwitchRewrites(process.env.PVS_UI_V2);
+  } catch (err) {
+    console.warn("[ui_v2] PVS_UI_V2 is on but lib/ui-v2.ts could not be loaded. Serving the current design.", err);
+    return [];
+  }
+}
+
+// inside nextConfig:
+async rewrites() {
+  return { beforeFiles: uiV2Rewrites(), afterFiles: [], fallback: [] };
+},
+```
+
+Loading the `.ts` file from `next.config.js` needs Node 22.18 or newer at
+build time. On an older Node the catch runs and the current site is served.
 
 ## Checks
 
@@ -176,7 +221,8 @@ markers: `/services` is still served from the static cache.
 Route table: every route that exists on main has the same static or dynamic
 marker on the branch. Six routes are new: `/v2`, `/v2/quote`, `/v2/kit`
 (static), `/admin/site/preview`, `/api/admin/ui-v2-preview`,
-`/api/ui-v2/exit` (dynamic). Middleware is new (35 kB).
+`/api/ui-v2/exit` (dynamic). Middleware is new (35 kB) and is not invoked
+for these requests: see below.
 
 `node scripts/check-overflow.mjs` gives the same report for `/`, `/quote`
 and `/services` on main and on the branch (it finds sideways scroll on the

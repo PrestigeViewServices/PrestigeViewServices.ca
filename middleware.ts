@@ -1,86 +1,100 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   UI_V2_COOKIE,
+  UI_V2_HEADER,
   V2_NOT_FOUND_PATH,
-  isUiV2SwitchOn,
   isV2Path,
   previewSecret,
   resolveUiV2,
 } from "@/lib/ui-v2";
 
 /**
- * ui_v2 only. Serves the new design at the SAME address for a preview device
- * (signed cookie) or for everyone once PVS_UI_V2 is on, and hides /v2 from
+ * ui_v2 PREVIEW only. Serves the new design at the same address to a device
+ * that holds a valid signed preview cookie, and answers 404 for /v2 to
  * everybody else. All the rules are in lib/ui-v2.ts (decideUiV2), which is
  * unit tested; this file only reads the request and applies the answer.
  *
- * It runs in the Edge runtime, in front of every public page, so it must stay
- * tiny: no database, no fetch, nothing that can be slow or fail. An ordinary
- * visitor (no cookie, switch off, not a /v2 address) leaves on the first
- * `return` below without any work being done.
+ * IT DOES NOT RUN FOR ORDINARY VISITORS. The matcher at the bottom lets a
+ * request in only when it carries the preview cookie, or asks for a /v2
+ * address. A customer on /, /quote or any other page never reaches this code,
+ * so nothing here can slow down or break the public site. "On for everyone"
+ * is not here either: it is a build-time routing table (v2SwitchRewrites,
+ * wired in next.config.js).
+ *
+ * Every response from here carries the x-pvs-ui-v2 header. A response
+ * without it did not come through this file.
  */
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const cookie = req.cookies.get(UI_V2_COOKIE)?.value;
-  const switchOn = isUiV2SwitchOn();
   const direct = isV2Path(pathname);
-
-  if (!cookie && !switchOn && !direct) return NextResponse.next();
 
   try {
     const decision = await resolveUiV2({
       pathname,
-      cookie,
+      cookie: req.cookies.get(UI_V2_COOKIE)?.value,
       secret: previewSecret(),
-      switchOn,
     });
 
     if (decision.action === "rewrite") {
       const url = req.nextUrl.clone();
       url.pathname = decision.to;
-      const res = NextResponse.rewrite(url);
-      // A preview is for one device. Nothing between here and the browser
-      // may keep it and hand it to the next visitor of the same address.
-      if (decision.reason === "preview") noStore(res);
-      return res;
+      return preview(NextResponse.rewrite(url));
     }
 
     if (decision.action === "not-found") return notFound(req);
 
     // A preview device opening /v2/... directly (the kit gallery).
-    if (direct) {
-      const res = NextResponse.next();
-      noStore(res);
-      return res;
-    }
+    if (direct) return preview(NextResponse.next());
   } catch {
     // Fail closed to the current design. A /v2 address stays hidden.
     if (direct) return notFound(req);
   }
-  return NextResponse.next();
+  return mark(NextResponse.next(), "pass");
 }
 
-function noStore(res: NextResponse) {
+function mark(res: NextResponse, what: "preview" | "pass" | "not-found") {
+  res.headers.set(UI_V2_HEADER, what);
+  return res;
+}
+
+/**
+ * A preview is for one device. Nothing between here and the browser may keep
+ * it and hand it to the next visitor of the same address.
+ */
+function preview(res: NextResponse) {
   res.headers.set("Cache-Control", "private, no-store, max-age=0");
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return mark(res, "preview");
 }
 
 /** The site's own 404 page, with a 404 status. */
 function notFound(req: NextRequest) {
   const url = req.nextUrl.clone();
   url.pathname = V2_NOT_FOUND_PATH;
-  return NextResponse.rewrite(url, { status: 404 });
+  return mark(NextResponse.rewrite(url, { status: 404 }), "not-found");
 }
 
 export const config = {
   /**
-   * Public pages only. Never: Next's own files, the API, the dashboard, the
-   * customer account, the crew app, the customer portal, the secret-link
-   * pages (/q /v /pay /hub), or any file (a dot in the last part of the
-   * address: /robots.txt, /sitemap.xml, images, icons). lib/ui-v2.ts refuses
-   * the same list again, so a mistake here cannot rewrite one of them.
+   * Two doors, and no other way in (Next reads this list when the site is
+   * built, so it must stay plain literals):
+   *
+   *  1. /v2 and everything under it, for every visitor: without a valid
+   *     preview cookie the answer is 404.
+   *  2. Public pages, ONLY when the request carries the preview cookie
+   *     (`has`). The name must be the one in lib/ui-v2.ts (UI_V2_COOKIE);
+   *     tests/ui-v2.test.ts checks it. Even then, never: Next's own files,
+   *     the API, the dashboard, the customer account, the crew app, the
+   *     customer portal, the secret-link pages (/q /v /pay /hub), or any file
+   *     (a dot in the last part of the address). lib/ui-v2.ts refuses the
+   *     same list again, so a mistake here cannot rewrite one of them.
    */
   matcher: [
-    "/((?!_next/|api(?:/|$)|admin(?:/|$)|account(?:/|$)|crew(?:/|$)|portal(?:/|$)|q/|v/|pay/|hub/|.*\\.[^/]*$).*)",
+    "/v2/:path*",
+    {
+      source:
+        "/((?!_next/|api(?:/|$)|admin(?:/|$)|account(?:/|$)|crew(?:/|$)|portal(?:/|$)|q/|v/|pay/|hub/|.*\\.[^/]*$).*)",
+      has: [{ type: "cookie", key: "pvs_ui_v2" }],
+    },
   ],
 };

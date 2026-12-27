@@ -12,8 +12,9 @@ import { v2Robots } from "@/lib/ui-v2";
  * inside it; the old header, footer, pop-up and sticky bar step aside for
  * this route group (components/site-chrome.tsx).
  *
- * These pages are reached at their REAL addresses through middleware.ts,
- * never at /v2 (see lib/ui-v2.ts). While PVS_UI_V2 is off they are a private
+ * These pages are reached at their REAL addresses, never at /v2: through
+ * middleware.ts on a preview device, through next.config.js rewrites once
+ * switched on for everyone (see lib/ui-v2.ts). While PVS_UI_V2 is off they are a private
  * preview and are kept out of search engines; do not set `robots` in a page
  * under here, this layout handles it.
  *

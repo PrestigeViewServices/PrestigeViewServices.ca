@@ -2,22 +2,28 @@
  * ui_v2: the new design, built beside the current one.
  *
  * HOW IT WORKS. Every new page lives under /v2 (app/(v2)/v2/...). A visitor
- * never sees a /v2 address. middleware.ts REWRITES a real address to its /v2
- * twin (the address bar does not change) in two cases only:
+ * never sees a /v2 address. A real address is REWRITTEN to its /v2 twin (the
+ * address bar does not change) in two cases only, by two separate mechanisms:
  *
- *   1. PREVIEW. The browser holds a signed `pvs_ui_v2` cookie, set from
- *      /admin/site/preview by a signed-in staff member. That device sees
- *      every twin, finished or not.
- *   2. SWITCHED ON FOR EVERYONE. The environment variable PVS_UI_V2 is "on".
- *      Every visitor then gets the twins marked `ready: true`. A twin still
- *      marked `ready: false` keeps serving the current page, so turning the
- *      switch on can never put a half-built page in front of a customer.
+ *   1. PREVIEW, in middleware.ts. The browser holds a signed `pvs_ui_v2`
+ *      cookie, set from /admin/site/preview by a signed-in staff member.
+ *      That device sees every twin, finished or not. middleware.ts only RUNS
+ *      for a request that carries that cookie (or asks for /v2 directly): an
+ *      ordinary visitor's request never reaches it.
+ *   2. SWITCHED ON FOR EVERYONE, at build time. When the environment variable
+ *      PVS_UI_V2 is "on", next.config.js adds one rewrite per twin marked
+ *      `ready: true` (v2SwitchRewrites below). A twin still marked
+ *      `ready: false` keeps serving the current page, so turning the switch
+ *      on can never put a half-built page in front of a customer. No code
+ *      runs per request for this either: it is a routing table.
  *
  * With neither, every address serves exactly what it serves today, and a
  * direct visit to /v2/... answers 404.
  *
- * This file is PURE and runs in the Edge runtime (middleware): Web Crypto
- * only, no database, no next/headers, no Node imports. Keep it that way.
+ * This file is PURE and has no imports: middleware loads it (Edge runtime:
+ * Web Crypto only, no database, no next/headers) and so does next.config.js
+ * (plain Node). Keep it that way, and keep it to syntax Node can strip
+ * (no enums, no namespaces).
  * Why there is no database switch: docs/decisions/web-foundation.md.
  */
 
@@ -29,6 +35,12 @@ export const UI_V2_BADGE_COOKIE = "pvs_ui_v2_badge";
 export const V2_PREFIX = "/v2";
 /** A preview lasts 30 days on a device, then the button is pressed again. */
 export const PREVIEW_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+/**
+ * A response header set ONLY by middleware.ts, saying what it decided:
+ * "preview", "pass" or "not-found". Its absence on a response proves the
+ * middleware did not run for that request.
+ */
+export const UI_V2_HEADER = "x-pvs-ui-v2";
 /** An address no route answers: rewriting to it serves the site's own 404 page. */
 export const V2_NOT_FOUND_PATH = "/_pvs-ui-v2-not-found";
 
@@ -147,24 +159,23 @@ export function isUiV2SwitchOn(value: string | undefined = process.env.PVS_UI_V2
 export type UiV2Decision =
   /** Serve what the address serves today. */
   | { action: "pass" }
-  /** Serve the new page at the same address. */
-  | { action: "rewrite"; to: string; reason: "preview" | "switch" }
+  /** Serve the new page at the same address (a preview device). */
+  | { action: "rewrite"; to: string }
   /** A /v2 address opened without a preview: it does not exist. */
   | { action: "not-found" };
 
 /**
- * What to do with one request. Pure: the whole behaviour of ui_v2 is this
- * function, and tests/ui-v2.test.ts walks every case.
+ * What middleware does with one request. Pure, and tests/ui-v2.test.ts walks
+ * every case. The site-wide switch is not here: it is a build-time routing
+ * table (v2SwitchRewrites), so it needs no code per request.
  */
 export function decideUiV2(input: {
   pathname: string;
   /** The preview cookie was present AND its signature and expiry are good. */
   previewValid: boolean;
-  /** PVS_UI_V2 is on. */
-  switchOn: boolean;
   twins?: Record<string, V2Twin>;
 }): UiV2Decision {
-  const { pathname, previewValid, switchOn } = input;
+  const { pathname, previewValid } = input;
 
   // /v2 addresses are private. Only a preview device may open one directly
   // (that is how the kit gallery at /v2/kit is reached). With the switch on,
@@ -172,12 +183,53 @@ export function decideUiV2(input: {
   if (isV2Path(pathname)) {
     return previewValid ? { action: "pass" } : { action: "not-found" };
   }
+  if (!previewValid) return { action: "pass" };
 
   const twin = v2TwinFor(pathname, input.twins ?? V2_TWINS);
-  if (!twin) return { action: "pass" };
-  if (previewValid) return { action: "rewrite", to: twin.to, reason: "preview" };
-  if (switchOn && twin.ready) return { action: "rewrite", to: twin.to, reason: "switch" };
-  return { action: "pass" };
+  return twin ? { action: "rewrite", to: twin.to } : { action: "pass" };
+}
+
+// ---- Switched on for everyone -------------------------------------------------
+
+/** One entry of Next's `rewrites()` list. */
+export type V2Rewrite = { source: string; destination: string };
+
+/**
+ * The routing table for "on for everyone": one rewrite per FINISHED twin,
+ * and nothing at all unless PVS_UI_V2 is "on". next.config.js returns this
+ * under `beforeFiles`, so it is fixed when the site is built (the switch needs
+ * a deploy) and costs nothing per request.
+ *
+ *   "/quote"      -> { source: "/quote", destination: "/v2/quote" }
+ *   "/services/*" -> { source: "/services/:path+", destination: "/v2/services/:path+" }
+ *
+ * A twin that is not ready, does not point under /v2, or names an address
+ * the new design may never take (dashboard, API, files...) is left out.
+ */
+export function v2SwitchRewrites(
+  value: string | undefined = process.env.PVS_UI_V2,
+  twins: Record<string, V2Twin> = V2_TWINS
+): V2Rewrite[] {
+  if (!isUiV2SwitchOn(value)) return [];
+  const out: V2Rewrite[] = [];
+  for (const [key, twin] of Object.entries(twins)) {
+    if (!twin || twin.ready !== true) continue;
+    const wild = key.endsWith("/*");
+    if (wild !== twin.to.endsWith("/*")) continue;
+    const from = wild ? key.slice(0, -2) : normalize(key);
+    const to = wild ? twin.to.slice(0, -2) : normalize(twin.to);
+    // Plain addresses only: nothing Next would read as a pattern.
+    if (!/^\/[A-Za-z0-9/_-]*$/.test(from) || !/^\/[A-Za-z0-9/_-]*$/.test(to)) continue;
+    if (!isV2Path(to)) continue;
+    if (wild) {
+      if (from === "" || !isMarketingPath(`${from}/x`)) continue;
+      out.push({ source: `${from}/:path+`, destination: `${to}/:path+` });
+    } else {
+      if (!isMarketingPath(from)) continue;
+      out.push({ source: from, destination: to });
+    }
+  }
+  return out;
 }
 
 // ---- Preview cookie ---------------------------------------------------------
@@ -258,19 +310,13 @@ export async function resolveUiV2(input: {
   pathname: string;
   cookie: string | undefined | null;
   secret: string;
-  switchOn: boolean;
   now?: number;
   twins?: Record<string, V2Twin>;
 }): Promise<UiV2Decision> {
   const previewValid = input.cookie
     ? await verifyPreviewToken(input.cookie, input.secret, input.now)
     : false;
-  return decideUiV2({
-    pathname: input.pathname,
-    previewValid,
-    switchOn: input.switchOn,
-    twins: input.twins,
-  });
+  return decideUiV2({ pathname: input.pathname, previewValid, twins: input.twins });
 }
 
 /**
