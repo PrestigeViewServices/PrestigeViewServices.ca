@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { sliderKeyValue } from "../lib/photos/gesture";
 import {
   REVEAL_AXIS,
   polygonCoverage,
   revealClipPath,
   revealEdge,
   revealHandle,
-  revealKeySign,
   revealPolygon,
   revealProgressAt,
+  revealProgressFromValue,
+  revealValue,
   type RevealVariant,
 } from "../lib/photos/reveal";
 
@@ -56,17 +58,17 @@ test("the handle and the pointer agree: dragging to a spot puts the handle there
 test("arrow keys move the handle the way the arrow points", () => {
   for (const v of VARIANTS) {
     const axis = REVEAL_AXIS[v];
-    const forward = axis === "x" ? "ArrowRight" : "ArrowDown";
-    const backward = axis === "x" ? "ArrowLeft" : "ArrowUp";
-    const sign = revealKeySign(v, forward);
-    assert.notEqual(sign, 0);
-    const before = revealHandle(v, 0.5);
-    const after = revealHandle(v, 0.5 + 0.1 * sign);
-    const moved = axis === "x" ? after.left - before.left : after.top - before.top;
-    assert.ok(moved > 0, `${v}: ${forward} should move the handle forward`);
-    assert.equal(revealKeySign(v, backward), -sign);
-    // Keys on the other axis are not ours: the page keeps them for scrolling.
-    assert.equal(revealKeySign(v, axis === "x" ? "ArrowDown" : "ArrowRight"), 0);
+    const start = revealHandle(v, 0.5);
+    const press = (key: string) =>
+      revealHandle(v, revealProgressFromValue(v, sliderKeyValue(key, revealValue(v, 0.5))!));
+    if (axis === "x") {
+      assert.ok(press("ArrowRight").left > start.left, `${v}: Right moves the handle right`);
+      assert.ok(press("ArrowLeft").left < start.left, `${v}: Left moves the handle left`);
+    } else {
+      assert.ok(press("ArrowUp").top < start.top, `${v}: Up moves the handle up`);
+      assert.ok(press("ArrowDown").top > start.top, `${v}: Down moves the handle down`);
+    }
+    for (const p of [0, 0.3, 1]) assert.ok(Math.abs(revealProgressFromValue(v, revealValue(v, p)) - p) < 1e-9);
   }
 });
 
@@ -76,4 +78,12 @@ test("bad progress values are held to the ends", () => {
     assert.deepEqual(revealEdge(v, 7), revealEdge(v, 1));
     assert.deepEqual(revealEdge(v, Number.NaN), revealEdge(v, 0));
   }
+});
+
+test("a cropped photo asks for a proportionally larger file", async () => {
+  const { scaleSizes } = await import("../lib/photos/image");
+  assert.equal(scaleSizes("(min-width: 1024px) 60vw, 100vw", 1.5), "(min-width: 1024px) 90vw, 150vw");
+  assert.equal(scaleSizes("400px", 1 / 0.64), "625px");
+  assert.equal(scaleSizes("100vw", 1), "100vw");
+  assert.equal(scaleSizes("calc(100vw - 2rem)", 2), "calc(100vw - 2rem)");
 });

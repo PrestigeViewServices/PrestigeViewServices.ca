@@ -148,19 +148,20 @@ export function revealProgressAt(variant: RevealVariant, fx: number, fy: number)
 }
 
 /**
- * Does an arrow key that means "forward" on screen (right, or down) raise or
- * lower the progress? Keeps the keys matching what the eye sees.
+ * The value a screen reader is told (0 to 1): where the handle sits on its
+ * track, counted from the left for the sideways reveals and from the bottom
+ * for the upright ones. Counted that way, the standard slider keys (Right
+ * and Up raise the value, Left and Down lower it) always move the handle the
+ * way the arrow points.
  */
-export function revealKeySign(variant: RevealVariant, key: string): 1 | -1 | 0 {
-  const axis = REVEAL_AXIS[variant];
-  const forward = axis === "x" ? "ArrowRight" : "ArrowDown";
-  const backward = axis === "x" ? "ArrowLeft" : "ArrowUp";
-  if (key !== forward && key !== backward) return 0;
-  // Moving the handle right (or down) raises progress for squeegee and water,
-  // lowers it for slider and snow.
-  const raises = variant === "squeegee" || variant === "water";
-  const isForward = key === forward;
-  return isForward === raises ? 1 : -1;
+export function revealValue(variant: RevealVariant, progress: number): number {
+  const p = clamp01(progress);
+  return variant === "squeegee" || variant === "snow" ? p : 1 - p;
+}
+
+/** The inverse of revealValue (the mapping is its own inverse). */
+export function revealProgressFromValue(variant: RevealVariant, value: number): number {
+  return revealValue(variant, value);
 }
 
 /** Area of a polygon clipped to the 100 by 100 frame, as a fraction 0 to 1. For tests. */
