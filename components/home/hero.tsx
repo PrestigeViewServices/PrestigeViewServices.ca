@@ -41,10 +41,6 @@ const HERO_PHOTOS = [
     alt: "PVS tractor snow-blowing along a Pembroke street at night during a storm",
   },
   {
-    src: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise after an overnight storm",
-  },
-  {
     src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
     alt: "PVS tractor snow-blowing a driveway at night under its own headlights mid-storm",
   },

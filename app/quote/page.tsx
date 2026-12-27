@@ -84,8 +84,8 @@ export default async function QuotePage() {
 
         <aside className="lg:col-span-5 space-y-5">
           <QuotePhoto
-            src="/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp"
-            alt="Driveway cleared by a PVS tractor on a bright winter morning"
+            src="/images/gallery/snow-removal/tractor-cleared-driveway-sun-route-marker.webp"
+            alt="PVS tractor on a freshly cleared driveway on a sunny winter day, with a PVS route marker at the edge"
             caption="Real PVS work, Petawawa & Pembroke."
             className="hidden lg:block"
           />

@@ -45,8 +45,8 @@ export default async function RequestServicePage({
 
         <aside className="lg:col-span-5 space-y-5">
           <QuotePhoto
-            src="/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp"
-            alt="PVS tractor snow-blowing a Petawawa driveway at sunrise"
+            src="/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp"
+            alt="PVS tractor throwing snow off a residential driveway at dawn, headlights on"
             caption="Local crews, fully insured."
             className="hidden lg:block"
           />
