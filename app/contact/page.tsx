@@ -27,7 +27,7 @@ export default function ContactPage() {
 
       <section className="container-max py-12">
         <div className="grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-5 space-y-4">
+          <div className="min-w-0 space-y-4 lg:col-span-5">
             <ContactCard
               icon={<Phone className="h-5 w-5" />}
               label="Phone"
@@ -63,7 +63,7 @@ export default function ContactPage() {
             />
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <h2 className="text-lg font-semibold mb-4">Request a callback</h2>
             <LeadForm id="callback-form" />
           </div>
@@ -92,11 +92,11 @@ function ContactCard({
       <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary/15 text-primary shrink-0">
         {icon}
       </div>
-      <div>
+      <div className="min-w-0">
         <p className="text-xs uppercase tracking-wider text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 font-semibold">{value}</p>
+        <p className="mt-0.5 break-words font-semibold">{value}</p>
         {sub && (
           <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
             {sub}
