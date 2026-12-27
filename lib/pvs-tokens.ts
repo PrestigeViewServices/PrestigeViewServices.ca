@@ -72,7 +72,19 @@ export function tokenCssVars(tokens: PvsTokens): [string, string][] {
   return out;
 }
 
-/** The full text of styles/pvs-tokens.css. */
+/**
+ * The same variables as a `:root` rule object, for Tailwind's addBase
+ * (tailwind.config.ts). This is how they reach the site's stylesheet.
+ */
+export function tokenRootRule(tokens: PvsTokens): { ":root": Record<string, string> } {
+  return { ":root": Object.fromEntries(tokenCssVars(tokens)) };
+}
+
+/**
+ * The full text of styles/pvs-tokens.css: the same variables as a plain
+ * stylesheet, for reading, for diffing against the app, and for anything
+ * that is not built with Tailwind.
+ */
 export function renderTokensCss(tokens: PvsTokens): string {
   const lines = tokenCssVars(tokens).map(([name, value]) => `  ${name}: ${value};`);
   return [

@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 import plugin from "tailwindcss/plugin";
 import pvsTokens from "./tokens/pvs-tokens.json";
+import { tokenRootRule } from "./lib/pvs-tokens";
 
 const config: Config = {
   darkMode: ["class"],
@@ -176,6 +177,12 @@ const config: Config = {
     // `embedded:` applies while the dashboard is shown inside the PVS Dispatch
     // app (components/admin/embedded.tsx sets the attribute).
     plugin(({ addVariant }) => addVariant("embedded", "html[data-embedded] &")),
+    // ui_v2 design tokens as `--pvs-*` variables on :root, written into the
+    // main stylesheet by `@tailwind base`. Variables only: they change nothing
+    // until a rule uses them, and those rules live in styles/pvs-v2.css.
+    // (Not an @import in globals.css: that makes a second stylesheet, and so a
+    // second <link>, on every existing page. See docs/decisions/web-foundation.md.)
+    plugin(({ addBase }) => addBase(tokenRootRule(pvsTokens))),
   ],
 };
 

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { renderTokensCss, tokenCssVars, tokenMs, type PvsTokens } from "../lib/pvs-tokens";
+import { renderTokensCss, tokenCssVars, tokenMs, tokenRootRule, type PvsTokens } from "../lib/pvs-tokens";
+import tailwindConfig from "../tailwind.config";
 
 /**
  * One token set for the website and the My PVS app.
@@ -118,11 +119,45 @@ test("every rule of the new design is scoped to [data-ui=\"v2\"]", () => {
   }
 });
 
-test("globals.css loads both stylesheets and nothing else new", () => {
-  assert.match(globalsCss, /@import "\.\.\/styles\/pvs-tokens\.css";/);
-  assert.match(globalsCss, /@import "\.\.\/styles\/pvs-v2\.css";/);
-  // Outside the two imports, the old design never mentions the new one.
-  const rest = globalsCss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@import [^;]+;/g, "");
-  assert.ok(!rest.includes("pvs-"), "globals.css must not use ui_v2 names in its own rules");
-  assert.ok(!rest.includes("data-ui"), "globals.css must not carry ui_v2 rules");
+/**
+ * How the two halves reach a page:
+ *  - the variables: Tailwind writes them into the main stylesheet (a plugin in
+ *    tailwind.config.ts), so they exist on every page and add no file;
+ *  - the look-changing rules: imported by the new layout only.
+ * globals.css itself is not touched, so it can never carry a ui_v2 rule.
+ */
+test("globals.css carries nothing of the new design", () => {
+  assert.ok(!globalsCss.includes("pvs-"), "globals.css must not use ui_v2 names");
+  assert.ok(!globalsCss.includes("data-ui"), "globals.css must not carry ui_v2 rules");
+  assert.ok(!/@import/.test(globalsCss), "an @import here adds a second stylesheet to every existing page");
+});
+
+test("Tailwind writes exactly the token variables on :root", () => {
+  const added: Record<string, Record<string, string>>[] = [];
+  // Run every plugin of the real config against a stand-in API and keep what
+  // each adds to the base layer.
+  const api = new Proxy(
+    { addBase: (rule: Record<string, Record<string, string>>) => void added.push(rule) },
+    { get: (target, key) => (key in target ? target[key as "addBase"] : () => undefined) }
+  );
+  for (const p of tailwindConfig.plugins ?? []) {
+    const handler = typeof p === "function" ? p : (p as { handler?: unknown }).handler;
+    if (typeof handler !== "function") continue;
+    try {
+      (handler as (a: unknown) => void)(api);
+    } catch {
+      // A plugin that needs the real Tailwind API is not the one under test.
+    }
+  }
+  const roots = added.filter((rule) => ":root" in rule && Object.keys(rule[":root"]).some((k) => k.startsWith("--pvs-")));
+  assert.equal(roots.length, 1, "exactly one plugin adds the --pvs- variables");
+  assert.deepEqual(roots[0], tokenRootRule(tokens));
+  assert.deepEqual(Object.entries(roots[0][":root"]), [...declaredVars(tokensCss)], "same variables as styles/pvs-tokens.css");
+});
+
+test("only the new layout loads the new design's rules", () => {
+  const layout = readFileSync(join(ROOT, "app/(v2)/v2/layout.tsx"), "utf8");
+  assert.match(layout, /import "@\/styles\/pvs-v2\.css";/);
+  const rootLayout = readFileSync(join(ROOT, "app/layout.tsx"), "utf8");
+  assert.ok(!rootLayout.includes("pvs-"), "the root layout must not load ui_v2 styles");
 });
