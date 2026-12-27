@@ -22,8 +22,6 @@ import { quoteClickEvent, quoteHref } from "../lib/photos/quote";
 const PUBLIC = path.join(process.cwd(), "public");
 const AUDITED_FOLDERS = ["beforeafter", "careers", "crew", "fleet", "gallery"];
 
-const PRIVATE = path.join(process.cwd(), "private-photos");
-
 function scan(root: string): string[] {
   return AUDITED_FOLDERS.flatMap((f) => {
     const dir = path.join(root, "images", f);
@@ -39,10 +37,9 @@ function walk(dir: string): string[] {
   });
 }
 
-test("every photo on disk is in exactly one list: shown, private, not used or a duplicate", () => {
-  const inPublic = scan(PUBLIC);
-  const inPrivate = scan(PRIVATE);
-  const onDisk = [...inPublic, ...inPrivate];
+test("every photo on disk is in exactly one list: shown, not used or a duplicate, and never a held back one", () => {
+  const onDisk = scan(PUBLIC);
+  const held = new Set(PRIVATE_PHOTO_PATHS);
   const lists = [PHOTOS.map((p) => p.src), PRIVATE_PHOTO_PATHS, NOT_USED, Object.keys(DUPLICATES)];
   const seen = new Map<string, number>();
   for (const list of lists) for (const src of list) seen.set(src, (seen.get(src) ?? 0) + 1);
@@ -52,8 +49,8 @@ test("every photo on disk is in exactly one list: shown, private, not used or a 
     "a photo on disk is in no list: look at it, then add it to lib/photos/manifest.ts or lib/photos-private.ts"
   );
   assert.deepEqual([...seen].filter(([, n]) => n > 1).map(([src]) => src), [], "a photo is in two lists");
-  assert.deepEqual([...seen.keys()].filter((src) => !onDisk.includes(src)), [], "a list names a file that is not on disk");
-  assert.deepEqual([...inPrivate].sort(), [...PRIVATE_PHOTO_PATHS].sort(), "private-photos/ and the private list differ");
+  assert.deepEqual([...seen.keys()].filter((src) => !held.has(src) && !onDisk.includes(src)), [], "a list names a file that is not on disk");
+  assert.deepEqual(onDisk.filter((src) => held.has(src)), [], "a held back photo is on disk");
 });
 
 test("nothing on the private list is in PHOTOS, in a pair, or behind a duplicate", () => {
@@ -182,7 +179,6 @@ test("the new design names photos only from the manifest, and never a private on
     for (const [src] of text.matchAll(/\/images\/(?:gallery|crew|fleet|careers|beforeafter)\/[^\s"'`?#]*/g)) {
       assert.ok(allowed.has(src), `${rel} uses ${src}, which is not in PHOTOS`);
     }
-    assert.ok(!text.includes("private-photos"), `${rel} reaches into private-photos/`);
   }
 });
 

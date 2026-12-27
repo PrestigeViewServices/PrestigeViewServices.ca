@@ -5,9 +5,9 @@ The owner's rule, word for word:
 > Real PVS photos only. No plates, house numbers, children or customer
 > details without permission.
 
-This repository is public. So this file says how many photos are held back
-and for what kind of reason, and never what a photo that is held back
-shows. Do not add that here, in a commit message, or in a comment.
+Some photos are held back by the owner. This file never says why a photo is
+held back or what it shows. Do not add that here, in a commit message, or in
+a comment.
 
 ## The lists
 
@@ -17,7 +17,7 @@ Every job, crew, fleet and careers photo is in exactly one list, and
 | List | Where | Photos |
 | --- | --- | --- |
 | Shown by the new design (`PHOTOS`) | `lib/photos/manifest.ts` | 124 |
-| May never be shown (`PRIVATE_PHOTOS`) | `lib/photos-private.ts` | 78 |
+| May never be shown (`PRIVATE_PHOTO_PATHS`) | `lib/photos-private.ts` | 78 |
 | On the current pages, not used by the new design (`NOT_USED`) | `lib/photos/manifest.ts` | 2 |
 | The same picture as one already shown (`DUPLICATES`) | `lib/photos/manifest.ts` | 4 |
 
@@ -26,20 +26,9 @@ The manifest does not repeat it and does not import it: the gallery runs
 in the browser, and the list has no business in a script every visitor
 downloads. Tests keep them apart.
 
-Held back, by kind of reason:
-
-| Reason | Photos |
-| --- | --- |
-| House number or address | 34 |
-| Vehicle plate | 18 |
-| A client's sign, until that business says yes | 10 |
-| A crew member's age is for the owner to confirm | 9 |
-| Customer details | 3 |
-| A person who is not crew | 2 |
-| Not a real photo | 2 |
-
-The files are in `private-photos/`, which no web address serves. How one
-comes back is in `private-photos/README.md`.
+The held back files are not in this repository. The owner keeps them
+elsewhere, privately. The list only holds their names, so that a test can
+stop one from coming back.
 
 ## How the photos were checked
 
@@ -51,9 +40,9 @@ size before the new design is switched on is worth an hour.
 
 What stops a private photo from showing:
 
-- None of the files is under `public/`.
-- No file in `app/`, `components/` or `lib/` names one
+- None of the files is anywhere in the project
   (`tests/photos-private.test.ts`).
+- No file in `app/`, `components/` or `lib/` names one (the same test).
 - The new design may only name photos that are in `PHOTOS`, and nothing in
   `PHOTOS`, in a pair or behind a duplicate is private
   (`tests/photos-manifest.test.ts`).
@@ -179,10 +168,10 @@ the new gallery on one service.
 ## Adding a photo later
 
 1. Look at it at full size, not as a thumbnail.
-2. A plate, a house number, a child, a customer's face, customer details or
-   another business's sign: put the file in `private-photos/` and its path
-   in `lib/photos-private.ts` under the kind of reason. Write nothing about
-   what is in it.
+2. If it breaks the owner's rule at the top of this file, do not add the file
+   at all. If it was already here, take the file out, add its path to
+   `lib/photos-private.ts` (sorted) and raise the count in
+   `tests/photos-private.test.ts`. Write nothing about why.
 3. Otherwise put it under `public/images/` and add it to `PHOTOS`, with
    what it really shows as the alt text. `npm test` checks the width and
    height against the file.
