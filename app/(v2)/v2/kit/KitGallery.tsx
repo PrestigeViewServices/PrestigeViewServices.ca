@@ -21,6 +21,7 @@ import {
   startViewTransition,
   useUndo,
 } from "@/components/ui2";
+import { RevealKitDemo } from "@/components/photos";
 
 /** Sample content only: nothing here is a real price, job or customer. */
 const STOPS = [
@@ -241,6 +242,10 @@ export function KitGallery() {
             </Card>
           </Stack>
         </Card>
+      </Piece>
+
+      <Piece name="Photo reveals" note="A real before photo wiped to a real after photo. Shown here on placeholder panels.">
+        <RevealKitDemo />
       </Piece>
 
       <UndoToast undo={undo} />
