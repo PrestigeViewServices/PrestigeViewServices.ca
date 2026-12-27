@@ -56,6 +56,10 @@ export type V2Twin = {
 export const V2_TWINS: Record<string, V2Twin> = {
   "/": { to: "/v2", ready: false },
   "/quote": { to: "/v2/quote", ready: false },
+  "/services": { to: "/v2/services", ready: false },
+  "/contact": { to: "/v2/contact", ready: false },
+  "/service-areas": { to: "/v2/service-areas", ready: false },
+  "/faq": { to: "/v2/faq", ready: false },
 };
 
 /** "/quote/" and "/quote" are the same page; "/" stays "/". */
