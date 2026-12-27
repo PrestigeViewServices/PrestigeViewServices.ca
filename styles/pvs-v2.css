@@ -4,16 +4,17 @@
    not scoped. Colours, spacing and timings come from styles/pvs-tokens.css. */
 
 [data-ui="v2"] {
-  background-color: var(--pvs-navy-950);
   color: var(--pvs-text-body);
   font-family: var(--font-inter), var(--pvs-type-family);
   font-size: var(--pvs-type-base);
   line-height: 1.5;
 }
 
-/* The page wrapper (app/(v2)/v2/layout.tsx). Portalled panels carry
-   data-ui="v2" too, so they get the rule above but not this one. */
+/* The page wrapper (app/(v2)/v2/layout.tsx). Portalled panels (sheets,
+   dialogs) carry data-ui="v2" too: they get the rule above but not this one,
+   and set their own surface colour. */
 [data-ui="v2"].pvs-v2-root {
+  background-color: var(--pvs-navy-950);
   display: flex;
   min-height: 100vh;
   min-height: 100dvh;
@@ -33,13 +34,13 @@
   color: var(--pvs-white);
 }
 
-/* Card: solid navy-900 with a 1 px navy-700 border. Cards are never nested:
-   a card placed inside a card loses its surface and becomes plain content. */
+/* Card: solid navy-900 with a 1 px navy-700 border (padding comes from the
+   Card component). Cards are never nested: a card placed inside a card loses
+   its surface and becomes plain content. */
 [data-ui="v2"] .pvs-card {
   background-color: var(--pvs-navy-900);
   border: 1px solid var(--pvs-navy-700);
   border-radius: var(--pvs-radius-lg);
-  padding: var(--pvs-space-5);
 }
 
 [data-ui="v2"] .pvs-card .pvs-card {
