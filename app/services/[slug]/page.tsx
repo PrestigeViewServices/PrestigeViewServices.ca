@@ -313,14 +313,17 @@ export default async function ServiceDetailPage(
       {showBeforeAfter && (
         <section className="container-max pt-6 pb-2">
           <BeforeAfterSlider
-            beforeSrc="/images/beforeafter/house-before.jpg"
-            afterSrc="/images/beforeafter/house-after.jpg"
-            beforeAlt="House siding before soft-washing, algae and grime"
-            afterAlt="Same house siding after soft-washing, clean and bright"
-            className="max-w-4xl"
+            beforeSrc="/images/beforeafter/window-before.jpg"
+            afterSrc="/images/beforeafter/window-after.jpg"
+            beforeAlt="A window and the siding around it before a wash, grey film on the boards"
+            afterAlt="The same window and siding after the wash"
+            beforeCrop={{ x: 0.19, y: 0.205, w: 0.64, h: 0.64 }}
+            aspectClass="aspect-[4/3]"
+            className="max-w-3xl"
           />
           <p className="mt-3 text-sm text-muted-foreground">
-            Drag the slider, real Petawawa &amp; Pembroke soft-wash results.
+            Drag the slider. One window and the siding around it, before and
+            after a wash.
           </p>
         </section>
       )}

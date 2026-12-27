@@ -7,9 +7,9 @@ import { SectionHeading } from "@/components/section-heading";
  */
 const TILES = [
   {
-    src: "/images/careers/crew-banner-mowers.webp",
-    alt: "PVS crew members with the company banner and John Deere mowers outside the shop",
-    caption: "The lawn fleet",
+    src: "/images/fleet/tractor-lineup-blue-sky.webp",
+    alt: "PVS tractors parked nose to tail under a clear blue sky",
+    caption: "The snow fleet",
   },
   {
     src: "/images/careers/crew-window-squeegee.webp",
@@ -22,9 +22,9 @@ const TILES = [
     caption: "Roofline & gutters",
   },
   {
-    src: "/images/careers/crew-ladders-banner.webp",
-    alt: "Three PVS crew members posing on ladders around the company banner",
-    caption: "The window crew",
+    src: "/images/careers/crew-loading-equipment.webp",
+    alt: "PVS crew member loading buckets and a pressure washer into the back of a truck",
+    caption: "Loading up for the day",
   },
 ];
 
@@ -39,14 +39,14 @@ export function CrewPhotos() {
 
       <figure className="mt-10 relative aspect-[16/9] sm:aspect-[2/1] overflow-hidden rounded-3xl border border-surface-border bg-surface/50">
         <Image
-          src="/images/careers/crew-truck-lineup.webp"
-          alt="The PVS crew lined up in front of a company truck at the Petawawa shop"
+          src="/images/careers/crew-banner-mowers.webp"
+          alt="PVS crew members with the company banner and John Deere mowers outside the shop"
           fill
           sizes="(min-width: 1280px) 1200px, 100vw"
           className="object-cover"
         />
         <figcaption className="absolute bottom-3 left-4 rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">
-          The PVS crew · Petawawa shop
+          The PVS crew · lawn fleet at the shop
         </figcaption>
       </figure>
 
