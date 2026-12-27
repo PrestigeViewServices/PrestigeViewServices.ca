@@ -149,7 +149,7 @@ Upload at least:
   - `public/images/gallery/snow-removal/snow-job-05.jpg`
   - `public/images/gallery/pressure-washing/pressure-job-01.jpg`
   - `public/images/gallery/gutter-cleaning/gutter-job-01.jpg`
-  - `public/images/gallery/junk-removal/junk-job-01.jpg`
+  - `public/images/gallery/junk-removal/dump-trailer-tipping-load-landfill.webp`
   - `public/images/gallery/window-cleaning/residential-pvs-uniform.jpg` (PVS branded uniform — great trust signal)
 
 ---

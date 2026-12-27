@@ -21,7 +21,7 @@ or customer details without permission.
 | `customerDetails` | The route tablet in the tractor cab shows customer stops on named streets. |
 | `person` | Someone who is not PVS crew can be seen, at or in their home. |
 | `placeholder` | Not photos at all. Two colour panels that were shown on the house washing page as if they were results. |
-| `clientSign` | A business client's sign can be read. Held until that client says yes in writing. |
+| `clientSign` | A business client's sign, or another business's name, can be read. Held until that business says yes in writing. |
 | `needsALook` | A second check could not tell whether a small plaque, plate or figure can be read. Held until someone looks at the photo at full size. If it is clean, it goes straight back. |
 
 This file does not repeat what the numbers, plates or addresses are, on

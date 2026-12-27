@@ -178,21 +178,21 @@ export type WinterWorkPhoto = WinterWorkImage & {
  */
 export const winterWorkPhotos: WinterWorkPhoto[] = [
   {
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris and packaging on a haul-away run",
-    focus: "50% 58%",
+    src: "/images/gallery/junk-removal/dump-trailer-empty-after-landfill-run.webp",
+    alt: "Empty dump trailer at the landfill after a haul-away run",
+    focus: "50% 78%",
     shape: "wide",
+  },
+  {
+    src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
+    alt: "PVS tractor throwing a plume of snow off a driveway at night",
+    focus: "80% 50%",
+    shape: "tall",
   },
   {
     src: "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
     alt: "Dump trailer loaded with renovation debris at the landfill",
-    focus: "50% 70%",
-    shape: "tall",
-  },
-  {
-    src: "/images/gallery/junk-removal/junk-job-01.jpg",
-    alt: "Utility trailer loaded with bags and old furniture, hitched to a pickup and ready to haul",
-    focus: "50% 50%",
+    focus: "40% 50%",
     shape: "tall",
   },
 ];

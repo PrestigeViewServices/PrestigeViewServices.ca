@@ -37,12 +37,6 @@ const SHOTS = [
     service: "Snow",
   },
   {
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris and packaging on a haul-away run",
-    caption: "Renovation debris · hauled away",
-    service: "Junk removal",
-  },
-  {
     src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp",
     alt: "PVS technician on a ladder cleaning an upper window above bright flower boxes",
     caption: "Upper storey · by hand",

@@ -367,13 +367,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
-        alt: "PVS operator in a tractor with a rear snowblower finishing a driveway on a bright winter day",
-        caption: "Finishing pass · blue sky",
-        width: 1500,
-        height: 2000,
-      },
-      {
         src: "/images/gallery/snow-removal/snowblower-chute-arc-night-route-marker.webp",
         alt: "Rear snowblower on a PVS tractor throwing an arc of snow at night, beside a PVS route marker",
         caption: "Arc of snow · night pass",
@@ -486,13 +479,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp",
-        alt: "PVS tractor beside a freshly cleared estate driveway on a sunny winter day near Petawawa",
-        caption: "Estate driveway · cleared & open",
-        width: 1441,
-        height: 1920,
-      },
-      {
         src: "/images/gallery/snow-removal/drone-tractor-snowblowing-driveway.webp",
         alt: "Aerial drone view of a PVS tractor snow-blowing a long residential driveway in Petawawa",
         caption: "Drone view · mid-storm clearing",
@@ -583,13 +569,6 @@ export const workCategories: WorkCategory[] = [
         src: "/images/gallery/junk-removal/dump-trailer-tipping-load-landfill.webp",
         alt: "Dump trailer tipped up behind a pickup, unloading bagged renovation debris at the disposal site",
         caption: "Dump trailer · load tipped",
-        width: 1500,
-        height: 2000,
-      },
-      {
-        src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-        alt: "Pickup and dump trailer loaded high with renovation debris and packaging on a haul-away run",
-        caption: "Renovation debris · hauled away",
         width: 1500,
         height: 2000,
       },

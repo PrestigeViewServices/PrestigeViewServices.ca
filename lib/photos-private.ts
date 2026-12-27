@@ -23,7 +23,7 @@ export const PRIVATE_PHOTO_REASONS: Record<PrivatePhotoReason, string> = {
   customerDetails: "A screen in the photo shows customer stops on named streets.",
   person: "Someone who is not PVS crew can be seen, at or in their home.",
   placeholder: "Not a photo: a colour panel that was shown as a result.",
-  clientSign: "A business client's sign can be read. Held until that client says yes.",
+  clientSign: "A client's sign or another business's name can be read. Held until that business says yes.",
   needsALook: "Might show a number, a plate, a name or a person. Held until someone checks it at full size.",
 };
 
@@ -50,6 +50,8 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/snow-removal/snow-job-13.jpg",
     "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp",
     "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
+    "/images/gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp",
+    "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
     "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
     "/images/gallery/snow-removal/tractor-sunny-cleared-driveway.webp",
     "/images/gallery/window-cleaning/cape-cod-home.jpg",
@@ -87,6 +89,8 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/beforeafter/house-before.jpg",
   ],
   clientSign: [
+    "/images/gallery/junk-removal/junk-job-01.jpg",
+    "/images/gallery/junk-removal/junk-job-02.jpg",
     "/images/gallery/window-cleaning/aw-drive-thru.jpg",
     "/images/gallery/window-cleaning/aw-exterior-rain.jpg",
     "/images/gallery/window-cleaning/downtown-storefront-sip-social.webp",
@@ -96,6 +100,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/window-cleaning/star-set-jewellers.jpg",
   ],
   needsALook: [
+    "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
     "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp",
     "/images/gallery/snow-removal/snow-job-06.jpg",
     "/images/gallery/snow-removal/snow-job-07.jpg",

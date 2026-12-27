@@ -88,18 +88,6 @@ export const fleetPhotos: FleetPhoto[] = [
     caption: "Tractors lined up and ready.",
     tag: "Tractors",
   },
-  {
-    src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
-    alt: "PVS operator in a tractor with a rear snowblower finishing a residential driveway on a bright winter day",
-    caption: "On a route, operator in the cab.",
-    tag: "On route",
-  },
-  {
-    src: "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    alt: "Pickup and dump trailer loaded high with renovation debris on a haul-away run",
-    caption: "Pickup and dump trailer, loaded.",
-    tag: "Dump trailer",
-  },
 ];
 
 export type FleetFact = {
