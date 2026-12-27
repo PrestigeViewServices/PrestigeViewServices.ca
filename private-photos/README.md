@@ -16,9 +16,9 @@ or customer details without permission.
 
 | Group in the list | Why it is here |
 | --- | --- |
-| `houseNumber` | A house number or a street address can be read in the photo. That points at one customer's home. |
+| `houseNumber` | A house number, a number plaque or a street address shows on a house front. That points at one customer's home. A plaque counts even when it cannot be read at this size: a sharper screen may read it. Some of these also show a family name plaque or a person who is not crew, so removing the number alone is not enough. |
 | `plate` | A vehicle or trailer plate can be read. |
-| `customerDetails` | The route tablet in the tractor cab shows customer stops on named streets. |
+| `customerDetails` | The route tablet in the tractor cab shows customer stops on named streets, or a lettered sign at a customer's front door can be seen. |
 | `person` | Someone who is not PVS crew can be seen, at or in their home. |
 | `placeholder` | Not photos at all. Two colour panels that were shown on the house washing page as if they were results. |
 | `clientSign` | A business client's sign, or another business's name, can be read. Held until that business says yes in writing. |

@@ -294,8 +294,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 4,
     hero: {
-      src: "/images/gallery/window-cleaning/squeegee-exterior-window-bungalow.webp",
-      alt: "Crew member squeegeeing a soaped-up bungalow window",
+      src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp",
+      alt: "PVS technician on a ladder cleaning an upper window above bright flower boxes",
     },
     intro: [
       "Everyone has cleaned a window, stepped back, and watched the sun reveal a smeared mess. Streaks are not bad luck. They are one of three specific problems, and each has a specific fix.",
@@ -355,8 +355,8 @@ export const guides: Guide[] = [
     dateModified: "2026-08-11",
     readMinutes: 5,
     hero: {
-      src: "/images/gallery/landscaping/beige-two-storey-manicured-property.webp",
-      alt: "Two-storey home with manicured lawn and refreshed garden beds",
+      src: "/images/gallery/lawn-mowing/striped-backyard-evergreens-deep-river.webp",
+      alt: "Fresh mow stripes across a lawn bordered by evergreens and garden beds",
     },
     intro: [
       "Posting season compresses a house sale into weeks. The houses that show well in the first listing photos are the ones that move, and almost everything buyers see in those photos is outside.",

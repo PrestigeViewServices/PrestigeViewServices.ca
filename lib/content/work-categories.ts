@@ -305,13 +305,6 @@ export const workCategories: WorkCategory[] = [
         height: 1920,
       },
       {
-        src: "/images/gallery/lawn-mowing/mow-stripes-backyard-brick-home.webp",
-        alt: "Fresh mow stripes across a manicured backyard of a brick home in the Ottawa Valley",
-        caption: "Backyard stripes · weekly plan",
-        width: 1441,
-        height: 1920,
-      },
-      {
         src: "/images/gallery/lawn-mowing/fresh-mow-stripes-front-lawn.webp",
         alt: "Freshly mowed front lawn with crisp mowing stripes in Pembroke Ontario",
         caption: "Fresh stripes · weekly cut",
@@ -398,13 +391,6 @@ export const workCategories: WorkCategory[] = [
         src: "/images/gallery/snow-removal/cleared-driveway-night-holiday-lights.webp",
         alt: "Wide driveway cleared at night in front of a home with holiday lights and a double garage",
         caption: "Cleared after dark",
-        width: 1500,
-        height: 2000,
-      },
-      {
-        src: "/images/gallery/snow-removal/tractor-snowblower-rear-street-dawn.webp",
-        alt: "PVS tractor with a rear snowblower heading down a residential street at dawn",
-        caption: "On to the next driveway",
         width: 1500,
         height: 2000,
       },
@@ -712,13 +698,6 @@ export const workCategories: WorkCategory[] = [
         caption: "Estate grounds · full care",
         width: 1441,
         height: 1920,
-      },
-      {
-        src: "/images/gallery/landscaping/beige-two-storey-manicured-property.webp",
-        alt: "Beige two-storey home with manicured lawn and landscaped beds under blue sky near Pembroke",
-        caption: "Curb appeal · complete",
-        width: 1920,
-        height: 1440,
       },
       {
         src: "/images/gallery/landscaping/trimmed-hedge-cleared-yard-ottawa-valley.webp",

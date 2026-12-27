@@ -18,9 +18,9 @@ export type PrivatePhotoReason =
   | "needsALook";
 
 export const PRIVATE_PHOTO_REASONS: Record<PrivatePhotoReason, string> = {
-  houseNumber: "A house number or street address can be read.",
+  houseNumber: "A house number, a number plaque or a street address shows on a house front, readable or not.",
   plate: "A vehicle or trailer plate can be read.",
-  customerDetails: "A screen in the photo shows customer stops on named streets.",
+  customerDetails: "A screen shows customer stops on named streets, or a lettered sign at a customer's door can be seen.",
   person: "Someone who is not PVS crew can be seen, at or in their home.",
   placeholder: "Not a photo: a colour panel that was shown as a result.",
   clientSign: "A client's sign or another business's name can be read. Held until that business says yes.",
@@ -32,6 +32,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
   houseNumber: [
     "/images/gallery/gutter-cleaning/crew-ladder-gutters.jpg",
     "/images/gallery/gutter-cleaning/gutter-flush-stone-two-storey-home.webp",
+    "/images/gallery/landscaping/beige-two-storey-manicured-property.webp",
     "/images/gallery/landscaping/interlock-walkway-after-charcoal-border.webp",
     "/images/gallery/landscaping/interlock-walkway-after-wide.webp",
     "/images/gallery/landscaping/interlock-walkway-before-old-pavers.webp",
@@ -40,6 +41,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/landscaping/interlock-walkway-polymeric-sand-finish.webp",
     "/images/gallery/lawn-mowing/fresh-cut-front-lawn-brick-home.webp",
     "/images/gallery/lawn-mowing/lawn-job-06.jpg",
+    "/images/gallery/lawn-mowing/mow-stripes-backyard-brick-home.webp",
     "/images/gallery/pressure-washing/pressure-job-02.jpg",
     "/images/gallery/pressure-washing/pressure-job-03.jpg",
     "/images/gallery/pressure-washing/pressure-job-08.jpg",
@@ -52,6 +54,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
     "/images/gallery/snow-removal/tractor-cleared-estate-driveway-winter.webp",
     "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
+    "/images/gallery/snow-removal/tractor-snowblower-rear-street-dawn.webp",
     "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
     "/images/gallery/snow-removal/tractor-sunny-cleared-driveway.webp",
     "/images/gallery/window-cleaning/cape-cod-home.jpg",
@@ -79,6 +82,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/snow-removal/tractor-night-holiday-lights-house.webp",
   ],
   customerDetails: [
+    "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp",
     "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
   ],
   person: [
@@ -101,7 +105,6 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
   ],
   needsALook: [
     "/images/gallery/junk-removal/truck-dump-trailer-loaded-landfill.webp",
-    "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp",
     "/images/gallery/snow-removal/snow-job-06.jpg",
     "/images/gallery/snow-removal/snow-job-07.jpg",
     "/images/gallery/snow-removal/snow-job-08.jpg",
