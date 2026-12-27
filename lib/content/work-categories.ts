@@ -367,13 +367,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
-        alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
-        caption: "Two tractors · apartment lot",
-        width: 1125,
-        height: 2000,
-      },
-      {
         src: "/images/gallery/snow-removal/tractor-operator-snowblower-sunny-driveway.webp",
         alt: "PVS operator in a tractor with a rear snowblower finishing a driveway on a bright winter day",
         caption: "Finishing pass · blue sky",
@@ -437,13 +430,6 @@ export const workCategories: WorkCategory[] = [
         height: 2000,
       },
       {
-        src: "/images/gallery/snow-removal/cleared-driveway-sunny-new-build.webp",
-        alt: "Wide driveway cleared to the garage doors of a newer home under a bright winter sky",
-        caption: "After the pass · clean edges",
-        width: 1500,
-        height: 2000,
-      },
-      {
         src: "/images/gallery/snow-removal/tractor-driveway-night-phone-marker.webp",
         alt: "PVS tractor with its lights on in a driveway at night, beside a PVS marker printed with the company phone number, a house behind",
         caption: "Lights on · marker at the edge",
@@ -483,13 +469,6 @@ export const workCategories: WorkCategory[] = [
         alt: "PVS tractor at the top of a driveway at night with fresh tire tracks in deep snow",
         caption: "Fresh tracks at night",
         width: 1125,
-        height: 2000,
-      },
-      {
-        src: "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp",
-        alt: "Driveway scraped clean at night, lit by the garage lights",
-        caption: "Scraped clean · after dark",
-        width: 1500,
         height: 2000,
       },
       {
@@ -542,13 +521,6 @@ export const workCategories: WorkCategory[] = [
         height: 1920,
       },
       {
-        src: "/images/gallery/snow-removal/box-plow-townhouse-driveway.webp",
-        alt: "Tractor with box plow clearing a townhouse driveway after a snowfall in Petawawa",
-        caption: "Townhouse route · cleared",
-        width: 1441,
-        height: 1920,
-      },
-      {
         src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
         alt: "Tractor throwing an arc of snow during a night clearing run in the Ottawa Valley",
         caption: "Snow plume · night run",
@@ -562,14 +534,7 @@ export const workCategories: WorkCategory[] = [
         width: 1081,
         height: 1920,
       },
-      {
-        src: "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp",
-        alt: "Snow-covered ranch home with a cleared driveway under a blue winter sky near Deep River",
-        caption: "After the storm · all clear",
-        width: 1441,
-        height: 1920,
-      },
-      ...["01", "02", "04", "05", "06", "07", "08", "14"].map((n) => {
+      ...["01", "02", "04", "05"].map((n) => {
         return {
           src: `/images/gallery/snow-removal/snow-job-${n}.jpg`,
           alt: `PVS snow removal crew clearing a property after a snowfall, Ottawa Valley`,

@@ -100,12 +100,6 @@ export const fleetPhotos: FleetPhoto[] = [
     caption: "Pickup and dump trailer, loaded.",
     tag: "Dump trailer",
   },
-  {
-    src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
-    alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
-    caption: "Two tractors on an apartment lot.",
-    tag: "From above",
-  },
 ];
 
 export type FleetFact = {

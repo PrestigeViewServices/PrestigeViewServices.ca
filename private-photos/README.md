@@ -19,8 +19,10 @@ or customer details without permission.
 | `houseNumber` | A house number or a street address can be read in the photo. That points at one customer's home. |
 | `plate` | A vehicle or trailer plate can be read. |
 | `customerDetails` | The route tablet in the tractor cab shows customer stops on named streets. |
+| `person` | Someone who is not PVS crew can be seen, at or in their home. |
 | `placeholder` | Not photos at all. Two colour panels that were shown on the house washing page as if they were results. |
 | `clientSign` | A business client's sign can be read. Held until that client says yes in writing. |
+| `needsALook` | A second check could not tell whether a small plaque, plate or figure can be read. Held until someone looks at the photo at full size. If it is clean, it goes straight back. |
 
 This file does not repeat what the numbers, plates or addresses are, on
 purpose. Open the photo to see it.
@@ -28,7 +30,7 @@ purpose. Open the photo to see it.
 ## How a photo comes back
 
 1. Fix the reason it is here. Pick one:
-   - Blur or crop the number, plate, screen or sign, and save the result
+   - Blur or crop the number, plate, screen, sign or person, and save the result
      over the file. Check the result at full size, not as a thumbnail.
    - Or get permission. For a home, from the customer. For a business
      sign, from the business. Keep the yes in writing (an email is fine).

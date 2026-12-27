@@ -31,12 +31,6 @@ const SHOTS = [
     service: "Junk removal",
   },
   {
-    src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
-    alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
-    caption: "Two tractors · apartment lot at night",
-    service: "Snow",
-  },
-  {
     src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
     alt: "PVS tractor throwing a plume of snow off a driveway at night",
     caption: "Storm night · snow thrown clear",

@@ -12,15 +12,19 @@ export type PrivatePhotoReason =
   | "houseNumber"
   | "plate"
   | "customerDetails"
+  | "person"
   | "placeholder"
-  | "clientSign";
+  | "clientSign"
+  | "needsALook";
 
 export const PRIVATE_PHOTO_REASONS: Record<PrivatePhotoReason, string> = {
   houseNumber: "A house number or street address can be read.",
   plate: "A vehicle or trailer plate can be read.",
   customerDetails: "A screen in the photo shows customer stops on named streets.",
+  person: "Someone who is not PVS crew can be seen, at or in their home.",
   placeholder: "Not a photo: a colour panel that was shown as a result.",
   clientSign: "A business client's sign can be read. Held until that client says yes.",
+  needsALook: "Might show a number, a plate, a name or a person. Held until someone checks it at full size.",
 };
 
 /** Paths as they were under public/. Keep each list sorted. */
@@ -39,9 +43,12 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/pressure-washing/pressure-job-02.jpg",
     "/images/gallery/pressure-washing/pressure-job-03.jpg",
     "/images/gallery/pressure-washing/pressure-job-08.jpg",
+    "/images/gallery/snow-removal/box-plow-townhouse-driveway.webp",
+    "/images/gallery/snow-removal/cleared-driveway-sunny-new-build.webp",
     "/images/gallery/snow-removal/snow-job-10.jpg",
     "/images/gallery/snow-removal/snow-job-11.jpg",
     "/images/gallery/snow-removal/snow-job-13.jpg",
+    "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp",
     "/images/gallery/snow-removal/tractor-cleared-driveway-bluebird-day.webp",
     "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
     "/images/gallery/snow-removal/tractor-sunny-cleared-driveway.webp",
@@ -60,6 +67,7 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/lawn-mowing/aerial-drone-property.jpg",
     "/images/gallery/lawn-mowing/lawn-job-02.jpg",
     "/images/gallery/snow-removal/aerial-tractor-leaving-cleared-driveway.webp",
+    "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
     "/images/gallery/snow-removal/crew-shovelling-walkway-front-door.webp",
     "/images/gallery/snow-removal/pvs-truck-commercial-lot-night.webp",
     "/images/gallery/snow-removal/snow-job-03.jpg",
@@ -70,6 +78,9 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
   ],
   customerDetails: [
     "/images/gallery/snow-removal/tractor-cab-route-tablet.webp",
+  ],
+  person: [
+    "/images/gallery/pressure-washing/pressure-job-05.jpg",
   ],
   placeholder: [
     "/images/beforeafter/house-after.jpg",
@@ -83,6 +94,13 @@ export const PRIVATE_PHOTOS: Record<PrivatePhotoReason, readonly string[]> = {
     "/images/gallery/window-cleaning/pembroke-victorian-home.jpg",
     "/images/gallery/window-cleaning/petro-canada-storefront.jpg",
     "/images/gallery/window-cleaning/star-set-jewellers.jpg",
+  ],
+  needsALook: [
+    "/images/gallery/snow-removal/cleared-driveway-night-scraped-clean.webp",
+    "/images/gallery/snow-removal/snow-job-06.jpg",
+    "/images/gallery/snow-removal/snow-job-07.jpg",
+    "/images/gallery/snow-removal/snow-job-08.jpg",
+    "/images/gallery/snow-removal/snow-job-14.jpg",
   ],
 };
 

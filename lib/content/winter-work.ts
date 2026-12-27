@@ -151,9 +151,9 @@ export const winterJobs: WinterJob[] = [
     ],
     icon: Footprints,
     image: {
-      src: "/images/gallery/snow-removal/snow-job-07.jpg",
-      alt: "Two crew members in high-visibility jackets shovelling snow off the front walk of a stone home",
-      focus: "50% 40%",
+      src: "/images/gallery/snow-removal/crew-shovelling-deck-snowfall.webp",
+      alt: "Two PVS crew members in high-visibility jackets shovelling snow off a backyard deck during a snowfall",
+      focus: "50% 45%",
     },
     href: "/services/walkway-clearing",
     cta: "See walkway clearing",
@@ -184,9 +184,9 @@ export const winterWorkPhotos: WinterWorkPhoto[] = [
     shape: "wide",
   },
   {
-    src: "/images/gallery/snow-removal/crew-shovelling-deck-snowfall.webp",
-    alt: "Two PVS crew members in high-visibility jackets shovelling snow off a backyard deck during a snowfall",
-    focus: "50% 45%",
+    src: "/images/gallery/junk-removal/dump-trailer-loaded-renovation-debris.webp",
+    alt: "Dump trailer loaded with renovation debris at the landfill",
+    focus: "50% 70%",
     shape: "tall",
   },
   {

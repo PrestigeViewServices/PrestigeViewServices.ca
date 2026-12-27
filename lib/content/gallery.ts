@@ -46,12 +46,12 @@ export const gallery: GalleryPhoto[] = [
     height: 2000,
   },
   {
-    id: "snow-apartment-lot-night",
-    src: "/images/gallery/snow-removal/aerial-two-tractors-apartment-lot-night.webp",
-    alt: "Drone view of two PVS tractors clearing the parking lot of an apartment building at night",
-    caption: "Snow removal · apartment lot",
-    width: 1125,
-    height: 2000,
+    id: "snow-storm-night",
+    src: "/images/gallery/snow-removal/night-tractor-snowblowing-headlights.webp",
+    alt: "PVS tractor snow-blowing a driveway at night under its own headlights mid-storm",
+    caption: "Snow removal · storm night",
+    width: 900,
+    height: 1600,
   },
   {
     id: "landscaping-hillside-refresh",

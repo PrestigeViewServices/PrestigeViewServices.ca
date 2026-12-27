@@ -84,8 +84,8 @@ const winterPhotos = [
     alt: "PVS tractor snowblowing a residential driveway at night mid-storm",
   },
   {
-    src: "/images/gallery/snow-removal/snowy-ranch-home-blue-sky.webp",
-    alt: "Snow-covered Ottawa Valley home with a cleared driveway under a blue sky",
+    src: "/images/gallery/snow-removal/night-snow-plume-tractor.webp",
+    alt: "PVS tractor throwing a plume of snow off a driveway at night",
   },
 ] as const;
 
