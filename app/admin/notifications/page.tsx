@@ -4,8 +4,7 @@ import { Bell, Check, CheckCheck, ExternalLink } from "lucide-react";
 import { getDb, isDbReady, missingDbEnvVars } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { NotConfigured } from "@/components/admin/not-configured";
-import { KIND_META, kindMeta } from "@/lib/admin-notifications";
-import { crmOn, isCrmPath } from "@/lib/crm/enabled";
+import { KIND_META, NOTIFICATIONS_PATH, kindMeta, notificationHref } from "@/lib/admin-notifications";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -149,8 +148,7 @@ export default async function NotificationsPage(props: {
         {items.map((n) => {
           const meta = kindMeta(n.kind);
           const unreadRow = !n.readAt;
-          // An older notification can point at a CRM page. With the CRM off there is nothing to open.
-          const canOpen = crmOn() || !isCrmPath(n.href);
+          const href = notificationHref(n);
           return (
             <article
               key={n.id}
@@ -184,9 +182,9 @@ export default async function NotificationsPage(props: {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {canOpen && (
+                {href !== NOTIFICATIONS_PATH && (
                   <Link
-                    href={n.href ?? meta.href}
+                    href={href}
                     className="inline-flex items-center gap-1 rounded-full border border-surface-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
                   >
                     <ExternalLink className="h-3 w-3" />

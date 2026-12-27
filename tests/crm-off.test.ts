@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { ADMIN_NAV, activeAdminItem, adminBreadcrumb, menuGroups } from "../components/admin/sidebar";
+import { notificationHref } from "../lib/admin-notifications";
 import { crmApiOff } from "../lib/crm/access";
 import { CRM_ENABLED, CRM_OFF_MESSAGE, crmOn, isCrmPath } from "../lib/crm/enabled";
 
@@ -90,6 +91,18 @@ test("no link into the CRM is left outside it unless the file asks the switch fi
   });
   assert.ok(linked.length > 0);
   for (const f of linked) assert.match(read(f), /crmOn\(\)/, `${f} links to a CRM page without asking whether the CRM is on`);
+});
+
+test("an old notification that points at a CRM page opens the feed instead, everywhere it is shown", () => {
+  assert.equal(notificationHref({ kind: "system", href: "/admin/crm/invoices/abc" }), "/admin/notifications");
+  assert.equal(notificationHref({ kind: "system", href: "https://www.prestigeviewservices.ca/admin/crm" }), "/admin/notifications");
+  assert.equal(notificationHref({ kind: "lead", href: "/admin/leads?q=1" }), "/admin/leads?q=1");
+  assert.equal(notificationHref({ kind: "lead", href: null }), "/admin/leads");
+  // The Command Center and the feed are the two places that list them. Neither reads the saved link directly.
+  for (const f of source.filter((x) => /adminNotification\.findMany/.test(read(x)))) {
+    assert.match(read(f), /notificationHref\(n\)/, f);
+    assert.doesNotMatch(read(f), /href=\{n\.href/, f);
+  }
 });
 
 test("nothing is queued and nothing is delivered, and waiting messages are left alone", async () => {
