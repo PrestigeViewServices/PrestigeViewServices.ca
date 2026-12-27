@@ -293,9 +293,19 @@ keyboard user, none of them visible:
    divider only moves for a sideways drag or a tap; an up or down swipe
    scrolls the page and leaves it alone. Mouse behaviour is unchanged.
 
-Proof that nothing visible moved: screenshots of all four sliders (three on
-the home page, one on `/services/house-washing`) at 390 px and 1280 px,
-before and after the change, compared pixel by pixel. Result: @@PIXELS@@
+Proof that nothing visible moved: the slider on `/services/house-washing`
+was photographed at 390 px and 1280 px before and after the change, and 0
+pixels differ. The three home page sliders sit below content whose height
+is not the same on every load, so two screenshots of them never line up
+exactly, changed or not. For those, the old and the changed component
+were rendered next to each other on a test page with the same photos:
+under 1 percent of pixels differ, by at most 8 levels out of 255, which is
+the browser resampling a photo at a different position.
+
+Measured on a phone-sized touch screen, old then new: an up or down swipe
+over the photo moved the divider by 30 points before, 0 after, and the
+page scrolled 164 px both times. A sideways drag and a tap land in the
+same place as before.
 
 Not changed, and why: the labels sit on top of the photo and the house
 washing slider shows placeholder panels. Both are what a visitor sees
