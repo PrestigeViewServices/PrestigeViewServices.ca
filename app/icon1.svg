@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- PVS icon for browser tabs (16 and 32 px): only the sun and the snowflake, drawn thick on the 16 px grid.
+       The 2 px arms land on whole pixels at 16 px. The short branch near each tip keeps it a snowflake, not a star. -->
+  <rect width="16" height="16" rx="3.5" fill="#070B14"/>
+  <circle cx="8" cy="8" r="7.5" fill="#FFC317"/>
+  <g transform="translate(8 8)" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <g id="arm">
+      <path stroke-width="1.1" d="M-1.5-5.5 0-4.65 1.5-5.5"/>
+      <path stroke-width="2" d="M0 0V-6.2"/>
+    </g>
+    <use href="#arm" transform="rotate(60)"/>
+    <use href="#arm" transform="rotate(120)"/>
+    <use href="#arm" transform="rotate(180)"/>
+    <use href="#arm" transform="rotate(240)"/>
+    <use href="#arm" transform="rotate(300)"/>
+  </g>
+</svg>
