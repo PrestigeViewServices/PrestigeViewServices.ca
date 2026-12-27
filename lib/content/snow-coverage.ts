@@ -46,8 +46,8 @@ export const SNOW_TOWNS: SnowTown[] = [
       "Snow thrown clear, not banked across your lawn",
       "Tight passes on narrow and garrison-style driveways",
     ],
-    img: "/images/gallery/snow-removal/tractor-snowblowing-sunrise-residential.webp",
-    alt: "PVS tractor snow-blowing a Petawawa driveway at sunrise",
+    img: "/images/gallery/snow-removal/tractor-snowblowing-dawn-residential.webp",
+    alt: "PVS tractor throwing snow off a residential driveway at dawn, headlights on",
   },
 ];
 
