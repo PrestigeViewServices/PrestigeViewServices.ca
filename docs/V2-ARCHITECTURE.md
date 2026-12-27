@@ -150,9 +150,9 @@ fault.
 
 ## Proof that ui_v2 off changes nothing
 
-Measured on 2026-12-27: production builds of main (e13a238) and of this
-branch, both run with `next start`, same six addresses fetched with no
-cookie.
+Measured on 2026-12-27: production builds of main (7b00248) and of this
+branch with main merged in, both run with `next start`, same six addresses
+fetched with no cookie.
 
 | Address | Result |
 | --- | --- |
@@ -166,8 +166,9 @@ and the internal ids that go with them. They change on every build of any
 branch. With those names masked, the markup and the server payload are equal.
 
 Why the fingerprints moved: the stylesheet gained the token variables and
-the utility classes the new components use (127 KB to 133 KB, no existing
-rule changed), and `components/site-chrome.tsx` gained one check.
+the utility classes the new components use (127 KB to 134 KB, no existing
+rule changed), and `components/site-chrome.tsx` gained one check. The new
+design's own rules are a separate 2 KB file that only new pages load.
 
 Response headers are the same, including `Cache-Control` and the prerender
 markers: `/services` is still served from the static cache.
@@ -178,7 +179,12 @@ marker on the branch. Six routes are new: `/v2`, `/v2/quote`, `/v2/kit`
 `/api/ui-v2/exit` (dynamic). Middleware is new (35 kB).
 
 `node scripts/check-overflow.mjs` gives the same report for `/`, `/quote`
-and `/services` on main and on the branch.
+and `/services` on main and on the branch (it finds sideways scroll on the
+current site at 768 px, and on `/quote` at 320 px; not fixed here).
+
+With `PVS_UI_V2=on` and no cookie, `/` and `/quote` still serve the current
+pages (the stubs are `ready: false`), `/v2` still answers 404, and the
+sitemap and robots files are still byte-identical to main.
 
 To repeat: build both, start both, `curl` each address from each, and
 compare after masking `/_next/static/...` file names and the build id.
