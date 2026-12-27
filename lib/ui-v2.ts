@@ -73,6 +73,7 @@ export const V2_TWINS: Record<string, V2Twin> = {
   "/service-areas": { to: "/v2/service-areas", ready: false },
   "/faq": { to: "/v2/faq", ready: false },
   "/about": { to: "/v2/about", ready: false },
+  "/winter-packages": { to: "/v2/winter-packages", ready: false },
 };
 
 /** "/quote/" and "/quote" are the same page; "/" stays "/". */

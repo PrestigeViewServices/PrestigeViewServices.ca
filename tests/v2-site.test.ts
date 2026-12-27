@@ -2,9 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { NextRequest } from "next/server";
 import { V2_TWINS } from "../lib/ui-v2";
-import { SERVICE_OPTIONS, publicRequestSchema } from "../lib/crm/quote-shared";
 import { services } from "../lib/content/services";
 import { serviceAreas } from "../lib/content/service-areas";
 import { V2_NAV, V2_NAV_MAX } from "../components/v2/nav";
@@ -12,17 +10,16 @@ import { allFooterHrefs } from "../lib/v2/footer-links";
 import { HOUSE_PARTS, jobsFor, parseParts, quoteHrefForParts, servicesFor } from "../lib/v2/house-parts";
 import { HOME_REASONS, VETERAN_CALLOUT } from "../lib/v2/home-content";
 import { ABOUT_INTRO_AFTER_NAME, ABOUT_PROMISE, ABOUT_SAM, ABOUT_STORY, ABOUT_TITLE, ABOUT_VALUES } from "../lib/v2/about-content";
+import { WINTER_FAQS, WINTER_TRUST_STRIP } from "../lib/v2/winter-content";
 import { HOURS_PLAIN, SERVICE_AREA_PLAIN, VETERAN_LINE, VETERAN_SHORT } from "../lib/v2/brand";
 import { isSnowingNow, seasonFor, type Season } from "../lib/v2/season";
 import {
-  OTHER_TOWN,
-  QUOTE_ENDPOINT,
+  QUOTE_SERVICES,
   QUOTE_STEPS,
   QUOTE_STORAGE_MAX_AGE_MS,
   QUOTE_STORAGE_VERSION,
   applyQuery,
-  buildPayload,
-  composeDetails,
+  composeSummary,
   emptyDraft,
   firstStepWithErrors,
   hasAnswers,
@@ -67,17 +64,9 @@ const filled = (over: Partial<QuoteDraft> = {}): QuoteDraft => ({
   ...emptyDraft(),
   services: ["Window cleaning", "Snow removal"],
   parts: ["windows", "driveway"],
-  streetAddress: "12 Test Street",
-  town: "Petawawa",
-  postalCode: "K8H 1A1",
   property: { kind: "My home", storeys: "Two", driveway: "Double" },
   timing: "In the next few weeks",
-  firstName: "Marie",
-  lastName: "Tester",
-  phone: "(613) 555-0199",
-  email: "marie@example.com",
-  smsOk: true,
-  note: "Gate code is on the fence.",
+  note: "The dog is friendly.",
   ...over,
 });
 
@@ -164,7 +153,7 @@ test("home page wording is copied from the current site, not invented", () => {
   for (const sentence of [...VETERAN_CALLOUT.body.split(/(?<=[.?]) /), ...VETERAN_CALLOUT.points, "Just mention your service when you request a quote.", "Not combinable with other offers above 10%, we always apply whichever discount saves you more."]) {
     assert.ok(vet.includes(sentence), `veteran wording: ${sentence}`);
   }
-  const home = read("app/(v2)/v2/page.tsx");
+  const home = read("app/(v2)/v2/page.tsx") + read("components/v2/SixReasons.tsx");
   assert.ok(home.includes("Built to be the #1 snow removal company in town. Here is why."), "the #1 line is the existing one, with its reasons");
   assert.ok(!/fastest in|#1 in|number one in|best in town/i.test(home), "no bare #1 or fastest claim");
   assert.ok(!/\$\s?\d/.test(home + read("components/v2/home/HouseBuilder.tsx") + read("components/v2/quote/QuoteFlow.tsx") + read("lib/v2/house-parts.ts") + read("lib/v2/quote-flow.ts")), "no prices");
@@ -208,10 +197,10 @@ test("every part of the house is a big enough target, inside the drawing, and no
   assert.ok(builder.includes("aria-pressed") && builder.includes('type="checkbox"'), "real buttons with a pressed state, and a checklist");
 });
 
-test("house parts turn into the request form's own services, in every season", () => {
+test("house parts turn into services on the guided questions' list, in every season", () => {
   for (const season of SEASONS) {
     for (const p of HOUSE_PARTS) {
-      assert.ok((SERVICE_OPTIONS as readonly string[]).includes(p.service(season)), `${p.label} in ${season}`);
+      assert.ok((QUOTE_SERVICES as readonly string[]).includes(p.service(season)), `${p.label} in ${season}`);
       assert.ok(p.job(season).length > 5);
     }
   }
@@ -224,48 +213,41 @@ test("house parts turn into the request form's own services, in every season", (
   assert.equal(quoteHrefForParts([]), "/quote");
 });
 
-// ---- Quote form ----------------------------------------------------------------
+// ---- Guided quote questions ------------------------------------------------------
 
-test("the quote form asks one thing at a time and checks each step with the server's own rules", () => {
-  assert.deepEqual(QUOTE_STEPS.map((s) => s.id), ["services", "address", "property", "timing", "name", "contact", "review"]);
-  const blank = emptyDraft();
-  assert.ok(stepErrors("services", blank, "winter").services, "a service is needed");
-  assert.deepEqual(stepErrors("address", blank, "winter"), {}, "the address is optional, as on the current form");
-  assert.deepEqual(stepErrors("property", blank, "winter"), {});
-  assert.deepEqual(stepErrors("timing", blank, "winter"), {});
-  assert.equal(stepErrors("name", blank, "winter").firstName, "Please enter your first name");
-  assert.equal(stepErrors("contact", { ...blank, firstName: "Sam" }, "winter").phone, "Please leave a phone number or an email so we can reach you");
-  assert.equal(stepErrors("contact", { ...blank, firstName: "Sam", phone: "555-0199" }, "winter").phone, "Phone numbers need 10 digits");
-  assert.equal(stepErrors("contact", { ...blank, firstName: "Sam", email: "not-an-email" }, "winter").email, "That email address does not look right");
-  assert.deepEqual(stepErrors("contact", { ...blank, firstName: "Sam", email: "sam@example.com" }, "winter"), {});
-  assert.ok(stepErrors("address", { ...blank, town: OTHER_TOWN }, "winter").city, "the other town must be typed");
-  assert.equal(firstStepWithErrors(blank, "winter"), "services");
-  assert.equal(firstStepWithErrors({ ...filled(), firstName: "" }, "winter"), "name");
-  assert.equal(firstStepWithErrors(filled(), "winter"), null);
-  assert.ok(stepErrors("review", filled({ note: "x".repeat(2000), streetAddress: "y" }), "winter").details === undefined, "a full note still fits");
+test("the guided questions ask one thing at a time, and only the first must be answered", () => {
+  assert.deepEqual(QUOTE_STEPS.map((s) => s.id), ["services", "property", "timing", "review"]);
+  assert.deepEqual(stepErrors("services", emptyDraft()), { services: "Pick at least one thing we can help with" });
+  assert.equal(firstStepWithErrors(emptyDraft()), "services");
+  assert.equal(firstStepWithErrors({ ...emptyDraft(), services: ["Lawn mowing"] }), null);
+  for (const step of QUOTE_STEPS) assert.deepEqual(stepErrors(step.id, filled()), {}, `${step.id} is complete`);
 });
 
-test("what the quote form sends is field for field what the current form sends, to the same address", () => {
-  assert.equal(QUOTE_ENDPOINT, "/api/crm/request");
-  const v1 = read("components/crm-public/request-form.tsx");
-  assert.ok(v1.includes('fetch("/api/crm/request"'), "the current form posts to the same address");
-  const payload = buildPayload(filled(), "winter");
-  assert.deepEqual(Object.keys(payload).sort(), ["city", "details", "email", "firstName", "lastName", "phone", "postalCode", "services", "smsOk", "streetAddress", "website"]);
-  const parsed = publicRequestSchema.safeParse(payload);
-  assert.ok(parsed.success, "the server's schema accepts it");
-  assert.deepEqual(payload.services, ["Window cleaning", "Snow removal"], "services in the form's own order");
-  assert.equal(payload.city, "Petawawa");
-  assert.equal(buildPayload(filled({ town: OTHER_TOWN, townOther: " Barry's Bay " }), "winter").city, "Barry's Bay");
-  const details = composeDetails(filled(), "winter");
-  for (const part of ["Picked on the house: Clean the windows; Clear snow from the driveway.", "How many storeys? Two.", "How big is the driveway? Double.", "Timing: In the next few weeks.", "Gate code is on the fence."]) {
-    assert.ok(details.includes(part), part);
-  }
-  assert.ok(!details.includes("yard"), "a question for a service not chosen is left out");
-  assert.equal(composeDetails({ ...emptyDraft(), note: "  Just this.  " }, "winter"), "Just this.");
+test("the written request carries every answer in plain lines, with no price", () => {
+  const text = composeSummary(filled(), "winter");
+  assert.equal(
+    text,
+    [
+      "I would like a quote for: Window cleaning, Snow removal.",
+      "Picked on the house: Clean the windows; Clear snow from the driveway.",
+      "What kind of property is it? My home.",
+      "How many storeys? Two.",
+      "How big is the driveway? Double.",
+      "Timing: In the next few weeks.",
+      "The dog is friendly.",
+    ].join("\n")
+  );
+  assert.ok(!/\$\s?\d/.test(text));
+  assert.equal(composeSummary(emptyDraft(), "summer"), "");
+});
+
+test("the guided questions ask for nothing personal: the request form asks for that, once", () => {
+  const keys = Object.keys(emptyDraft()).sort();
+  assert.deepEqual(keys, ["askedFor", "note", "parts", "property", "services", "timing"]);
   const flow = read("components/v2/quote/QuoteFlow.tsx");
-  assert.ok(flow.includes('name="website"') && flow.includes("tabIndex={-1}"), "the same spam trap field");
-  assert.ok(flow.includes("Text me about my quote and appointments. Message rates may apply. Reply STOP any time to opt out."), "the same texting consent wording");
-  assert.ok(!/gtag|fbq|dataLayer|\/api\/track/.test(flow + read("components/v2/home/HouseBuilder.tsx")), "no new analytics events: page views stay with the root layout, as today");
+  for (const field of ['type="email"', 'type="tel"', "firstName", "lastName", "streetAddress", "postalCode", 'autoComplete="']) {
+    assert.ok(!flow.includes(field), `the questions do not ask for ${field}`);
+  }
 });
 
 test("property questions follow the services chosen", () => {
@@ -283,106 +265,80 @@ test("a service named in the address is preselected, and none is ever lost", () 
   const fromBuilder = applyQuery(emptyDraft(), { parts: "windows,driveway", service: "hedge-trimming" }, "winter");
   assert.deepEqual(fromBuilder.services, ["Window cleaning", "Snow removal", "Something else"]);
   assert.deepEqual(fromBuilder.parts, ["windows", "driveway"]);
-  assert.ok(composeDetails(fromBuilder, "winter").includes("Asked about: Hedge Trimming & Shrub Care."));
+  assert.ok(composeSummary(fromBuilder, "winter").includes("Asked about: Hedge Trimming & Shrub Care."));
   const kept = applyQuery(filled(), { service: "lawn-mowing" }, "winter");
   assert.ok(kept.services.includes("Snow removal") && kept.services.includes("Lawn mowing"), "answers already given are kept");
-  assert.equal(kept.firstName, "Marie");
+  assert.equal(kept.note, "The dog is friendly.");
 });
 
 test("answers are saved under a version, come back after a reload, and a bad save is dropped", () => {
   const now = 1_800_000_000_000;
-  const raw = serializeSaved(filled({ website: "http://spam.example" }), "contact", now);
+  const raw = serializeSaved(filled(), "timing", now);
   const back = parseSaved(raw, now + 1000);
   assert.ok(back);
-  assert.equal(back.step, "contact");
-  assert.deepEqual(back.draft, filled(), "every answer comes back, the spam trap does not");
+  assert.equal(back.step, "timing");
+  assert.deepEqual(back.draft, filled(), "every answer comes back");
   assert.equal(JSON.parse(raw).v, QUOTE_STORAGE_VERSION);
   assert.equal(parseSaved(raw, now + QUOTE_STORAGE_MAX_AGE_MS + 1), null, "an old save is dropped");
-  assert.equal(parseSaved(raw.replace(`"v":${QUOTE_STORAGE_VERSION}`, '"v":0'), now), null, "another version is dropped");
-  for (const bad of [null, "", "not json", "[]", "{}", '{"v":1}', '{"v":1,"at":"x","draft":{}}']) assert.equal(parseSaved(bad, now), null);
-  const hostile = parseSaved(JSON.stringify({ v: QUOTE_STORAGE_VERSION, at: now, step: "nowhere", draft: { services: ["Snow removal", "Free money"], parts: ["windows", 7, "roof"], town: "Mars", firstName: "x".repeat(500), property: { storeys: "Nine", kind: "My home" }, smsOk: "yes", timing: "never" } }), now);
+  assert.equal(parseSaved(raw.replace(`"v":${QUOTE_STORAGE_VERSION}`, '"v":1'), now), null, "the earlier version, which kept a name and number, is dropped");
+  for (const bad of [null, "", "not json", "[]", "{}", '{"v":2}', '{"v":2,"at":"x","draft":{}}']) assert.equal(parseSaved(bad, now), null);
+  const hostile = parseSaved(
+    JSON.stringify({
+      v: QUOTE_STORAGE_VERSION,
+      at: now,
+      step: "nowhere",
+      draft: { services: ["Snow removal", "Free money"], parts: ["windows", 7, "roof"], firstName: "Marie", phone: "6135550199", note: "x".repeat(5000), property: { kind: "My home", storeys: "Nine" }, timing: "Yesterday" },
+    }),
+    now
+  );
   assert.ok(hostile);
   assert.equal(hostile.step, "services");
   assert.deepEqual(hostile.draft.services, ["Snow removal"]);
   assert.deepEqual(hostile.draft.parts, ["windows"]);
-  assert.equal(hostile.draft.town, "");
-  assert.equal(hostile.draft.firstName.length, 60);
   assert.deepEqual(hostile.draft.property, { kind: "My home" });
-  assert.equal(hostile.draft.smsOk, false);
   assert.equal(hostile.draft.timing, "");
+  assert.equal(hostile.draft.note.length, 2000);
+  assert.deepEqual(Object.keys(hostile.draft).sort(), Object.keys(emptyDraft()).sort(), "nothing personal from an old save is carried over");
   assert.equal(hasAnswers(emptyDraft()), false);
   assert.equal(hasAnswers({ ...emptyDraft(), note: "hi" }), true);
   const flow = read("components/v2/quote/QuoteFlow.tsx");
-  assert.ok(flow.includes("removeItem(QUOTE_STORAGE_KEY)"), "cleared after a successful send");
+  assert.ok(flow.includes("removeItem(QUOTE_STORAGE_KEY)"), "Start over clears the save");
   assert.ok(flow.includes("popstate") && flow.includes("pushState"), "the browser's Back moves between questions");
 });
 
-test("the quote page never changes where a request goes", () => {
-  const page = read("app/(v2)/v2/quote/page.tsx");
-  assert.ok(page.includes('import { LeadForm } from "@/components/lead-form"'), "the current form is used as it is while requests go through Aurora");
-  assert.ok(page.includes("requestsMode()"), "the same switch decides");
-  const mode = read("lib/v2/requests-mode.ts");
-  assert.ok(mode.includes('moduleSource(db, "requests")') && mode.includes('return "aurora"'), "fail safe to the Aurora form, as the current form does");
-  assert.ok(/mode === "live"\)\s*\{\s*const res = await fetch\(QUOTE_ENDPOINT/.test(read("components/v2/quote/QuoteFlow.tsx")), "practice mode never calls the request address");
-});
+// ---- Where a request goes: only the site's own request form ------------------------
 
-// ---- The request address, with a fake fetch: nothing leaves this machine ---------
+const CODE = MINE.filter((f) => /\.tsx?$/.test(f));
 
-type Sent = { url: string; body: Record<string, unknown> };
-
-async function sandbox<T>(env: Record<string, string>, fn: (sent: Sent[]) => Promise<T>): Promise<T> {
-  const saved = { ...process.env };
-  const realFetch = globalThis.fetch;
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const sent: Sent[] = [];
-  try {
-    for (const k of ["DATABASE_URL", "RESEND_API_KEY", "OWNER_NOTIFY_EMAIL", "OWNER_NOTIFY_PHONE", "OWNER_SMS_GATEWAY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"]) delete process.env[k];
-    Object.assign(process.env, env);
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-      let body: Record<string, unknown> = {};
-      try { body = JSON.parse(String(init?.body ?? "{}")); } catch { /* not JSON: not needed here */ }
-      sent.push({ url: String(url), body });
-      return new Response("{}", { status: 200 });
-    }) as typeof fetch;
-    console.log = () => {};
-    console.warn = () => {};
-    console.error = () => {};
-    return await fn(sent);
-  } finally {
-    globalThis.fetch = realFetch;
-    Object.assign(console, real);
-    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
-    Object.assign(process.env, saved);
+test("a request is sent only by the site's request form: the new pages send nothing themselves", () => {
+  // The one network call in the new pages is the weather report for the snow.
+  for (const file of CODE) {
+    const text = read(file);
+    const calls = [...text.matchAll(/\bfetch\(([^)]*)\)/g)].map((m) => m[1]);
+    for (const call of calls) assert.ok(file === "components/v2/home/SnowFall.tsx" && call.includes("/api/site/weather"), `${file} must not call a server: fetch(${call})`);
+    assert.ok(!text.includes("XMLHttpRequest") && !text.includes("sendBeacon") && !text.includes('"use server"'), `${file} sends nothing`);
+    // The only form with an address is the Preview badge's "leave the preview" button.
+    for (const m of text.matchAll(/<form[^>]*\saction="([^"]*)"/g)) assert.equal(m[1], "/api/ui-v2/exit", `${file} has no form that posts a request`);
   }
-}
-
-const post = (body: unknown, ip: string) =>
-  new NextRequest(`http://localhost${QUOTE_ENDPOINT}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
-
-test("a request from the new quote form reaches the owner through the same request address", async () => {
-  await sandbox({ RESEND_API_KEY: "re_test", OWNER_NOTIFY_EMAIL: "owner@example.com" }, async (sent) => {
-    const { POST } = await import("../app/api/crm/request/route");
-    const res = await POST(post(buildPayload(filled(), "winter"), "203.0.113.41"));
-    assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { ok: true });
-    assert.equal(sent.length, 1, "one owner alert, to the fake email service");
-    assert.ok(sent[0].url.includes("resend.com"));
-    const text = JSON.stringify(sent[0].body);
-    for (const part of ["Marie Tester", "(613) 555-0199", "12 Test Street", "Petawawa", "Snow removal", "Window cleaning", "How many storeys? Two.", "Gate code is on the fence."]) assert.ok(text.includes(part), part);
-  });
+  // The quote page shows the request form to every visitor, with no condition around it.
+  const page = read("app/(v2)/v2/quote/page.tsx");
+  assert.ok(page.includes('import { LeadForm } from "@/components/lead-form"'));
+  assert.ok(/<div id="send"[^>]*>[\s\S]*?<LeadForm \/>\s*<\/div>/.test(page), "the request form is on the quote page");
+  assert.ok(!/\?\s*\(?\s*<LeadForm|&&\s*\(?\s*<LeadForm/.test(page), "and is never hidden behind a condition");
+  assert.ok(page.includes('href="#send"'), "a visitor can skip the questions");
+  // The other pages that take requests use the same form, unchanged.
+  assert.ok(read("app/(v2)/v2/contact/page.tsx").includes("<LeadForm"));
 });
 
-test("the spam trap still works for the new form, and a bad request is turned away by the same rules", async () => {
-  await sandbox({ RESEND_API_KEY: "re_test", OWNER_NOTIFY_EMAIL: "owner@example.com" }, async (sent) => {
-    const { POST } = await import("../app/api/crm/request/route");
-    const trapped = await POST(post(buildPayload(filled({ website: "http://spam.example" }), "winter"), "203.0.113.42"));
-    assert.equal(trapped.status, 200);
-    assert.equal(sent.length, 0, "a robot's request alerts nobody");
-    const bad = await POST(post(buildPayload(filled({ phone: "", email: "" }), "winter"), "203.0.113.42"));
-    assert.equal(bad.status, 400);
-    assert.deepEqual(await bad.json(), { error: "Please leave a phone number or an email so we can reach you", field: "phone" });
-    assert.equal(sent.length, 0);
-  });
+test("the new pages use nothing from the CRM and link to no customer hub, CRM quote or pay page", () => {
+  for (const file of CODE) {
+    const text = read(file);
+    for (const banned of ["lib/crm", "components/crm", "/api/crm", "crm-public"]) assert.ok(!text.includes(banned), `${file} must not use ${banned}`);
+    for (const m of text.matchAll(/href[=:]\s*\{?["'`](\/[^"'`#?]*)/g)) {
+      assert.ok(!/^\/(hub|q|pay|v|portal|crm|admin|crew)(\/|$)/.test(m[1]), `${file} must not link to ${m[1]}`);
+    }
+  }
+  for (const href of allFooterHrefs()) assert.ok(!/^\/(hub|q|pay|v|portal|crm|admin|crew)(\/|$)/.test(href), `footer must not link to ${href}`);
 });
 
 // ---- Photos ------------------------------------------------------------------
@@ -459,4 +415,32 @@ test("about: every sentence is the current About page's own", () => {
   for (const line of lines) assert.ok(source.includes(flat(line)), `not on the current About page: ${line.slice(0, 60)}`);
   const page = read("app/(v2)/v2/about/page.tsx");
   for (const href of ["/seasonal-planner", "/guides"]) assert.ok(page.includes(`href="${href}"`), `the About page keeps its link to ${href}`);
+});
+
+test("snow passes: the copied lists match the current page character for character, and its working parts are reused", () => {
+  const current = read("app/winter-packages/page.tsx");
+  const mine = read("lib/v2/winter-content.ts");
+  const block = (text: string, start: string) => {
+    const i = text.indexOf(start);
+    assert.ok(i >= 0, `${start} is in the file`);
+    return text.slice(i + start.length, text.indexOf("\n];", i));
+  };
+  const noIcons = (text: string) => text.replace(/\n\s*icon: \w+,/g, "");
+  assert.equal(block(mine, "export const WINTER_HOW_IT_WORKS = ["), noIcons(block(current, "const HOW_IT_WORKS = [")));
+  assert.equal(block(mine, "export const WINTER_PROOF = ["), block(current, "const PROOF = ["));
+  assert.equal(block(mine, "export const WINTER_FAQS = ["), block(current, "const WINTER_FAQS = ["));
+  const labels = [...block(current, "const TRUST_STRIP = [").matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...WINTER_TRUST_STRIP], labels);
+  assert.equal(WINTER_FAQS.length, 12);
+
+  // Prices and requests: the page must use the current page's own components, not copies.
+  const page = read("app/(v2)/v2/winter-packages/page.tsx");
+  for (const part of ["PackageSelector", "LeadForm", "OfferCountdown", "LiveFleetMapSection", "PortalShowcase", "EquipmentByTown"]) {
+    assert.ok(page.includes(`<${part}`), `the snow passes page renders the current ${part}`);
+  }
+  assert.ok(page.includes('form={<LeadForm id="quote-form" />}'), "the request form is the current one, with the current id");
+  assert.ok(!/\$\s?\d/.test(page) && !/\$\s?\d/.test(read("components/v2/SixReasons.tsx")), "no price is typed into the new page: prices come from the current picker");
+  // The search-engine markup is built the same way as on the current page.
+  const ld = (text: string) => flat(text.slice(text.indexOf('"@type": "Service"'), text.indexOf("];", text.indexOf('"@type": "FAQPage"'))));
+  assert.equal(ld(page), ld(current));
 });

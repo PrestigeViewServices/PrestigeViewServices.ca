@@ -7,13 +7,14 @@ import { HouseBuilder } from "@/components/v2/home/HouseBuilder";
 import { HouseScene } from "@/components/v2/home/HouseScene";
 import { SnowFall } from "@/components/v2/home/SnowFall";
 import { SitePhoto, type SitePhotoKey } from "@/components/v2/photos";
+import { SixReasons } from "@/components/v2/SixReasons";
 import { homeFaqs } from "@/lib/content/faq";
 import { serviceAreas } from "@/lib/content/service-areas";
 import { getSiteContent } from "@/lib/site-content";
 import { siteConfig } from "@/lib/site";
 import { UI_V2_COOKIE, previewSecret, verifyPreviewToken } from "@/lib/ui-v2";
 import { INSURED, VETERAN_DISCOUNT, VETERAN_LINE, telHref } from "@/lib/v2/brand";
-import { HOME_REASONS, HOME_SERVICE_GROUPS, VETERAN_CALLOUT } from "@/lib/v2/home-content";
+import { HOME_SERVICE_GROUPS, VETERAN_CALLOUT } from "@/lib/v2/home-content";
 import { seasonFor } from "@/lib/v2/season";
 
 /**
@@ -140,37 +141,7 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
       </Section>
 
       {/* 4. Why PVS. The current site's own six reasons, word for word. */}
-      <Section title="Built to be the #1 snow removal company in town. Here is why." intro="Anyone can say they are the best and the fastest. We would rather show you. Six things we do in Petawawa and Pembroke that you can check for yourself this winter.">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-12">
-          <ol className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
-            {HOME_REASONS.map((reason, i) => (
-              <li key={reason.title} className="flex gap-4">
-                <span aria-hidden className="mt-1 text-2xl font-extrabold leading-none text-pvs-sun">
-                  {i + 1}
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-pvs-text-strong">{reason.title}</h3>
-                  <p className="mt-1 text-pvs-text-muted">{reason.body}</p>
-                  {reason.link ? (
-                    <Link href={reason.link.href} className="mt-1 inline-flex min-h-12 items-center font-semibold text-pvs-sky underline underline-offset-4 hover:text-pvs-sky-soft">
-                      {reason.link.label}
-                    </Link>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ol>
-          <SitePhoto photo="tractorLineup" shape="aspect-[4/3] lg:aspect-[3/4]" focus="object-[50%_60%]" sizes="(min-width: 1024px) 352px, 100vw" />
-        </div>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <Button asChild variant="secondary">
-            <Link href="/winter-packages">See snow plans</Link>
-          </Button>
-          <Button asChild variant="ghost">
-            <Link href="/live-map">Watch the live map</Link>
-          </Button>
-        </div>
-      </Section>
+      <SixReasons />
 
       {/* 5. Services, each with a real photo. */}
       <Section title="One crew. Every season." intro="Snow in winter, lawns and exteriors the rest of the year, and the jobs in between.">
