@@ -4,6 +4,7 @@ import { recordNotification } from "@/lib/admin-notifications";
 import type { Actor } from "./activity";
 import { logCrm } from "./activity";
 import { clientName } from "./client-shared";
+import { crmOn } from "./enabled";
 import { money } from "./format";
 import { INVOICE_OPEN } from "./invoice-shared";
 import { recordPayment, recordRefund } from "./invoices";
@@ -203,7 +204,7 @@ export type EventResult = { handled: boolean; note: string };
 async function paymentArrived(db: Db, intentId: string, invoiceId: string, amount: number, currency: string, how: string, senders?: Senders): Promise<EventResult> {
   if (!intentId || !invoiceId) return { handled: false, note: "not one of our invoices" };
   if (currency !== "cad" || !Number.isInteger(amount) || amount <= 0) {
-    await recordNotification({ kind: "system", db, title: "A card payment needs a look", body: `Stripe reported a payment that could not be matched cleanly (${currency.toUpperCase()} ${amount}). Check it in Stripe.`, href: "/admin/crm/payments" });
+    await recordNotification({ kind: "system", db, title: "A card payment needs a look", body: `Stripe reported a payment that could not be matched cleanly (${currency.toUpperCase()} ${amount}). Check it in Stripe.`, href: crmOn() ? "/admin/crm/payments" : "/admin/notifications" });
     return { handled: false, note: "unexpected currency or amount" };
   }
   const inv = await db.crmInvoice.findUnique({ where: { id: invoiceId }, select: { id: true, number: true, status: true, customerId: true } });
@@ -212,7 +213,9 @@ async function paymentArrived(db: Db, intentId: string, invoiceId: string, amoun
   const target = inv.status === "void" ? null : inv.id;
   const r = await recordPayment(db, STRIPE_ACTOR, { customerId: inv.customerId, invoiceId: target, amountCents: amount, method: "card", reference: how, stripeId: intentId, note: target ? null : `Paid for void invoice #${inv.number}` }, { senders });
   if (r.duplicate) return { handled: true, note: "already recorded" };
-  await recordNotification({ kind: "system", db, title: `Invoice #${inv.number}: ${money(amount)} paid by card`, body: target ? "Recorded automatically." : "The invoice was void, so the money was kept as client credit. Refund it in Stripe if it should go back.", href: `/admin/crm/invoices/${inv.id}` });
+  // With the CRM off the invoice page is hidden, so the note itself says who paid.
+  const payer = crmOn() ? null : await db.customer.findUnique({ where: { id: inv.customerId }, select: { firstName: true, lastName: true, companyName: true } });
+  await recordNotification({ kind: "system", db, title: `Invoice #${inv.number}: ${money(amount)} paid by card${payer ? `, ${clientName(payer)}` : ""}`, body: target ? "Recorded automatically." : "The invoice was void, so the money was kept as client credit. Refund it in Stripe if it should go back.", href: crmOn() ? `/admin/crm/invoices/${inv.id}` : "/admin/notifications" });
   return { handled: true, note: "recorded" };
 }
 

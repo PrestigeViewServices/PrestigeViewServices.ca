@@ -1,3 +1,4 @@
+import "./fixtures/crm-on";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyInbound, DEFAULT_TEMPLATES, MERGE_FIELDS, reminderDue, ruleFor, smsParts, TEMPLATE_KINDS, unknownFields, visitStart } from "../lib/crm/message-shared";

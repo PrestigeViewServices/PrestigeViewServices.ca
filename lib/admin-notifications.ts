@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { crmOn, isCrmPath } from "./crm/enabled";
 import { getDb } from "./db";
 
 /**
@@ -102,6 +103,18 @@ export const KIND_META: Record<
 
 export function kindMeta(kind: string) {
   return KIND_META[(kind as NotificationKind) in KIND_META ? (kind as NotificationKind) : "system"];
+}
+
+/** The feed itself: where a notification points when it has no page of its own. */
+export const NOTIFICATIONS_PATH = "/admin/notifications";
+
+/**
+ * Where a notification opens. An older one can point at a CRM page; while the
+ * CRM is switched off that page is hidden, so it opens the feed instead.
+ */
+export function notificationHref(n: { kind: string; href: string | null }): string {
+  if (!crmOn() && isCrmPath(n.href)) return NOTIFICATIONS_PATH;
+  return n.href ?? kindMeta(n.kind).href;
 }
 
 /**

@@ -1,3 +1,4 @@
+import "./fixtures/crm-on";
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";

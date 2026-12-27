@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
-import { getCrmActor } from "@/lib/crm/access";
+import { crmApiOff, getCrmActor } from "@/lib/crm/access";
 import { cancelJobberImport, jobberImportStatus, startJobberImport, stepJobberImport } from "@/lib/crm/jobber-import";
 
 export const runtime = "nodejs";
@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const actor = await getCrmActor();
   if (!actor) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
+  const off = crmApiOff();
+  if (off) return off;
   if (actor.kind !== "owner") return NextResponse.json({ error: "Only an owner sign-in can run the import." }, { status: 403 });
   const db = getDb();
   if (!db) return NextResponse.json({ error: "The database is not configured." }, { status: 503 });

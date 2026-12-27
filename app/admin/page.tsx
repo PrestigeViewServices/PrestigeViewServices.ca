@@ -26,7 +26,7 @@ import type { Division, LeadSource, LeadStatus } from "@prisma/client";
 import { getDb, isDbReady, missingDbEnvVars } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { notificationsConfigured } from "@/lib/notify";
-import { kindMeta } from "@/lib/admin-notifications";
+import { kindMeta, notificationHref } from "@/lib/admin-notifications";
 import { NotConfigured } from "@/components/admin/not-configured";
 import { NotifyTestButton } from "@/components/admin/notify-test-button";
 import {
@@ -1239,7 +1239,7 @@ export default async function AdminHomePage() {
                       {meta.label}
                     </Badge>
                     <Link
-                      href={n.href ?? meta.href}
+                      href={notificationHref(n)}
                       className="min-w-0 flex-1 truncate text-[13px] text-slate-200 hover:underline"
                     >
                       {n.title}

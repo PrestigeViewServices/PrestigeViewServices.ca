@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { recordNotification } from "@/lib/admin-notifications";
 import { logCrm, type Actor } from "./activity";
 import { clientName } from "./client-shared";
+import { crmOn } from "./enabled";
 import { deliverDue, queueMessage, type Senders } from "./messaging";
 import { classifyInbound, preview, replyInputSchema, type InboundIntent } from "./message-shared";
 import { normalizePhone, phoneDigits } from "./phone";
@@ -105,6 +106,16 @@ async function remindedVisit(db: Db, customerId: string, today: string) {
 }
 
 /**
+ * With the CRM switched off its inbox is hidden, so a text from a client goes
+ * on the owner's Notifications page instead, with who and what number. The
+ * owner is told; nothing goes back to the client.
+ */
+async function tellOwnerOfText(db: Db, phone: string, customerId: string | null, body: string): Promise<void> {
+  const c = customerId ? await db.customer.findUnique({ where: { id: customerId }, select: { firstName: true, lastName: true, companyName: true } }) : null;
+  await recordNotification({ kind: "system", db, title: `Text from ${c ? `${clientName(c)}, ${phone}` : phone}`, body: `${body}\n\nNo answer was sent. Call or text them from your own phone.`, href: "/admin/notifications" });
+}
+
+/**
  * Take in one text from a client. Safe to call twice with the same message:
  * the provider's id is unique, so a repeat changes nothing.
  */
@@ -159,7 +170,8 @@ export async function handleInboundSms(
     await logCrm(db, client, { entityType: "CrmVisit", entityId: target.id }, confirm ? "client_confirmed" : "client_reschedule", confirm ? `Client confirmed the visit on ${when} by text` : `Client asked by text to reschedule the visit on ${when}`);
     await note(confirm ? `Confirmed the visit on ${when} (job #${target.job.number}).` : `Asked to reschedule the visit on ${when} (job #${target.job.number}). Call or text them with a new time, then move the visit.`);
     await touchThread(db, threadId, { direction: "in", text: body, unread: !confirm, reopen: true, ...(confirm ? {} : { flag: "reschedule" }) });
-    if (!confirm) {
+    if (!crmOn()) await tellOwnerOfText(db, e164, customerId, body);
+    else if (!confirm) {
       await recordNotification({ kind: "system", db, title: `${target.customer.firstName} asked to reschedule ${when}`, body: `${target.title}. Reply in the CRM inbox, then move the visit.`, href: `/admin/crm/inbox/${threadId}` });
     }
     // A short thank-you, through the outbox like every other message.
@@ -176,6 +188,7 @@ export async function handleInboundSms(
   }
 
   await touchThread(db, threadId, { direction: "in", text: body, unread: true, reopen: true });
+  if (!crmOn()) await tellOwnerOfText(db, e164, customerId, body);
   return { duplicate: false, intent: "message", threadId, customerId, visitId };
 }
 

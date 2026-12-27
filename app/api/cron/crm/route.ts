@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { SYSTEM_ACTOR } from "@/lib/crm/activity";
 import { runInstallments, runOverdueReminders } from "@/lib/crm/invoices";
 import { runDispatchSync } from "@/lib/crm/dispatch-tasks";
+import { crmOn } from "@/lib/crm/enabled";
 import { cronJobberImport } from "@/lib/crm/jobber-import";
 import { extendRecurringJobs } from "@/lib/crm/jobs";
 import { deliverDue } from "@/lib/crm/messaging";
@@ -35,6 +36,13 @@ export const dynamic = "force-dynamic";
  *   3. Refresh the copy of Jobber's data, once the first import has been run
  *      by hand.
  *
+ * While the CRM is switched off (lib/crm/enabled.ts) only step 3 runs. It
+ * reads Jobber and writes nothing back. Two things outside the CRM's own
+ * screens rely on the client list it keeps: the Prestige Club referral check
+ * (is this friend already a customer?) and the private customer pages, where
+ * an invoice paid in Jobber must stop showing as owing. See
+ * docs/decisions/crm-removal.md.
+ *
  * Each step is reported on its own, so one failing never hides the others.
  * Vercel calls this with `Authorization: Bearer ${CRON_SECRET}`.
  */
@@ -51,6 +59,16 @@ export async function GET(req: NextRequest) {
       return { failed: String(err).slice(0, 200) };
     }
   };
+  const copyJobber = () =>
+    step(async () => {
+      const status = await cronJobberImport(db, 200_000);
+      return { label: status.label, percent: status.percent, counts: status.state?.counts ?? null };
+    });
+  if (!crmOn()) {
+    const jobber = await copyJobber();
+    const broke = "failed" in jobber;
+    return NextResponse.json({ ok: !broke, crm: "off", jobber }, { status: broke ? 500 : 200 });
+  }
   // Messages first: they are quick, and the import can use up the rest of the time.
   const followUps = await step(() => runQuoteFollowUps(db));
   const reminders = await step(() => runVisitReminders(db));
@@ -60,10 +78,7 @@ export async function GET(req: NextRequest) {
   const quickbooks = await step(() => syncQbo(db, { limit: 40 }));
   const visits = await step(() => extendRecurringJobs(db, SYSTEM_ACTOR));
   const dispatch = await step(() => runDispatchSync(db));
-  const jobber = await step(async () => {
-    const status = await cronJobberImport(db, 200_000);
-    return { label: status.label, percent: status.percent, counts: status.state?.counts ?? null };
-  });
+  const jobber = await copyJobber();
   // A step failed only when it threw (a string). The outbox also reports a COUNT called "failed", which is not that.
   const failed = [followUps, reminders, overdue, outbox, installments, quickbooks, visits, dispatch, jobber].some((r) => !!r && typeof r === "object" && typeof (r as { failed?: unknown }).failed === "string");
   return NextResponse.json({ ok: !failed, followUps, reminders, overdue, outbox, installments, quickbooks, visits, dispatch, jobber }, { status: failed ? 500 : 200 });

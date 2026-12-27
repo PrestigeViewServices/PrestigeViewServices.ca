@@ -4,7 +4,7 @@ import type { PublicRequestInput } from "./quote-shared";
 export type { PublicRequestInput };
 
 /**
- * The owner alert for a website request that could NOT be saved to the CRM
+ * The owner alert for a website request that could NOT be saved
  * (database down or not set up). It carries the whole request, because this
  * message is then the only copy of the lead: the subject says so, and the
  * text leads with how to reach the person.
@@ -21,7 +21,7 @@ export function unsavedLeadNotice(input: PublicRequestInput, why: string): Owner
     kind: "lead",
     subject: `NOT SAVED, call them: website request from ${name}`,
     text: [
-      "This request came in on the website but could NOT be saved to the CRM.",
+      "This request came in on the website but could NOT be saved.",
       "This message is the only copy. Call or write to them, then add the request by hand.",
       "",
       `Name: ${name}`,
