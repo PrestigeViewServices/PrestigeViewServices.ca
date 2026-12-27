@@ -87,3 +87,15 @@ test("a cropped photo asks for a proportionally larger file", async () => {
   assert.equal(scaleSizes("100vw", 1), "100vw");
   assert.equal(scaleSizes("calc(100vw - 2rem)", 2), "calc(100vw - 2rem)");
 });
+
+test("very dense screens are asked for a 2x file, not a 3x one", async () => {
+  const { capDensity, scaleSizes, sizesForWidth } = await import("../lib/photos/image");
+  assert.equal(
+    capDensity("(min-width: 1024px) 60vw, 100vw"),
+    "(min-resolution: 2.5dppx) and (min-width: 1024px) 40vw, (min-resolution: 2.5dppx) 66vw, (min-width: 1024px) 60vw, 100vw"
+  );
+  assert.equal(sizesForWidth(390.4), "(min-resolution: 2.5dppx) 260px, 390px");
+  assert.equal(capDensity("calc(100vw - 2rem)"), "calc(100vw - 2rem)");
+  // A cropped photo scales every length, the dense twins too.
+  assert.equal(scaleSizes(capDensity("90vw"), 1.5), "(min-resolution: 2.5dppx) 90vw, 135vw");
+});

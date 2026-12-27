@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { capDensity } from "@/lib/photos/image";
 import {
   PAIRS,
   PHOTOS,
@@ -48,7 +49,11 @@ function PlainList<T>({ items, getKey, renderItem, as: Tag = "ul", className, it
 
 type Filter = "all" | "team" | PhotoService;
 const PAGE = 24;
-const TILE_SIZES = "(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw";
+// What the grid really gives a tile: four across (267 px at full width),
+// three across from 640 px, two across on a phone.
+const TILE_SIZES = capDensity("(min-width: 1152px) 267px, (min-width: 1024px) 25vw, (min-width: 640px) 31vw, 44vw");
+// A pair: half the 1152 px column on a desktop, the screen less its padding below that.
+const PAIR_SIZES = capDensity("(min-width: 1152px) 536px, (min-width: 1024px) 47vw, 92vw");
 
 const FILTERS: readonly { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
@@ -189,7 +194,7 @@ export function OurWorkGallery({
                   service={service}
                   serviceLabel={serviceLabel(service)}
                   priority={i === 0}
-                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  sizes={PAIR_SIZES}
                   onOpenPhoto={viewer.openPhoto}
                 />
               );

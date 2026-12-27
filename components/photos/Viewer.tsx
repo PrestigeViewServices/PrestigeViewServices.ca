@@ -28,13 +28,13 @@ import {
   type Tap,
   type Transform,
 } from "@/lib/photos/gesture";
+import { sizesForWidth } from "@/lib/photos/image";
 import { PHOTO_SERVICES, type Photo } from "@/lib/photos/manifest";
 import { PhotoCta } from "./PhotoCta";
 import { BUTTON_QUIET, TEXT_BODY, TEXT_STRONG } from "./ui";
 
-const VIEWER_SIZES = "100vw";
-/** A zoomed photo asks for a larger file so it stays sharp. */
-const ZOOMED_SIZES = "200vw";
+/** A zoomed photo asks for a file this many times wider, so it stays sharp. */
+const ZOOMED_FILE_SCALE = 2;
 
 // ---------------------------------------------------------------------------
 // usePhotoViewer: which photo is open, kept in step with the address bar.
@@ -156,6 +156,7 @@ export function Viewer({ photos, index, onIndexChange, getTrigger, hideCta }: Vi
   const open = index !== null && index >= 0 && index < photos.length;
   const photo = open ? photos[index] : null;
   const lastShown = useRef<Photo | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   if (photo) lastShown.current = photo;
 
   return (
@@ -171,11 +172,18 @@ export function Viewer({ photos, index, onIndexChange, getTrigger, hideCta }: Vi
           data-ui="v2"
           data-photo-viewer=""
           aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            // Still the element that opened the viewer: focus has not moved yet.
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
           onCloseAutoFocus={(event) => {
-            const trigger = lastShown.current ? getTrigger?.(lastShown.current) : null;
-            if (trigger) {
+            // Back to the photo last shown; if it has no button on the page,
+            // back to whatever opened the viewer.
+            const shown = lastShown.current ? getTrigger?.(lastShown.current) : null;
+            const target = shown ?? (opener.current?.isConnected ? opener.current : null);
+            if (target) {
               event.preventDefault();
-              trigger.focus();
+              target.focus();
             }
           }}
           className={cn(
@@ -248,13 +256,15 @@ function ViewerBody({
   useEffect(() => {
     for (const i of neighbourIndexes(index, count)) {
       const next = photos[i];
-      const { props } = getImageProps({ src: next.src, alt: "", width: next.width, height: next.height, sizes: VIEWER_SIZES });
+      const width = fitContain(next, viewport).width;
+      if (width <= 0) continue;
+      const { props } = getImageProps({ src: next.src, alt: "", width: next.width, height: next.height, sizes: sizesForWidth(width) });
       const img = new window.Image();
       if (props.sizes) img.sizes = props.sizes;
       if (props.srcSet) img.srcset = props.srcSet;
       img.src = props.src;
     }
-  }, [index, count, photos]);
+  }, [index, count, photos, viewport]);
 
   const go = useCallback(
     (delta: number) => {
@@ -473,16 +483,19 @@ function ViewerBody({
             transition: still ? "none" : "transform 200ms cubic-bezier(0.2, 0, 0, 1)",
           }}
         >
-          <Image
-            key={photo.id}
-            src={photo.src}
-            alt={photo.alt}
-            fill
-            priority
-            sizes={zoomed ? ZOOMED_SIZES : VIEWER_SIZES}
-            draggable={false}
-            className="pointer-events-none object-contain"
-          />
+          {fitted.width > 0 ? (
+            // Asked for at the width it is really shown at, once the stage is measured.
+            <Image
+              key={photo.id}
+              src={photo.src}
+              alt={photo.alt}
+              fill
+              priority
+              sizes={sizesForWidth(fitted.width * (zoomed ? ZOOMED_FILE_SCALE : 1))}
+              draggable={false}
+              className="pointer-events-none object-contain"
+            />
+          ) : null}
         </div>
       </div>
 

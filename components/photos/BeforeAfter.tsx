@@ -6,7 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsLeftRight, ChevronsU
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { dragIntent, fractionAlong, sliderKeyValue, sliderValueText } from "@/lib/photos/gesture";
-import { scaleSizes } from "@/lib/photos/image";
+import { capDensity, scaleSizes } from "@/lib/photos/image";
 import {
   pairPhotos,
   type CropBox,
@@ -31,7 +31,13 @@ import { BUTTON_QUIET, CHIP, FOCUS, SURFACE, TEXT_MUTED } from "./ui";
 /** How long a reveal takes to play, in seconds. See docs/decisions/site-photos.md. */
 const REVEAL_SECONDS = 0.9;
 const EASE_IN_OUT = [0.4, 0, 0.2, 1] as const;
-const DEFAULT_SIZES = "(min-width: 1024px) 60vw, 100vw";
+const DEFAULT_SIZES = capDensity("(min-width: 1024px) 60vw, 100vw");
+/**
+ * A cropped before photo is laid out larger than its frame, so it needs a
+ * larger file. Held a little under the true scale so a phone stays on the
+ * 1200 px file and does not jump to the 1920 px one.
+ */
+const MAX_CROP_SCALE = 1.45;
 
 /** Where each photo sits on screen, per variant: [first chip, second chip]. */
 const LEGEND: Record<RevealVariant, readonly ["Before" | "After", "Before" | "After"]> = {
@@ -96,20 +102,43 @@ export function RevealFrame({ variant = "slider", aspectRatio, before, after, la
     }
   }, [plays, reducedMotion, stop]);
 
-  // Play once, the first time most of the frame is on screen.
+  // The Replay button is only for people who see the wipe. Decided after the
+  // first paint, so the server and the browser render the same thing.
+  const [canReplay, setCanReplay] = useState(false);
+  useEffect(() => setCanReplay(plays && reducedMotion === false), [plays, reducedMotion]);
+
+  // Play once, the first time most of the frame is on screen and its photos
+  // have arrived (a wipe between two empty boxes shows nothing).
   useEffect(() => {
     const el = frameRef.current;
     if (!plays || reducedMotion !== false || !el || typeof IntersectionObserver === "undefined") return;
+    let cancelled = false;
+    const start = () => {
+      if (!cancelled && !touched.current) play();
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        if (!touched.current) play();
+        const waiting = [...el.querySelectorAll("img")].filter((img) => !img.complete);
+        if (waiting.length === 0) return start();
+        let left = waiting.length;
+        const done = () => {
+          left -= 1;
+          if (left === 0) start();
+        };
+        for (const img of waiting) {
+          img.addEventListener("load", done, { once: true });
+          img.addEventListener("error", done, { once: true });
+        }
       },
       { threshold: 0.6 }
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
   }, [plays, reducedMotion, play]);
 
   useEffect(() => stop, [stop]);
@@ -248,7 +277,7 @@ export function RevealFrame({ variant = "slider", aspectRatio, before, after, la
           <FirstArrow aria-hidden className="h-4 w-4" />
           {first}
         </span>
-        {plays && reducedMotion === false ? (
+        {canReplay ? (
           <button type="button" onClick={play} className={cn(BUTTON_QUIET, "px-3 text-sm")}>
             <RotateCcw aria-hidden className="h-4 w-4" />
             Replay
@@ -324,7 +353,7 @@ export function BeforeAfter({
                 src={before.src}
                 alt={before.alt}
                 fill
-                sizes={scaleSizes(sizes, 1 / crop.w)}
+                sizes={scaleSizes(sizes, Math.min(1 / crop.w, MAX_CROP_SCALE))}
                 priority={priority}
                 draggable={false}
                 className="object-cover"
@@ -351,6 +380,9 @@ export function BeforeAfter({
 // like a trick. Two photos next to each other, each with its word.
 // ---------------------------------------------------------------------------
 
+/** Each half is about half the frame: half the screen on a phone. */
+const HALF_SIZES = capDensity("(min-width: 1024px) 30vw, 46vw");
+
 export type PairSideBySideProps = {
   before: Photo;
   after: Photo;
@@ -367,7 +399,7 @@ export function PairSideBySide({
   before,
   after,
   caption,
-  sizes = "(min-width: 1024px) 30vw, (min-width: 480px) 50vw, 100vw",
+  sizes = HALF_SIZES,
   priority = false,
   onOpenPhoto,
   cta,
@@ -400,7 +432,7 @@ export function PairSideBySide({
   };
   return (
     <figure className={cn("w-full", className)}>
-      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3">
         {half(before, "Before")}
         {half(after, "After")}
       </div>
@@ -425,6 +457,7 @@ export type PairViewProps = {
   service?: PhotoService;
   serviceLabel?: string;
   priority?: boolean;
+  /** The width of the whole pair on your page. A side by side pair halves it itself. */
   sizes?: string;
   onOpenPhoto?: (photo: Photo) => void;
   /** Leave the "Get this done at my home" button out. */
@@ -458,6 +491,7 @@ export function PairView({ pair, service, serviceLabel, priority, sizes, onOpenP
       after={after}
       caption={pair.caption}
       priority={priority}
+      sizes={sizes ? scaleSizes(sizes, 0.5) : undefined}
       onOpenPhoto={onOpenPhoto}
       cta={cta}
       className={className}
