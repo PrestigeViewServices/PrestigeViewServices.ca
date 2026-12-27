@@ -5,7 +5,7 @@ import "@/styles/pvs-v2.css";
 import { Footer } from "@/components/v2/Footer";
 import { Header } from "@/components/v2/Header";
 import { PreviewBadge } from "@/components/v2/PreviewBadge";
-import { v2Robots } from "@/lib/ui-v2";
+import { v2LayoutMetadata } from "@/lib/ui-v2";
 
 /**
  * The shell of the new design (ui_v2). Every page under app/(v2)/v2 renders
@@ -21,9 +21,7 @@ import { v2Robots } from "@/lib/ui-v2";
  * Static on purpose: nothing here reads cookies or headers, so every new
  * page can be prerendered. The Preview badge works in the browser.
  */
-export const metadata: Metadata = {
-  robots: v2Robots(),
-};
+export const metadata: Metadata = v2LayoutMetadata();
 
 export default function V2Layout({ children }: { children: React.ReactNode }) {
   return (
