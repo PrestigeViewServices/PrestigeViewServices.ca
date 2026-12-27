@@ -332,3 +332,15 @@ export function v2Robots(
 ): { index: boolean; follow: boolean } | undefined {
   return switchOn ? undefined : { index: false, follow: false };
 }
+
+/**
+ * The metadata of the new pages' layout. Off: `robots` noindex. On: NO
+ * `robots` key at all, so the root layout's "index, follow" is inherited
+ * (a key set to undefined would erase it instead).
+ */
+export function v2LayoutMetadata(
+  switchOn: boolean = isUiV2SwitchOn()
+): { robots?: { index: boolean; follow: boolean } } {
+  const robots = v2Robots(switchOn);
+  return robots ? { robots } : {};
+}
