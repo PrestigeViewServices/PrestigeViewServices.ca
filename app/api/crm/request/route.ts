@@ -2,11 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { notifyOwner } from "@/lib/notify";
 import { clientIp, rateLimit, tooMany } from "@/lib/rate-limit";
+import { crmOn } from "@/lib/crm/enabled";
 import { siteOrigin } from "@/lib/crm/links";
 import { publicRequestSchema } from "@/lib/crm/quote-shared";
 import { intakePublicRequest } from "@/lib/crm/requests";
 import { unsavedLeadNotice, type PublicRequestInput } from "@/lib/crm/unsaved-lead";
 import { REF_COOKIE, normalizeCode } from "@/lib/referrals";
+import { saveRequestAsLead } from "@/lib/website-lead";
 
 export const runtime = "nodejs";
 
@@ -14,6 +16,10 @@ export const runtime = "nodejs";
  * The website's own request form. Creates (or finds) the client, adds the
  * property and files a CRM request, then alerts the owner. Spam defences:
  * a rate limit per address and a honeypot field no person can see.
+ *
+ * With the CRM switched off the site shows the Aurora form instead, but a
+ * page left open, or a saved copy, can still post here. That request goes
+ * to the Leads Inbox, and the owner is alerted the same way.
  */
 export async function POST(req: NextRequest) {
   const limited = await rateLimit("crm-request", clientIp(req), 5, 600);
@@ -39,21 +45,23 @@ export async function POST(req: NextRequest) {
   if (!db) return await unsaved(input, "the database is not set up");
 
   try {
-    const made = await intakePublicRequest(db, input);
+    const made = crmOn() ? await intakePublicRequest(db, input) : null;
+    const lead = made ? null : await saveRequestAsLead(db, input);
+    const label = made ? `New request #${made.number}` : "New website request";
     const name = [input.firstName, input.lastName].filter(Boolean).join(" ");
     const where = [input.streetAddress, input.city].filter(Boolean).join(", ");
     await notifyOwner({
       kind: "lead",
-      subject: `New request #${made.number}: ${name}${made.isNewClient ? " (new)" : " (existing client)"}`,
+      subject: `${label}: ${name}${!made ? "" : made.isNewClient ? " (new)" : " (existing client)"}`,
       text: [
         `${name} asked for: ${input.services.join(", ") || "not specified"}`,
         where ? `Where: ${where}` : null,
         input.phone ? `Phone: ${input.phone}${input.smsOk ? " (texts OK)" : ""}` : null,
         input.email ? `Email: ${input.email}` : null,
         input.details ? `\n${input.details}` : null,
-        `\nOpen it:\n${siteOrigin()}/admin/crm/requests/${made.requestId}`,
+        `\nOpen it:\n${lead ? lead.link : `${siteOrigin()}/admin/crm/requests/${made?.requestId}`}`,
       ].filter(Boolean).join("\n"),
-      sms: `PVS: new request #${made.number} from ${name}${input.services.length ? ` (${input.services.slice(0, 2).join(", ")})` : ""}.`,
+      sms: `PVS: ${made ? `new request #${made.number}` : "new website request"} from ${name}${input.services.length ? ` (${input.services.slice(0, 2).join(", ")})` : ""}.`,
       replyTo: input.email || undefined,
     }).catch(() => {});
     return NextResponse.json({ ok: true });

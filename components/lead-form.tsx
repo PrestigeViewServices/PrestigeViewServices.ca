@@ -1,6 +1,7 @@
 import { AuroraLeadForm } from "@/components/AuroraLeadForm";
 import { CrmRequestForm } from "@/components/crm-public/request-form";
 import { getDb } from "@/lib/db";
+import { crmOn } from "@/lib/crm/enabled";
 import { moduleSource } from "@/lib/crm/settings";
 
 /**
@@ -9,13 +10,16 @@ import { moduleSource } from "@/lib/crm/settings";
  * owner switches Requests to the CRM it becomes the site's own form, which
  * files straight into CRM Requests.
  *
+ * With the CRM switched off (lib/crm/enabled.ts) it is always the Aurora
+ * form, whatever the saved setting says, and the database is not asked.
+ *
  * Reads fail safe: no database, or any error, means the Aurora form.
  * Flipping the switch revalidates every public page (see setModuleSourceAction).
  */
 export async function LeadForm({ id = "quote-form", eager = false, className }: { id?: string; eager?: boolean; className?: string }) {
   let onCrm = false;
   try {
-    const db = getDb();
+    const db = crmOn() ? getDb() : null;
     onCrm = !!db && (await moduleSource(db, "requests")) === "crm";
   } catch {
     onCrm = false;
