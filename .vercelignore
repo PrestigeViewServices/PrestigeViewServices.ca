@@ -6,7 +6,7 @@
 # Local raw shoots / working photo library (~400 MB)
 # Final, optimized photos live in public/images/
 # ---------------------------------------------------------------------------
-Photos/
+/Photos/
 
 # ---------------------------------------------------------------------------
 # Stray camera video files left at the project root (~180 MB)
