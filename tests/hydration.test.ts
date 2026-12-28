@@ -46,3 +46,12 @@ test("no component decides what to render from Framer's own reduced motion hook"
   }
   assert.deepEqual(offenders, [], "use useHydratedReducedMotion instead");
 });
+
+test("nothing sits straight between <main> and the page: PageSlot takes the pause while scripts load", () => {
+  const layout = readFileSync(path.join(root, "app/layout.tsx"), "utf8");
+  assert.match(layout, /<PageSlot>\{children\}<\/PageSlot>/, "see components/page-slot.tsx (React error 418)");
+  assert.equal(layout.match(/\{children\}/g)?.length, 1);
+  assert.match(readFileSync(path.join(root, "components/page-slot.tsx"), "utf8"), /^"use client";/, "only a browser component can take the pause");
+  // Only a folder with its own error page has the fault, and only the root has one. A second one needs the same care.
+  assert.deepEqual(walk("app").filter((f) => /(^|\/)error\.tsx$/.test(f)), ["app/error.tsx"]);
+});
