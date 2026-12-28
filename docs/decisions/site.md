@@ -12,10 +12,13 @@ Everything here is a private preview: every new page is switched OFF (`ready: fa
 | `/services` | `app/(v2)/v2/services/page.tsx` | Every service, in three groups |
 | `/services/<service>` | `app/(v2)/v2/services/[slug]/page.tsx` | All 19 service pages: the current page's words, search markup unchanged, with photos that open and true before and afters |
 | `/contact` | `app/(v2)/v2/contact/page.tsx` | Uses the current callback form unchanged |
-| `/service-areas` | `app/(v2)/v2/service-areas/page.tsx` | List only. Each town page is still the current design |
+| `/service-areas` | `app/(v2)/v2/service-areas/page.tsx` | The list of towns |
+| `/service-areas/<town>` | `app/(v2)/v2/service-areas/[area]/page.tsx` | All 9 town pages. See "Town pages" below |
+| `/services/<service>/<town>` | `app/(v2)/v2/services/[slug]/[area]/page.tsx` | All 150 service-in-a-town pages. See "Town pages" below |
 | `/faq` | `app/(v2)/v2/faq/page.tsx` | Same questions, same search markup |
 | `/about` | `app/(v2)/v2/about/page.tsx` | The current About page's own words, with photos from the cleared list |
 | `/our-work` | `app/(v2)/v2/our-work/page.tsx` | The photo system's gallery. See `docs/decisions/site-photos.md` |
+| `/our-work/<category>` | `app/(v2)/v2/our-work/[category]/page.tsx` | All 9 galleries: the cleared photos of that service, true before and afters first |
 | `/winter-packages` | `app/(v2)/v2/winter-packages/page.tsx` | New frame and photos around the current plan picker, request form, countdown, live map and portal preview, all unchanged |
 
 Every new page imports its title, description, canonical address and Open Graph from the current page file, so they cannot drift. `tests/v2-site.test.ts` proves they are identical.
@@ -109,16 +112,32 @@ Those reused parts still wear the current design, so the page mixes the two look
 
 ## Service pages
 
-- Each of the 19 services has its own line in `lib/ui-v2.ts`. A single "/services/*" line would also have taken over the service-in-a-town pages below them, which are not rebuilt.
+- Each of the 19 services has its own line in `lib/ui-v2.ts`, so each can be switched on alone.
 - The page list, title, description, canonical address and Open Graph are the current page's own functions. The search markup is the same lines (a test compares them). The current page prints its questions markup twice; the new one prints it once.
 - The snow pages keep the current equipment, live map and portal parts, unchanged.
 
+## Town pages
+
+Three groups, 168 addresses: 9 towns, 9 galleries, 150 service-in-a-town pages. `tests/v2-towns.test.ts` renders every one, current and new, and compares them.
+
+- Title, description, canonical address, Open Graph and structured data are the same at every address. No link of the current page is lost.
+- In `lib/ui-v2.ts` the towns and galleries have one "/*" line each. The service-in-a-town pages have one "/*" line per service. A single "/services/*" line would also cover the 19 service pages, so switching on the town pages would switch those on too.
+- The words come from the current content files. Nothing was written for a town.
+- Photos are not sorted by town, and the pages say so.
+
+### Pages that need real local words
+
+These are short on purpose. Filling them with general text would make them the same page nine times.
+
+- Town pages with no local notes and no questions: Cobden, Arnprior, Eganville.
+- 106 of the 150 service-in-a-town pages have no words of their own for the town. That is every service in those three towns, and in the other six every service except window cleaning, gutter cleaning, pressure washing, house washing, lawn mowing, hedge trimming and landscaping (plus snow removal in Petawawa and Pembroke).
+
+What helps most, per town: which streets or areas you really work in, what is different about the houses and yards there, one job done there with a photo, and one question people there ask.
+
 ## Not done, and why
 
-- `/services/<service>/<town>`: about 470 lines of their own, with search markup per service and town. Their links open the current design.
-- `/our-work/<category>`: "View full gallery" on a service page opens the current design's gallery.
+
 - The two video clips on the current window cleaning page are left off the new one. They are stored on another service and could not be opened from here to look at, and nothing goes on a new page unseen.
-- Until those are built, the look changes between pages during the preview.
 - Reviews: no reviews are stored in the site's code, so none are shown. The home page links to the Google reviews page and to `/reviews`.
 
 ## CONFIRM (the owner decides)

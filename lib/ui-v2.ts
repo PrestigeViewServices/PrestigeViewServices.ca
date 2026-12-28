@@ -69,8 +69,8 @@ export const V2_TWINS: Record<string, V2Twin> = {
   "/": { to: "/v2", ready: false },
   "/quote": { to: "/v2/quote", ready: false },
   "/services": { to: "/v2/services", ready: false },
-  // One line per service, not "/services/*": that would also cover the
-  // service-in-a-town pages below them, which are still the current design.
+  // One line per service, not "/services/*", so each can be switched on alone.
+  // The service-in-a-town pages below them have their own lines further down.
   // tests/v2-site.test.ts checks this list against lib/content/services.ts.
   "/services/lawn-mowing": { to: "/v2/services/lawn-mowing", ready: false },
   "/services/landscaping-services": { to: "/v2/services/landscaping-services", ready: false },
@@ -93,10 +93,34 @@ export const V2_TWINS: Record<string, V2Twin> = {
   "/services/walkway-clearing": { to: "/v2/services/walkway-clearing", ready: false },
   "/contact": { to: "/v2/contact", ready: false },
   "/service-areas": { to: "/v2/service-areas", ready: false },
+  "/service-areas/*": { to: "/v2/service-areas/*", ready: false },
   "/faq": { to: "/v2/faq", ready: false },
   "/about": { to: "/v2/about", ready: false },
   "/winter-packages": { to: "/v2/winter-packages", ready: false },
   "/our-work": { to: "/v2/our-work", ready: false },
+  "/our-work/*": { to: "/v2/our-work/*", ready: false },
+  // A service in a town ("/services/window-cleaning/petawawa"): one "/*" line per
+  // service. A single "/services/*" would also cover the 19 service pages above,
+  // so switching the town pages on would switch those on too.
+  "/services/lawn-mowing/*": { to: "/v2/services/lawn-mowing/*", ready: false },
+  "/services/landscaping-services/*": { to: "/v2/services/landscaping-services/*", ready: false },
+  "/services/hedge-trimming/*": { to: "/v2/services/hedge-trimming/*", ready: false },
+  "/services/spring-cleanup/*": { to: "/v2/services/spring-cleanup/*", ready: false },
+  "/services/fall-cleanup/*": { to: "/v2/services/fall-cleanup/*", ready: false },
+  "/services/aeration/*": { to: "/v2/services/aeration/*", ready: false },
+  "/services/dethatching/*": { to: "/v2/services/dethatching/*", ready: false },
+  "/services/overseeding/*": { to: "/v2/services/overseeding/*", ready: false },
+  "/services/property-maintenance/*": { to: "/v2/services/property-maintenance/*", ready: false },
+  "/services/window-cleaning/*": { to: "/v2/services/window-cleaning/*", ready: false },
+  "/services/gutter-cleaning/*": { to: "/v2/services/gutter-cleaning/*", ready: false },
+  "/services/pressure-washing/*": { to: "/v2/services/pressure-washing/*", ready: false },
+  "/services/house-washing/*": { to: "/v2/services/house-washing/*", ready: false },
+  "/services/property-touch-ups/*": { to: "/v2/services/property-touch-ups/*", ready: false },
+  "/services/junk-removal/*": { to: "/v2/services/junk-removal/*", ready: false },
+  "/services/property-cleanouts/*": { to: "/v2/services/property-cleanouts/*", ready: false },
+  "/services/snow-removal/*": { to: "/v2/services/snow-removal/*", ready: false },
+  "/services/seasonal-snow-contract/*": { to: "/v2/services/seasonal-snow-contract/*", ready: false },
+  "/services/walkway-clearing/*": { to: "/v2/services/walkway-clearing/*", ready: false },
 };
 
 /** "/quote/" and "/quote" are the same page; "/" stays "/". */

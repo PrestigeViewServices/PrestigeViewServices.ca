@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   UI_V2_COOKIE,
@@ -295,6 +295,19 @@ async function isBuiltBySlugPage(rel: string): Promise<boolean> {
   return (page.generateStaticParams?.() ?? []).some((p) => p.slug === rel.slice(cut + 1));
 }
 
+/**
+ * "/v2/services/lawn-mowing/*": the page that answers the addresses below it.
+ * Folders are looked up by name, or through a [folder] built for any name.
+ */
+function hasPageBelow(rel: string): boolean {
+  let dirs = [join(process.cwd(), "app/(v2)")];
+  const slots = (dir: string) => readdirSync(dir).filter((n) => /^\[[A-Za-z]+\]$/.test(n) && statSync(join(dir, n)).isDirectory());
+  for (const part of rel.split("/").filter(Boolean)) {
+    dirs = dirs.flatMap((d) => [...(existsSync(join(d, part)) ? [join(d, part)] : []), ...slots(d).map((n) => join(d, n))]);
+  }
+  return dirs.some((d) => slots(d).some((n) => existsSync(join(d, n, "page.tsx"))));
+}
+
 test("every listed twin points under /v2 and has a page file", async () => {
   const root = process.cwd();
   for (const [from, twin] of Object.entries(V2_TWINS)) {
@@ -305,7 +318,7 @@ test("every listed twin points under /v2 and has a page file", async () => {
     const rel = twin.to.replace(/\/\*$/, "");
     const dir = join(root, "app/(v2)", rel);
     const hasPage = twin.to.endsWith("/*")
-      ? existsSync(dir)
+      ? hasPageBelow(rel)
       : existsSync(join(dir, "page.tsx")) || (await isBuiltBySlugPage(rel));
     assert.ok(hasPage, `${from} is listed but ${join("app/(v2)", rel)} has no page`);
   }
