@@ -220,14 +220,13 @@ export default async function ServiceAreaCombinationPage(
               {service.name} in {area.name}
             </h1>
             <p className="mt-4 max-w-2xl text-base sm:text-lg text-muted-foreground leading-relaxed">
-              {service.shortDescription} {area.name} crews routed weekly, {" "}
-              {area.distanceFromHqKm === 0
-                ? "we're based right here"
-                : `${area.distanceFromHqKm} km from our Petawawa hub`}
-              .
+              {service.shortDescription}{" "}
+              {area.slug === "petawawa"
+                ? "We're based right here."
+                : "Our crews are based in Petawawa."}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Button asChild size="lg">
+              <Button asChild size="lg" className="h-auto min-h-12 whitespace-normal px-6 py-2 text-center sm:px-8">
                 <Link
                   href={`/quote?service=${service.slug}&area=${area.slug}`}
                 >

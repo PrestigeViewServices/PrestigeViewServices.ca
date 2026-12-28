@@ -640,7 +640,7 @@ export const workCategories: WorkCategory[] = [
     shortName: "Landscaping",
     division: "lawnpros",
     description:
-      "Interlock walkways, paver patios, garden bed refreshes, and full outdoor rebuilds. From tear-out to the final compacted stone, all by one local crew.",
+      "Interlock walkways, paver patios, and garden bed refreshes. From tear-out to the final compacted stone, all by one local crew.",
     icon: Leaf,
     photos: [
       {

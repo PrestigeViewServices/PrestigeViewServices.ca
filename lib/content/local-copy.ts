@@ -51,10 +51,6 @@ export const localCopy: Record<string, LocalCopy> = {
       "Open exposure is the local challenge. Wind-driven dust and pollen film windows faster out here than in town, especially on the weather side. A spring and fall clean keeps the view worth the property taxes.",
     ],
     faqs: [
-      {
-        q: "Do you charge more for window cleaning on rural Laurentian Valley properties?",
-        a: "No. Pricing is by window count and height, not by address. The township rides on our daily Pembroke routes, so there is no rural surcharge.",
-      },
     ],
   },
   "window-cleaning/deep-river": {
@@ -113,7 +109,7 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "gutter-cleaning/pembroke": {
     intro: [
-      "If your Pembroke street has those gorgeous mature maples, your gutters are working harder than almost any in the Valley. Older brick homes downtown carry deep eaves and original troughs that fill fast and overflow onto fascia and foundation plantings when they do.",
+      "If your Pembroke street has those gorgeous mature maples, your gutters are working hard. Older brick homes downtown carry deep eaves and original troughs that fill fast and overflow onto fascia and foundation plantings when they do.",
       "We hand-clean every run, flush the downspouts, and photograph anything that needs attention, which on older Pembroke homes is often a seam or a hanger that a ten-dollar fix keeps from becoming a fascia repair.",
     ],
     faqs: [
@@ -137,7 +133,7 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "gutter-cleaning/deep-river": {
     intro: [
-      "Deep River's tall pines are relentless: needles year-round, cones in the fall, and gutters that can be full again six weeks after a clean. Add the freeze-thaw swings coming off the river and clogged troughs turn into ice dams faster here than almost anywhere on our routes.",
+      "Deep River's tall pines are relentless: needles year-round and cones in the fall. Add the freeze-thaw swings coming off the river and clogged troughs turn into ice dams.",
       "Our crews scoop by hand, flush every downspout, and check hangers while they are up there. For heavily treed properties around Holm Park we recommend spring, mid-fall, and late-fall visits, and we will tell you honestly if your home only needs two.",
     ],
     faqs: [
@@ -180,7 +176,7 @@ export const localCopy: Record<string, LocalCopy> = {
     faqs: [
       {
         q: "Can you pressure wash before a posting-season move-out in Petawawa?",
-        a: "Yes, and July is our busiest month for exactly that. Book a week or two ahead of your out-clearance date and the driveway, walks, and patio will show like new.",
+        a: "Yes. Book a week or two ahead of your out-clearance date and the driveway, walks, and patio will show like new.",
       },
     ],
   },
@@ -198,14 +194,10 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "pressure-washing/laurentian-valley": {
     intro: [
-      "Township properties collect what the country throws at them: pollen film on siding, algae on the shaded fence line, and driveways streaked with gravel dust. Our crews arrive with water on board, so rural Laurentian Valley homes on wells don't have to donate their water supply for the wash.",
+      "Township properties collect what the country throws at them: pollen film on siding, algae on the shaded fence line, and driveways streaked with gravel dust.",
       "Decks, walkways, patio slabs, and the concrete apron in front of the shop all clean up in the same visit. The before-and-after out here is dramatic because the buildup had acreage to work with.",
     ],
     faqs: [
-      {
-        q: "I'm on a well. Does pressure washing use my water?",
-        a: "We can bring our own. For rural Laurentian Valley jobs, our tank supplies the machine, so your well and pressure system are untouched.",
-      },
     ],
   },
   "pressure-washing/deep-river": {
@@ -216,14 +208,14 @@ export const localCopy: Record<string, LocalCopy> = {
     faqs: [
       {
         q: "How often do shaded Deep River driveways need washing?",
-        a: "Most stay clean for two seasons after a proper wash. Deeply shaded drives under pine cover may want an annual rinse of the green film before it thickens.",
+        a: "Deeply shaded drives under pine cover may want an annual rinse of the green film before it thickens.",
       },
     ],
   },
   "pressure-washing/chalk-river": {
     intro: [
       "Long rural driveways, big parking pads, and the kind of equipment-yard concrete that works for a living: Chalk River pressure washing is honest work and satisfying to watch. We ride the Deep River route, so the machine is nearby more often than you would guess.",
-      "Cottage decks and docks toward Manitou Lake get careful low-pressure treatment with cleaners that are safe over water. The grey washes off; the wood stays whole.",
+      "Cottage decks and docks toward Manitou Lake get careful low-pressure treatment. The grey washes off; the wood stays whole.",
     ],
     faqs: [
       {
@@ -248,8 +240,8 @@ export const localCopy: Record<string, LocalCopy> = {
   // ---------------- HOUSE WASHING ----------------
   "house-washing/petawawa": {
     intro: [
-      "A soft wash is the fastest way to make a Petawawa home look years newer, and with our military and veteran discount it costs less here than most people expect. Algae shows up hard on the shaded sides of the newer builds around town, and the base area's sandy dust films onto siding by mid-summer.",
-      "Low pressure and a plant-safe cleaning solution take siding, soffits, and fascia back to bright without driving water behind the cladding. Most homes are done in a morning.",
+      "A soft wash is the fastest way to make a Petawawa home look years newer. Algae shows up hard on the shaded sides of the newer builds around town, and the base area's sandy dust films onto siding by mid-summer.",
+      "Low pressure and a plant-safe cleaning solution take siding, soffits, and fascia back to bright without driving water behind the cladding.",
     ],
     faqs: [
       {
@@ -273,7 +265,7 @@ export const localCopy: Record<string, LocalCopy> = {
   "house-washing/laurentian-valley": {
     intro: [
       "Open township exposure means Laurentian Valley siding takes weather from every direction: field dust in summer, algae on the sheltered side, and the general dulling that makes a ten-year-old house look twenty. A soft wash brings the whole envelope back in one visit.",
-      "We are set up for rural properties: our own water when the well matters, long-reach equipment for the tall gables on newer builds, and time in the schedule for the garage and shop to get washed while we are there.",
+      "We are set up for rural properties: long-reach equipment for the tall gables on newer builds, and time in the schedule for the garage and shop to get washed while we are there.",
     ],
     faqs: [
       {
@@ -288,10 +280,6 @@ export const localCopy: Record<string, LocalCopy> = {
       "Pines add their own layer of sap flecks and pollen. Siding, soffits, and fascia all get treated and rinsed, and the difference on a white or light-coloured house is startling.",
     ],
     faqs: [
-      {
-        q: "How long does a soft wash last in Deep River's climate?",
-        a: "Two to four seasons for most homes. Heavily shaded, river-facing walls sit at the shorter end. Because the treatment kills growth rather than just rinsing it, rebuilds start from zero.",
-      },
     ],
   },
   "house-washing/chalk-river": {
@@ -321,7 +309,7 @@ export const localCopy: Record<string, LocalCopy> = {
   // ---------------- LAWN MOWING ----------------
   "lawn-mowing/petawawa": {
     intro: [
-      "Petawawa lawns grow on sand, and sandy soil is unforgiving: cut too short in July and the lawn browns in a week. Our crews run higher summer cut heights and sharp blades, which is most of the secret to the good-looking lawns on our routes. The military and veteran discount applies, and half our mowing customers here use it.",
+      "Petawawa lawns grow on sand, and sandy soil is unforgiving: cut too short in July and the lawn browns in a week. Our crews run higher summer cut heights and sharp blades, which is most of the secret to the good-looking lawns on our routes. The military and veteran discount applies.",
       "For families mid-deployment or between postings, weekly mowing is the chore that most needs to disappear. It shows up on route day, the edges get trimmed, the walks get blown clean, and the photo lands in your inbox.",
     ],
     faqs: [
@@ -349,8 +337,8 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "lawn-mowing/laurentian-valley": {
     intro: [
-      "Acreage mowing is its own trade. A township lawn that swallows a Saturday on a residential mower takes our commercial equipment about an hour, cut in clean stripes with the trim work done properly around fence lines, gardens, and outbuildings.",
-      "Laurentian Valley routes run daily alongside Pembroke, so big lots hold a real weekly schedule. The price reflects the acreage, not the address.",
+      "Acreage mowing is its own trade. We cut in clean stripes, with the trim work done properly around fence lines, gardens, and outbuildings.",
+      "Laurentian Valley routes run daily alongside Pembroke, so big lots hold a real weekly schedule.",
     ],
     faqs: [
       {
@@ -478,7 +466,7 @@ export const localCopy: Record<string, LocalCopy> = {
     faqs: [
       {
         q: "Can you refresh my landscaping before I sell my Petawawa home?",
-        a: "Yes, pre-listing refreshes are some of our most common Petawawa projects. Fresh mulch, crisp edges, a few strategic plants, and repaired walkway pavers change the listing photos completely, usually inside a week of your call.",
+        a: "Yes, pre-listing refreshes are some of our most common Petawawa projects. Fresh mulch, crisp edges, a few strategic plants, and repaired walkway pavers change the listing photos completely.",
       },
     ],
   },
@@ -490,7 +478,7 @@ export const localCopy: Record<string, LocalCopy> = {
     faqs: [
       {
         q: "Can you fix the heaved brick walkway at my older Pembroke home?",
-        a: "Usually in a day. We lift the affected section, re-level the base with fresh screenings, and re-set the original brick, keeping the character while losing the trip hazard.",
+        a: "Usually. We lift the affected section, re-level the base with fresh screenings, and re-set the original brick, keeping the character while losing the trip hazard.",
       },
     ],
   },
@@ -556,7 +544,7 @@ export const localCopy: Record<string, LocalCopy> = {
       },
       {
         q: "Will my driveway be cleared in time for early parade timings?",
-        a: "Petawawa routes are timed for base schedules. Contract driveways get priority passes through the storm and a final clean-up pass after, so early departures are covered.",
+        a: "Petawawa routes are timed for base schedules. Contract driveways get priority passes through the storm and a final clean-up pass after.",
       },
       {
         q: "Do military members get a break on snow contracts?",
@@ -570,7 +558,7 @@ export const localCopy: Record<string, LocalCopy> = {
   "snow-removal/pembroke": {
     intro: [
       "Our snow routes now cover Pembroke, and every Pembroke route runs on tractors. Pembroke snow has a habit of arriving wet and heavy off the river, the kind that wrecks backs and burns out little snowblowers. Our tractors do not care. Seasonal passes cover the driveway and apron at one flat rate, with walkway shovelling pass packs available for the older homes whose front steps face the street.",
-      "Because this is the first Pembroke winter on our routes, spots are capped while we build the run. Reserve early and the city plow's windrow across your driveway mouth is included in every pass, that alone sells most seasonal passes.",
+      "Because this is the first Pembroke winter on our routes, spots are capped while we build the run. Reserve early and the city plow's windrow across your driveway mouth is included in every pass.",
     ],
     faqs: [
       {

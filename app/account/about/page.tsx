@@ -78,7 +78,7 @@ export default function AboutPvsPage() {
           based in Petawawa, Ontario. We started with a squeegee, a ladder,
           and a simple idea: do the unglamorous work so well that neighbours
           notice. Today our crews handle windows, siding, lawns, gutters, and
-          Valley winters for hundreds of homes, same faces, same standard,
+          Valley winters, same faces, same standard,
           season after season.
         </p>
         <p className="text-sm text-muted-foreground sm:text-base">
