@@ -161,9 +161,9 @@ Not changed: the labels sit on top of the photo, as they do today.
   panels.
 - The quote link on every photo goes to `/quote?service=<slug>`.
 
-Not done: the current `/our-work/<category>` pages have no new version.
-`OurWorkGallery` takes `initialFilter` (a service slug) if they should open
-the new gallery on one service.
+The `/our-work/<category>` pages have new versions too
+(`app/(v2)/v2/our-work/[category]/page.tsx`). They show the cleared photos of
+one service from the manifest, not the category's own list.
 
 ## Adding a photo later
 

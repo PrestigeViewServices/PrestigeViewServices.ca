@@ -95,8 +95,9 @@ test("every twinned page built here keeps the current page's metadata, word for 
 });
 
 test("every service has a twin of its own, with the current page's metadata, word for word", async () => {
-  const listed = Object.keys(V2_TWINS).filter((k) => k.startsWith("/services/")).sort();
-  assert.deepEqual(listed, services.map((s) => `/services/${s.slug}`).sort(), "one twin per service, and none for the town pages below them");
+  // The town pages below each service have "/*" lines of their own: tests/v2-towns.test.ts.
+  const listed = Object.keys(V2_TWINS).filter((k) => k.startsWith("/services/") && !k.endsWith("/*")).sort();
+  assert.deepEqual(listed, services.map((s) => `/services/${s.slug}`).sort(), "one twin per service");
   const v1 = await import("../app/services/[slug]/page");
   const v2 = await import("../app/(v2)/v2/services/[slug]/page");
   assert.deepEqual(v2.generateStaticParams(), v1.generateStaticParams());

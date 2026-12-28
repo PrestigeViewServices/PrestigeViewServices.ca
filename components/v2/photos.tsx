@@ -26,6 +26,7 @@ export const SITE_PHOTOS = {
   hedgeCrew: "hedge-trimming-cleanup-crew-pembroke",
   poolYard: "pool-deck-after-fresh-grade",
   deckWashed: "pressure-job-07",
+  fenceMower: "stand-on-mower-fence-line-stripes",
 } as const satisfies Record<string, string>;
 
 export type SitePhotoKey = keyof typeof SITE_PHOTOS;
