@@ -12,6 +12,7 @@ import { ScrollProgress } from "@/components/scroll-progress";
 import { SeasonAmbience } from "@/components/season-ambience";
 import { GoogleAnalytics } from "@/components/analytics/google-analytics";
 import { MetaPixel } from "@/components/analytics/meta-pixel";
+import { PageSlot } from "@/components/page-slot";
 import { HideOnAdmin, HideOnPrivateLinks } from "@/components/site-chrome";
 import { SnowStatusBar } from "@/components/weather/snow-status-bar";
 import { siteConfig } from "@/lib/site";
@@ -147,7 +148,8 @@ export default function RootLayout({
           <SnowStatusBar />
         </HideOnAdmin>
         <main id="main" className="flex-1">
-          {children}
+          {/* Not decoration: see components/page-slot.tsx (React error 418) */}
+          <PageSlot>{children}</PageSlot>
         </main>
         <HideOnAdmin>
           <Footer />
