@@ -11,7 +11,7 @@ export const ABOUT_INTRO_AFTER_NAME =
 
 export const ABOUT_STORY: readonly string[] = [
   "We're a veteran-operated property care company based in Petawawa, Ontario. PVS started with a squeegee, a ladder, and a simple idea: do the unglamorous work so well that the neighbours notice. They noticed.",
-  "Today our crews handle windows, siding, lawns, gutters, and Valley winters for hundreds of homes across Petawawa, Pembroke, and the wider Ottawa Valley. Same faces, same standard, season after season.",
+  "Today our crews handle windows, siding, lawns, gutters, and Valley winters for homes across Petawawa, Pembroke, and the wider Ottawa Valley. Same faces, same standard, season after season.",
 ];
 
 export const ABOUT_PROMISE = {

@@ -250,9 +250,8 @@ export const services: Service[] = [
     name: "Junk Removal",
     division: "clearview",
     shortDescription:
-      "Same-day appliances, furniture, and yard debris hauled responsibly.",
+      "Appliances, furniture, and yard debris hauled responsibly.",
     features: [
-      "Same-day availability",
       "Appliances & furniture",
       "Yard debris",
       "Responsible disposal",
@@ -282,12 +281,11 @@ export const services: Service[] = [
     name: "Residential Snow Removal",
     division: "snowland",
     shortDescription:
-      "Driveways cleared on-time so you can get out the door without a shovel.",
+      "Driveways cleared so you can get out the door without a shovel.",
     features: [
       "Per-storm or recurring",
       "Driveway + apron clearing",
       "Salt application available",
-      "Reliable response times",
     ],
     icon: Snowflake,
     pairsWith: ["seasonal-snow-contract", "walkway-clearing"],
@@ -317,7 +315,7 @@ export const services: Service[] = [
       "Walkways, steps & entries",
       "Shovel-finish on paths",
       "Salt / grit application",
-      "Add-on to any plow visit",
+      "Add-on to any snow visit",
     ],
     icon: Footprints,
     pairsWith: ["snow-removal", "seasonal-snow-contract"],

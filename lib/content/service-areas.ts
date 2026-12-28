@@ -21,8 +21,6 @@ export type ServiceArea = {
   neighbourhoods: string[];
   /** Highlight 3–5 services most relevant to this town (service slugs). */
   topServices: string[];
-  /** Approximate driving distance from Petawawa HQ, used in copy. */
-  distanceFromHqKm: number;
   /** Approximate latitude/longitude for LocalBusiness JSON-LD. */
   geo: { lat: number; lng: number };
   /**
@@ -84,7 +82,7 @@ export const serviceAreas: ServiceArea[] = [
     region: "ON",
     tagline: "Year-Round Property Care in Petawawa",
     intro:
-      "Prestige View Services is based right here in Petawawa, looking after homes from Black Bay to Civic Centre Road. Same-day quotes, same-week service.",
+      "Prestige View Services is based right here in Petawawa, looking after homes from Black Bay to Civic Centre Road.",
     whyHere: [
       "Local crew that knows every street from Petawawa Point to Doran Road",
       "Recurring lawn, window, and snow plans built for CFB family schedules",
@@ -105,11 +103,10 @@ export const serviceAreas: ServiceArea[] = [
       "gutter-cleaning",
       "spring-cleanup",
     ],
-    distanceFromHqKm: 0,
     geo: { lat: 45.8956, lng: -77.2814 },
     snowStatus: "active",
     localNotes: [
-      "Petawawa is our home base, and it shows in the routing: most streets in town see a PVS truck weekly. We are veteran operated and built around the Garrison Petawawa community, which is why serving members, veterans, and military families get 10% off every service we offer.",
+      "Petawawa is our home base. We are veteran operated and built around the Garrison Petawawa community, which is why serving members, veterans, and military families get 10% off every service we offer.",
       "We know the housing here because we work on all of it: PMQs and newer builds around the base, family homes in Civic Centre and along Doran Road, and the bigger riverfront lots out toward Black Bay and Petawawa Point. Sandy soil means lawns dry out fast in July, so we adjust cut heights through the season instead of scalping turf on a fixed setting.",
       "Posting season is real in this town. If you are moving in, moving out, or heading on deployment, we handle move-out cleanups, set up recurring care while you are away, and send photo updates after every visit so you can see the property from wherever you are posted.",
     ],
@@ -130,10 +127,9 @@ export const serviceAreas: ServiceArea[] = [
     region: "ON",
     tagline: "Trusted Property Care for Pembroke Homes",
     intro:
-      "From downtown Pembroke heritage homes to the new builds along Pembroke Street West, PVS is the year-round property care team Pembroke families call first.",
+      "From downtown Pembroke heritage homes to the new builds along Pembroke Street West, PVS is your year-round property care team.",
     whyHere: [
-      "Specialists in historic Pembroke window and gutter restorations",
-      "Recurring lawn care with locked-in seasonal pricing",
+      "Recurring lawn care",
       "Snow removal launching in Pembroke this season, reservations open now",
     ],
     neighbourhoods: [
@@ -150,7 +146,6 @@ export const serviceAreas: ServiceArea[] = [
       "pressure-washing",
       "house-washing",
     ],
-    distanceFromHqKm: 16,
     geo: { lat: 45.8266, lng: -77.1106 },
     snowStatus: "expanding",
     localNotes: [
@@ -179,7 +174,7 @@ export const serviceAreas: ServiceArea[] = [
     whyHere: [
       "Acreage mowing with the right equipment, not a homeowner mower on a big lot",
       "Hedge and exterior care sized for country properties",
-      "On the same daily routes as Pembroke, no rural call-out premium",
+      "On the same daily routes as Pembroke",
     ],
     neighbourhoods: [
       "Alice",
@@ -196,10 +191,9 @@ export const serviceAreas: ServiceArea[] = [
       "house-washing",
       "spring-cleanup",
     ],
-    distanceFromHqKm: 13,
     geo: { lat: 45.7734, lng: -77.2036 },
     localNotes: [
-      "Laurentian Valley is township living: half-acre-and-up lots, newer builds off Forest Lea and Golf Course Road, and working properties out toward Alice and Pleasant Valley. The lawns are bigger, the hedgerows are longer, and the driveways do not quit. We size the equipment to match, so a property that takes a homeowner all Saturday takes our crew an hour.",
+      "Laurentian Valley is township living: half-acre-and-up lots, newer builds off Forest Lea and Golf Course Road, and working properties out toward Alice and Pleasant Valley. The lawns are bigger, the hedgerows are longer, and the driveways do not quit. We size the equipment to match.",
       "Because the township wraps right around Pembroke, your address is already on our daily routes. That means acreage service at in-town frequency: weekly mowing that actually holds a schedule, and gutter or window visits bundled onto the same runs.",
       "Wind and open exposure are the local quirks. Siding on the weather side greens up faster than in town, and open lots collect a season's worth of debris by April. Recurring plans here usually pair a spring house wash with a proper spring cleanup for exactly those reasons.",
     ],
@@ -207,10 +201,6 @@ export const serviceAreas: ServiceArea[] = [
       {
         q: "Do you mow large rural lots in Laurentian Valley?",
         a: "Yes, acreage is our normal here. Commercial mowers and a crew mean multi-acre lawns get cut, trimmed, and blown clean in a single visit, on a weekly or bi-weekly schedule.",
-      },
-      {
-        q: "Is there an extra charge for rural addresses in the township?",
-        a: "No. Laurentian Valley sits on the same daily routes as Pembroke, so pricing works the same as in town: by the size of the job, not the drive to get there.",
       },
     ],
   },
@@ -239,7 +229,6 @@ export const serviceAreas: ServiceArea[] = [
       "pressure-washing",
       "spring-cleanup",
     ],
-    distanceFromHqKm: 50,
     geo: { lat: 46.1004, lng: -77.4979 },
     localNotes: [
       "Deep River sits right on the Ottawa River, and riverside living leaves a signature on a house: a fine film on the windows from river air, gutters that work overtime under the town's tall pines, and siding that weathers fast on the water-facing side. Our service calendar here is built around exactly those three things.",
@@ -263,9 +252,9 @@ export const serviceAreas: ServiceArea[] = [
     region: "ON",
     tagline: "Chalk River Lawn & Exterior Care",
     intro:
-      "On Plant Road or off the highway, PVS covers Chalk River with the same routing as our Deep River runs, reliable, year-round.",
+      "On Plant Road or off the highway, PVS covers Chalk River with the same routing as our Deep River runs.",
     whyHere: [
-      "Bundled Chalk River + Deep River routes, better pricing on recurring plans",
+      "Bundled Chalk River + Deep River routes",
       "Acreage lawn care built for long rural lots",
       "Window + gutter care for cottage and year-round properties",
     ],
@@ -276,21 +265,16 @@ export const serviceAreas: ServiceArea[] = [
       "window-cleaning",
       "pressure-washing",
     ],
-    distanceFromHqKm: 35,
     geo: { lat: 46.0167, lng: -77.4467 },
     localNotes: [
       "Chalk River properties run bigger and more rural than most of our service area: long driveways off the Highway 17 corridor, deep lots backing onto bush, and a mix of year-round homes and cottages out toward Manitou Lake. That changes the work. Lawn and exterior care here is about the right equipment and route timing, not a quick in-town pass.",
-      "Because our Chalk River visits ride on the same routes as Deep River, recurring customers get better pricing than a one-off call-out would suggest. Lawn, gutter, and window visits get bundled onto the same runs, which is how a rural address gets in-town service costs.",
+      "Our Chalk River visits ride on the same routes as Deep River. Lawn, gutter, and window visits get bundled onto the same runs.",
       "For plant workers on rotation, we keep scheduling simple: the work happens on route day whether you are home or not, and the invoice and photos land in your inbox.",
     ],
     faqs: [
       {
         q: "Can you handle a large rural property in Chalk River?",
         a: "Yes, big lots are normal here. Commercial mowers and a full crew mean multi-acre lawns, long hedgerows, and deep gutters get handled in a single scheduled visit.",
-      },
-      {
-        q: "Do you charge extra to come out to Chalk River?",
-        a: "No call-out premium. Chalk River rides on our Deep River routes, so recurring lawn, gutter, and window services are priced the same way as anywhere else on the run.",
       },
     ],
   },
@@ -303,8 +287,8 @@ export const serviceAreas: ServiceArea[] = [
       "Cobden homes along Muskrat Lake and County Road 8 get the same dialled-in service we run for Petawawa, recurring care that just shows up.",
     whyHere: [
       "Recurring Cobden lawn care plans",
-      "Lakefront gutter and exterior wash specialists",
-      "Same-day quotes, fully insured",
+      "Lakefront gutter and exterior wash",
+      "Fully insured",
     ],
     neighbourhoods: [
       "Muskrat Lake",
@@ -318,7 +302,6 @@ export const serviceAreas: ServiceArea[] = [
       "pressure-washing",
       "window-cleaning",
     ],
-    distanceFromHqKm: 35,
     geo: { lat: 45.6256, lng: -76.8853 },
   },
   {
@@ -327,7 +310,7 @@ export const serviceAreas: ServiceArea[] = [
     region: "ON",
     tagline: "Renfrew Lawn & Window Cleaning",
     intro:
-      "From Stewart Park to Plaunt Street, Renfrew families count on PVS for steady, reliable property care, no missed weeks, no surprise bills.",
+      "From Stewart Park to Plaunt Street, Renfrew families count on PVS for steady, reliable property care.",
     whyHere: [
       "Recurring lawn plans with edging and full cleanup",
       "Window + gutter care from heritage to new-build homes",
@@ -345,11 +328,10 @@ export const serviceAreas: ServiceArea[] = [
       "gutter-cleaning",
       "house-washing",
     ],
-    distanceFromHqKm: 65,
     geo: { lat: 45.4733, lng: -76.6822 },
     localNotes: [
       "Renfrew rewards a crew that can handle both ends of the housing spectrum. The century homes around Plaunt Street and the downtown core have steep rooflines, original eaves, and gutters that were not designed for maple keys. The newer streets up toward Hall Avenue are all about recurring lawn care that survives a commuter's schedule.",
-      "Steel roofs are common here, and they shed onto siding and splash grime up the lower walls all winter. A spring soft wash clears that tide line, which is why Renfrew books more house washing off the winter than any other town we serve.",
+      "Steel roofs are common here, and they shed onto siding and splash grime up the lower walls all winter. A spring soft wash clears that tide line.",
       "We run Renfrew as a scheduled route, not an occasional detour, so recurring customers get the same steady weekly rhythm as our Petawawa base. From Stewart Park to O'Brien Road, the truck is already in town.",
     ],
     faqs: [
@@ -367,13 +349,13 @@ export const serviceAreas: ServiceArea[] = [
     slug: "arnprior",
     name: "Arnprior",
     region: "ON",
-    tagline: "Arnprior Property Care, Year-Round",
+    tagline: "Arnprior Property Care",
     intro:
       "Arnprior homes from Madawaska Boulevard to Daniel Street get full-service property care from PVS, lawn and exterior on a schedule you don't have to manage.",
     whyHere: [
       "Recurring lawn care built for Arnprior commuter schedules",
       "Soft-wash exterior + window care for waterfront homes",
-      "Bundled gutter and pressure washing pricing",
+      "Bundled gutter and pressure washing",
     ],
     neighbourhoods: [
       "Madawaska Boulevard",
@@ -388,7 +370,6 @@ export const serviceAreas: ServiceArea[] = [
       "house-washing",
       "gutter-cleaning",
     ],
-    distanceFromHqKm: 95,
     geo: { lat: 45.4332, lng: -76.3463 },
   },
   {
@@ -400,7 +381,7 @@ export const serviceAreas: ServiceArea[] = [
       "Eganville and the surrounding Bonnechere River homes, PVS handles the lawns, gutters, and windows that keep small-town homes looking their best.",
     whyHere: [
       "Recurring Eganville lawn care routes",
-      "Bonnechere riverfront gutter and exterior wash specialists",
+      "Bonnechere riverfront gutter and exterior wash",
       "Free quotes within one business day",
     ],
     neighbourhoods: [
@@ -414,7 +395,6 @@ export const serviceAreas: ServiceArea[] = [
       "window-cleaning",
       "house-washing",
     ],
-    distanceFromHqKm: 55,
     geo: { lat: 45.5388, lng: -77.0997 },
   },
 ];
@@ -428,7 +408,7 @@ export function getServiceArea(slug: string): ServiceArea | undefined {
  *
  * Snow services list every town where snow is offered. Filtering snow by
  * `topServices` hid Pembroke, because snow is offered there without being
- * one of its most-booked services. Every other service keeps listing the
+ * one of its featured services. Every other service keeps listing the
  * towns that book it most.
  */
 export function areasListedForService(serviceSlug: string): ServiceArea[] {

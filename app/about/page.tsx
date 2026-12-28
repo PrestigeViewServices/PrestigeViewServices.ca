@@ -79,7 +79,7 @@ export default function AboutPage() {
           </p>
           <p>
             Today our crews handle windows, siding, lawns, gutters, and Valley
-            winters for hundreds of homes across Petawawa, Pembroke, and the
+            winters for homes across Petawawa, Pembroke, and the
             wider Ottawa Valley. Same faces, same standard, season after
             season.
           </p>

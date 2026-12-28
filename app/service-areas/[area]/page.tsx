@@ -187,7 +187,7 @@ export default async function ServiceAreaPage(
               {area.intro}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Button asChild size="lg">
+              <Button asChild size="lg" className="h-auto min-h-12 whitespace-normal px-6 py-2 text-center sm:px-8">
                 <Link href={`/quote?area=${area.slug}`}>
                   Get a Free {area.name} Quote
                   <ArrowRight className="h-4 w-4" />
@@ -300,8 +300,8 @@ export default async function ServiceAreaPage(
       <section className="container-max pb-14 sm:pb-20">
         <SectionHeading
           eyebrow="Top Services Here"
-          title={`Most-Booked Services in ${area.name}`}
-          description={`The services ${area.name} homeowners book with PVS most often.`}
+          title={`PVS Services in ${area.name}`}
+          description={`A good place to start for ${area.name} homes.`}
           align="left"
         />
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
