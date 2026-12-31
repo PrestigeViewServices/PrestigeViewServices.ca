@@ -22,10 +22,12 @@ import { FleetShowcase } from "@/components/winter/fleet-showcase";
 import { WinterWorkSection } from "@/components/winter/winter-work";
 import { QuoteCtaCard } from "@/components/home/quote-cta-card";
 import { WeatherWidget } from "@/components/weather/weather-widget";
+import { PropertyTour } from "@/components/property-tour";
 import { Reveal } from "@/components/ui/reveal";
 import { homeFaqs } from "@/lib/content/faq";
 import { getSiteContent } from "@/lib/site-content";
 import { holidayGreeting } from "@/lib/content/holiday";
+import { seasonFor } from "@/lib/v2/season";
 import { openGraphFor } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -57,6 +59,7 @@ export default async function HomePage() {
       <SeasonBanner holidayLine={holiday?.bannerLine} />
       <Hero content={content.hero} holidayChip={holiday?.chip} />
       <TrustMarquee />
+      <PropertyTour season={seasonFor()} />
       <Reveal>
         <HolidayGreeting />
       </Reveal>

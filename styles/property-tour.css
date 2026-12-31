@@ -1,0 +1,71 @@
+/* The animated property. Motion is transform and opacity only.
+   Every job animation runs once and holds its last frame: the finished job. */
+.ptour-stage { contain: layout paint; }
+.ptour-camera { transition: transform 1.3s cubic-bezier(0.65, 0, 0.2, 1); }
+.ptour-fade { transition: opacity 1s ease; }
+.ptour-tint { transition: fill 1s ease; }
+
+.ptour-move { animation: ptour-move var(--d, 3.4s) var(--e, linear) var(--w, 1s) both; }
+@keyframes ptour-move {
+  from { transform: translate(var(--x0, 0px), var(--y0, 0px)) scale(var(--s0, 1)) rotate(var(--r0, 0deg)); }
+  to { transform: translate(var(--x1, 0px), var(--y1, 0px)) scale(var(--s1, 1)) rotate(var(--r1, 0deg)); }
+}
+/* Two passes across the lawn, turning round at the far side. */
+.ptour-passes { animation: ptour-passes var(--d, 4s) linear var(--w, 0.8s) both; }
+@keyframes ptour-passes {
+  0% { transform: translate(70px, 556px) scale(1, 1); }
+  46% { transform: translate(560px, 556px) scale(1, 1); }
+  50% { transform: translate(560px, 626px) scale(-1, 1); }
+  100% { transform: translate(-150px, 626px) scale(-1, 1); }
+}
+/* Picked up, carried in an arc, put down. */
+.ptour-carry { animation: ptour-carry var(--d, 1.1s) cubic-bezier(0.45, 0, 0.4, 1) var(--w, 1s) both; }
+@keyframes ptour-carry {
+  0% { transform: translate(var(--x0, 0px), var(--y0, 0px)); }
+  50% { transform: translate(calc((var(--x0, 0px) + var(--x1, 0px)) / 2), var(--ym, 0px)) rotate(var(--rm, 0deg)); }
+  100% { transform: translate(var(--x1, 0px), var(--y1, 0px)) rotate(var(--r1, 0deg)); }
+}
+.ptour-pop { transform-box: fill-box; transform-origin: 50% 100%; animation: ptour-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) var(--w, 1s) both; }
+@keyframes ptour-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.ptour-appear { animation: ptour-appear var(--d, 0.4s) ease var(--w, 1s) both; }
+@keyframes ptour-appear { from { opacity: 0; } to { opacity: 1; } }
+.ptour-vanish { animation: ptour-vanish var(--d, 0.4s) ease var(--w, 1s) both; }
+@keyframes ptour-vanish { from { opacity: 1; } to { opacity: 0; } }
+/* Clippings, muck: drop and disappear. */
+.ptour-drop { animation: ptour-drop 0.8s ease-in var(--w, 1s) both; }
+@keyframes ptour-drop {
+  0% { transform: translate(0, 0); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate(var(--x1, 10px), var(--y1, 90px)) rotate(120deg); opacity: 0; }
+}
+/* Spray, snow plume: only while the work is on. */
+.ptour-during { opacity: 0; animation: ptour-during var(--d, 3.4s) linear var(--w, 1s) both; }
+@keyframes ptour-during { 0% { opacity: 0; } 5% { opacity: 1; } 93% { opacity: 1; } 100% { opacity: 0; } }
+.ptour-puff { transform-box: fill-box; transform-origin: 0% 100%; animation: ptour-puff 0.5s ease-in-out infinite alternate; }
+@keyframes ptour-puff { from { transform: scale(0.86); } to { transform: scale(1.08); } }
+.ptour-work { transform-box: fill-box; transform-origin: 50% 100%; animation: ptour-work 0.42s ease-in-out var(--w, 1s) var(--n, 8) alternate both; }
+@keyframes ptour-work { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
+
+.ptour-river { animation: ptour-river 7s ease-in-out infinite alternate; }
+@keyframes ptour-river { from { transform: translateX(-14px); } to { transform: translateX(18px); } }
+.ptour-cloud { animation: ptour-cloud 40s ease-in-out infinite alternate; }
+@keyframes ptour-cloud { from { transform: translateX(-60px); } to { transform: translateX(120px); } }
+.ptour-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: ptour-sway 5s ease-in-out infinite alternate; }
+@keyframes ptour-sway { from { transform: rotate(-0.7deg); } to { transform: rotate(0.9deg); } }
+.ptour-flake { animation: ptour-flake 9s linear var(--w, 0s) infinite; }
+@keyframes ptour-flake { from { transform: translate(0, -60px); } to { transform: translate(40px, 760px); } }
+
+/* Off screen or paused: everything stops. */
+.ptour-stage[data-running="false"] * { animation-play-state: paused !important; }
+.ptour-stage[data-ambient="false"] :is(.ptour-river, .ptour-cloud, .ptour-sway, .ptour-flake) { animation-play-state: paused; }
+
+.ptour-progress { transform-origin: left; animation: ptour-progress var(--d, 6.5s) linear both; }
+.ptour-progress[data-running="false"] { animation-play-state: paused; }
+@keyframes ptour-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Less motion: no camera, no travel. Each picture shows the finished job. */
+@media (prefers-reduced-motion: reduce) {
+  .ptour-camera, .ptour-fade, .ptour-tint { transition: none; }
+  .ptour-stage * { animation-delay: 0s !important; animation-play-state: running !important; }
+  .ptour-flake { display: none; }
+}
