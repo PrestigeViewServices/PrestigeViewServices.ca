@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Phone, Mail, Clock, ShieldCheck, Sparkles } from "lucide-react";
 import { LeadForm } from "@/components/lead-form";
 import { QuotePhoto } from "@/components/quote-photo";
+import { QuoteRequestNote } from "@/components/quote-request-note";
 import { SectionHeading } from "@/components/section-heading";
 import { ReviewCta } from "@/components/review-cta";
 import { AccountSavingsBanner } from "@/components/account-savings-banner";
+import { quoteRequestFrom } from "@/lib/content/quote-request";
 import { siteConfig } from "@/lib/site";
 import { formatPhone } from "@/lib/utils";
 
@@ -26,7 +28,12 @@ const popularBundles = [
   "Snow Plan + Spring Cleanup",
 ];
 
-export default async function QuotePage() {
+export default async function QuotePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const request = quoteRequestFrom(await searchParams);
   return (
     <section className="container-max pt-14 sm:pt-20 pb-20">
       <SectionHeading
@@ -39,6 +46,7 @@ export default async function QuotePage() {
       <div className="mt-12 grid gap-8 lg:grid-cols-12">
         <div className="min-w-0 space-y-6 lg:col-span-7">
           <AccountSavingsBanner variant="strip" />
+          {request && <QuoteRequestNote request={request} />}
           <LeadForm />
 
           <aside
