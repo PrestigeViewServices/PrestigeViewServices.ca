@@ -18,6 +18,7 @@ import { SnowStatusBar } from "@/components/weather/snow-status-bar";
 import { siteConfig } from "@/lib/site";
 import { DEFAULT_OG_IMAGE, businessJsonLd } from "@/lib/seo";
 import "./globals.css";
+import "@/styles/property-tour.css";
 
 // The font files are kept in app/fonts, not fetched from Google while the
 // site builds: one bad reply from Google stopped a build on 2026-12-27.

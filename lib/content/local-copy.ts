@@ -35,7 +35,7 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "window-cleaning/pembroke": {
     intro: [
-      "Pembroke's older homes have the best windows in the Valley and the hardest ones to keep clean: tall double-hungs, storm panes, and wood frames that deserve better than a rushed squeegee. Our crews hand-detail heritage glass downtown and around the older streets, and switch to water-fed poles for the two-storey vinyl builds out west.",
+      "Pembroke's older homes have the best windows in the Valley and the hardest ones to keep clean: tall double-hungs, storm panes, and wood frames that deserve better than a rushed squeegee. Our crews hand-detail heritage glass downtown and around the older streets, and give the two-storey vinyl builds out west the same mop and squeegee finish.",
       "Spring pollen off the mature maples and fall grime are the two big window events in Pembroke. Most customers here book exactly those two visits and stay bright all year.",
     ],
     faqs: [
@@ -55,7 +55,7 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "window-cleaning/deep-river": {
     intro: [
-      "Windows in Deep River fight the river. Moist air off the Ottawa carries fine residue that dries onto glass, and homes along Riverside Drive and near the waterfront show it within weeks of a DIY clean. Professional tools and pure-water rinsing get the film off and keep it off longer.",
+      "Windows in Deep River fight the river. Moist air off the Ottawa carries fine residue that dries onto glass, and homes along Riverside Drive and near the waterfront show it within weeks of a DIY clean. A proper mop and squeegee clean gets the film off and keep it off longer.",
       "We route Deep River weekly through the season, so spring and fall window packages line up with gutter visits. One crew, one stop, the whole exterior handled while you are at work.",
     ],
     faqs: [
@@ -79,7 +79,7 @@ export const localCopy: Record<string, LocalCopy> = {
   },
   "window-cleaning/renfrew": {
     intro: [
-      "Renfrew's century homes around Plaunt Street and the downtown core carry original glass that rewards careful hands: wavy panes, wood muntins, and frames that need drying, not drowning. Our crews detail them properly, then handle the town's newer builds with modern water-fed equipment on the same route day.",
+      "Renfrew's century homes around Plaunt Street and the downtown core carry original glass that rewards careful hands: wavy panes, wood muntins, and frames that need drying, not drowning. Our crews detail them properly, then handle the town's newer builds on the same route day.",
       "Because Renfrew is a scheduled weekly route for us, window packages here are easy to pair with gutter cleaning, and most customers book both for the same visit.",
     ],
     faqs: [

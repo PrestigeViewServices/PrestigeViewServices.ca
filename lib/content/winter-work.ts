@@ -141,12 +141,12 @@ export const winterJobs: WinterJob[] = [
     label: "Snow add-on",
     name: "Walkways, Steps & Entries",
     pitch:
-      "The part the tractor cannot reach. Front walks, steps and entries shovelled and salted, so the way to your door is as clear as the driveway.",
+      "The part the tractor cannot reach. Front walks, steps and entries shovelled by hand, so the way to your door is as clear as the driveway.",
     detail:
       "It rides along with your driveway clearing, usually on the same visit. Not on a snow plan yet? Ask about both together.",
     points: [
       "Front walks, steps and entries",
-      "Shovel finish, then salt",
+      "Shovel finish, salt as an add-on",
       "Adds on to any snow plan",
     ],
     icon: Footprints,
