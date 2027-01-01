@@ -20,7 +20,7 @@ export function plainRange(text: string): string {
 
 export const HOURS_PLAIN = plainRange(siteConfig.hours);
 
-/** "Petawawa, Pembroke and the Ottawa Valley". */
+/** "Petawawa, Pembroke, Deep River and Chalk River". */
 export const SERVICE_AREA_PLAIN = siteConfig.serviceArea.replace(/\s*&\s*/g, " and ");
 
 /** Digits and plus sign only, for a tel: link. */

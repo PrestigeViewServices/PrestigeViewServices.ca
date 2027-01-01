@@ -3,7 +3,7 @@ import { metadata as currentMetadata } from "@/app/service-areas/page";
 import { Section } from "@/components/ui2";
 import { ClosingCall, PageIntro } from "@/components/v2/PageIntro";
 import { SitePhoto } from "@/components/v2/photos";
-import { serviceAreas } from "@/lib/content/service-areas";
+import { HOME_TOWNS_NOTE, serviceAreas } from "@/lib/content/service-areas";
 import { siteConfig } from "@/lib/site";
 import { SERVICE_AREA_PLAIN } from "@/lib/v2/brand";
 
@@ -31,7 +31,7 @@ export default function V2ServiceAreasPage() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <PageIntro title={SERVICE_AREA_PLAIN}>
-        PVS is based in Petawawa and routes crews across the Valley year-round. Pick your town below for a localized service overview.
+        PVS is based in Petawawa and works in these four towns. {HOME_TOWNS_NOTE}
       </PageIntro>
       <Section>
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-12">

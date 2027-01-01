@@ -10,12 +10,12 @@ import { siteConfig } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Tips & Guides for Ottawa Valley Homeowners",
   description:
-    "Practical property care guides written for Petawawa, Pembroke, and the Ottawa Valley: lawn care on sandy soil, gutter schedules, winter prep, and more.",
+    "Practical property care guides written for Petawawa, Pembroke, Deep River and Chalk River: lawn care on sandy soil, gutter schedules, winter prep, and more.",
   alternates: { canonical: "/guides" },
   openGraph: {
     title: "Tips & Guides for Ottawa Valley Homeowners",
     description:
-      "Practical property care guides for Petawawa, Pembroke, and the Ottawa Valley, written by the local crew that does the work.",
+      "Practical property care guides for Petawawa, Pembroke, Deep River and Chalk River, written by the local crew that does the work.",
     url: `${siteConfig.url}/guides`,
   },
 };

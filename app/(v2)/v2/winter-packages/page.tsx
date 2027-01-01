@@ -117,7 +117,6 @@ export default function V2WinterPackagesPage() {
       areaServed: [
         { "@type": "City", name: "Petawawa" },
         { "@type": "City", name: "Pembroke" },
-        { "@type": "AdministrativeArea", name: "Ottawa Valley" },
       ],
       hasOfferCatalog: {
         "@type": "OfferCatalog",
@@ -258,7 +257,7 @@ export default function V2WinterPackagesPage() {
       <Section narrow className="text-center">
         <h2 className="text-2xl font-bold text-pvs-text-strong sm:text-[32px] sm:leading-tight">Reserve your driveway. Free quote. No payment today.</h2>
         <p className="mx-auto mt-3 max-w-2xl text-pvs-text-body">
-          {siteConfig.tagline}. Serving {siteConfig.serviceArea}.
+          {siteConfig.tagline}. Snow removal in Petawawa and Pembroke only.
         </p>
         <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
           <Button asChild variant="secondary" size="lg" className="border-pvs-sun text-pvs-sun hover:bg-pvs-navy-700">

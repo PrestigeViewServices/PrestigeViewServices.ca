@@ -10,8 +10,10 @@ import { TOUR_SCENES } from "@/lib/content/property-tour";
 import { getPair, pairPhotos } from "@/lib/photos/manifest";
 import {
   areasListedForService,
-  serviceAreas,
+  HOME_TOWNS_NOTE,
+  isLawnCare,
   serviceInAreaHref,
+  townsForService,
 } from "@/lib/content/service-areas";
 import { getGalleryForService } from "@/lib/content/work-categories";
 import { servicePhotos, type ServicePhoto } from "@/lib/content/service-photos";
@@ -89,7 +91,7 @@ export async function generateMetadata(
   const title =
     service.division === "snowland"
       ? `${service.name} in Pembroke & Petawawa`
-      : `${service.name} in Petawawa, Pembroke & Ottawa Valley`;
+      : `${service.name} in ${townsForService(service.slug)}`;
   const description =
     service.division === "snowland"
       ? `${service.shortDescription} Tractors on every route in Pembroke and Petawawa. Free custom quote within one business day.`
@@ -124,9 +126,7 @@ export default async function ServiceDetailPage(
   // page, which gives Google a strong "service in city" cross-link signal.
   // Snow services list every town where snow is offered, see
   // areasListedForService.
-  // A service no town features yet still says where it is offered: the two home towns.
-  const featuredIn = areasListedForService(service.slug);
-  const relevantAreas = featuredIn.length > 0 ? featuredIn : serviceAreas.filter((a) => a.slug === "petawawa" || a.slug === "pembroke");
+  const relevantAreas = areasListedForService(service.slug);
 
   // Photos for the inline strip + "View full gallery" CTA. Resolves the
   // service's own gallery first, then falls back to a related category so
@@ -145,17 +145,7 @@ export default async function ServiceDetailPage(
       serviceType: service.name,
       // The business is declared once, in app/layout.tsx.
       provider: BUSINESS_REF,
-      areaServed:
-        service.division === "snowland"
-          ? [
-              { "@type": "City", name: "Petawawa" },
-              { "@type": "City", name: "Pembroke" },
-            ]
-          : [
-              { "@type": "City", name: "Petawawa" },
-              { "@type": "City", name: "Pembroke" },
-              { "@type": "AdministrativeArea", name: "Ottawa Valley" },
-            ],
+      areaServed: areasListedForService(service.slug).map((a) => ({ "@type": "City", name: a.name })),
       offers: {
         "@type": "Offer",
         availability: "https://schema.org/InStock",
@@ -261,7 +251,7 @@ export default async function ServiceDetailPage(
             <h1 className="heading-section text-balance">
               {snow
                 ? `${service.name} in Pembroke & Petawawa`
-                : `${service.name} in the Ottawa Valley`}
+                : `${service.name} in ${townsForService(service.slug)}`}
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
               {service.shortDescription}
@@ -514,7 +504,7 @@ export default async function ServiceDetailPage(
           <EquipmentByTown
             id="snow-equipment"
             className="pb-2"
-            description="Snow routes run in Pembroke and Petawawa, and the machine is set by town. Other Valley towns are not on snow routes yet."
+            description="Snow routes run in Pembroke and Petawawa, and the machine is set by town. We do not offer snow removal in other towns."
           />
           <LiveFleetMapSection />
           <PortalStrip />
@@ -584,9 +574,10 @@ export default async function ServiceDetailPage(
           <h2 className="font-display text-3xl font-bold leading-tight">Where we do it</h2>
           {snow && (
             <p className="mt-3 text-muted-foreground">
-              Snow routes run in Pembroke and Petawawa. Other Valley towns are not on snow routes yet.
+              Snow routes run in Pembroke and Petawawa. We do not offer snow removal in other towns.
             </p>
           )}
+          {isLawnCare(service.slug) && <p className="mt-3 text-muted-foreground">{HOME_TOWNS_NOTE}</p>}
           <ul className="mt-5 flex flex-wrap gap-2">
             {relevantAreas.map((a) => (
               <li key={a.slug}>

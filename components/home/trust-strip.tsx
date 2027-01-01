@@ -48,7 +48,7 @@ export function TrustStrip({ areaCount }: { areaCount: number }) {
   const stats = [
     { value: 100, suffix: "%", label: "Insured & guaranteed" },
     { value: 4, label: "Seasons covered" },
-    { value: areaCount, label: "Ottawa Valley service areas" },
+    { value: areaCount, label: "Towns we serve" },
     { value: 3, label: "Local PVS crews" },
   ];
 

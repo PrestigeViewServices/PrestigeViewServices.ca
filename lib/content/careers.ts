@@ -61,7 +61,7 @@ export type Role = {
   active: boolean;
 };
 
-const LOCATION_DEFAULT = "Petawawa / Pembroke / Ottawa Valley";
+const LOCATION_DEFAULT = "Petawawa / Pembroke area";
 
 export const roles: Role[] = [
   {
@@ -72,7 +72,7 @@ export const roles: Role[] = [
     payRange: "$18–$22/hr",
     location: LOCATION_DEFAULT,
     shortPitch:
-      "Mow, edge, and finish properties across the Valley. Seasonal start with a path to year-round work across our snow team.",
+      "Mow, edge, and finish properties in Petawawa and Pembroke. Seasonal start with a path to year-round work across our snow team.",
     longPitch:
       "Spend your days outdoors on a tight crew, making properties look their best. We start most lawn crew members in the spring and roll the right people into our snow team for the winter, so the work doesn't stop in October.",
     responsibilities: [

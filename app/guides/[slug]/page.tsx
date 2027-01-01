@@ -194,8 +194,9 @@ export default async function GuidePage(props: { params: Promise<Params> }) {
                 Want this handled instead?
               </h2>
               <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                PVS runs these exact services across Petawawa, Pembroke, and
-                the Ottawa Valley. Free quotes within one business day.
+                PVS does this work in Petawawa, Pembroke, Deep River and Chalk
+                River. Snow removal and lawn care are available in Petawawa and
+                Pembroke only. Free quotes within one business day.
               </p>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 {related.map((s) => {

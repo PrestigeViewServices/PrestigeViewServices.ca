@@ -127,10 +127,10 @@ Three groups, 168 addresses: 9 towns, 9 galleries, 150 service-in-a-town pages. 
 
 ### Pages that need real local words
 
-These are short on purpose. Filling them with general text would make them the same page nine times.
+These are short on purpose. Filling them with general text would make them the same page four times.
 
-- Town pages with no local notes and no questions: Cobden, Arnprior, Eganville.
-- 106 of the 150 service-in-a-town pages have no words of their own for the town. That is every service in those three towns, and in the other six every service except window cleaning, gutter cleaning, pressure washing, house washing, lawn mowing, hedge trimming and landscaping (plus snow removal in Petawawa and Pembroke).
+- Every town page has local notes and questions.
+- 34 of the 62 service-in-a-town pages have no words of their own for the town: every service except window cleaning, gutter cleaning, pressure washing, house washing, hedge trimming and landscaping (plus lawn mowing and snow removal in Petawawa and Pembroke, the only towns that have them).
 
 What helps most, per town: which streets or areas you really work in, what is different about the houses and yards there, one job done there with a photo, and one question people there ask.
 

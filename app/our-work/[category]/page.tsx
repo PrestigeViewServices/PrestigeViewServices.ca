@@ -30,7 +30,7 @@ export async function generateMetadata(
   const title = `${category.name}, Recent Work in Petawawa & Pembroke`;
   return {
     title,
-    description: `${category.description} Real PVS jobs across Petawawa, Pembroke, and the Ottawa Valley.`,
+    description: `${category.description} Real PVS jobs, photographed by our own crews.`,
     alternates: { canonical: `/our-work/${category.slug}` },
     openGraph: {
       title,

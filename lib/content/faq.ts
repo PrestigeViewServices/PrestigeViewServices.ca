@@ -10,8 +10,8 @@ export type FaqItem = {
 
 export const homeFaqs: FaqItem[] = [
   {
-    q: "What areas of the Ottawa Valley does Prestige View Services cover?",
-    a: "We're based in Petawawa and run regular crews across Pembroke, Deep River, Chalk River, Cobden, Renfrew, Arnprior, and Eganville. If your address is in the Valley, give us a call, we'll let you know the next available visit.",
+    q: "What areas does Prestige View Services cover?",
+    a: "We're based in Petawawa and serve Petawawa, Pembroke, Deep River and Chalk River. Snow removal and lawn care are available in Petawawa and Pembroke only.",
   },
   {
     q: "Do you offer recurring lawn or snow plans, or just one-off jobs?",
@@ -23,7 +23,7 @@ export const homeFaqs: FaqItem[] = [
   },
   {
     q: "Are you insured?",
-    a: "Yes, every PVS crew is fully insured for both residential and small commercial work across the Ottawa Valley.",
+    a: "Yes, every PVS crew is fully insured for both residential and small commercial work in every town we serve.",
   },
   {
     q: "Can I bundle multiple services?",

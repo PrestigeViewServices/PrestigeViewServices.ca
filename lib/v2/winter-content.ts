@@ -74,7 +74,7 @@ export const WINTER_FAQS = [
   },
   {
     q: "What areas exactly do you cover?",
-    a: "Snow routes run in Petawawa, our home base, and in Pembroke. Spots on each route are capped so response times hold through a storm. We do not offer snow service in other Valley towns yet, though our lawn and exterior services cover them year-round.",
+    a: "Snow routes run in Petawawa, our home base, and in Pembroke. Spots on each route are capped so response times hold through a storm. We do not offer snow removal in other towns. Lawn care is also Petawawa and Pembroke only; window, gutter and exterior work covers Deep River and Chalk River too.",
   },
   {
     q: "What equipment will clear my driveway?",

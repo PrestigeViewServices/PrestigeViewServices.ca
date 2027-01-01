@@ -10,9 +10,9 @@ import { SectionHeading } from "@/components/section-heading";
 import { CtaBand } from "@/components/cta-band";
 
 export const metadata: Metadata = {
-  title: "Our Work, Recent Jobs Across the Ottawa Valley",
+  title: "Our Work, Recent Jobs by Our Own Crews",
   description:
-    "See real before/after photos from Prestige View Services jobs across Petawawa, Pembroke, and the Ottawa Valley, window cleaning, lawn care, snow removal, and more.",
+    "See real before/after photos from Prestige View Services jobs: window cleaning, lawn care, snow removal, and more.",
   alternates: { canonical: "/our-work" },
 };
 
@@ -27,7 +27,7 @@ export default function OurWorkIndexPage() {
           as="h1"
           eyebrow="Our Work"
           title="Real Jobs, Real Properties"
-          description="A growing showcase of the homes and storefronts we've cleaned, cleared, and cared for across the Ottawa Valley."
+          description="A growing showcase of the homes and storefronts we've cleaned, cleared, and cared for."
         />
       </section>
 

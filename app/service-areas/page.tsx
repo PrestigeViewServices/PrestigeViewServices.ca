@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
-import { serviceAreas } from "@/lib/content/service-areas";
+import { HOME_TOWNS_NOTE, serviceAreas } from "@/lib/content/service-areas";
 import { SectionHeading } from "@/components/section-heading";
 import { CtaBand } from "@/components/cta-band";
 import { siteConfig } from "@/lib/site";
 import { openGraphFor } from "@/lib/seo";
 
-const TITLE = "Service Areas, Petawawa, Pembroke & the Ottawa Valley";
+const TITLE = "Service Areas: Petawawa, Pembroke, Deep River & Chalk River";
 const DESCRIPTION =
-  "Prestige View Services covers Petawawa, Pembroke, Deep River, Renfrew, Arnprior, Cobden, Eganville, and Chalk River, lawn care, window cleaning, gutter cleaning, and snow removal year-round.";
+  "Prestige View Services covers Petawawa, Pembroke, Deep River and Chalk River. Snow removal and lawn care are available in Petawawa and Pembroke only.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -46,13 +46,13 @@ export default function ServiceAreasIndexPage() {
         <SectionHeading
           as="h1"
           eyebrow="Where We Work"
-          title="Petawawa, Pembroke & the Ottawa Valley"
-          description="PVS is based in Petawawa and routes crews across the Valley year-round. Pick your town below for a localized service overview."
+          title={siteConfig.serviceArea}
+          description={`PVS is based in Petawawa and works in these four towns. ${HOME_TOWNS_NOTE}`}
         />
       </section>
 
       <section className="container-max py-12 sm:py-16">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {serviceAreas.map((area) => (
             <Link
               key={area.slug}

@@ -46,7 +46,7 @@ export const workCategories: WorkCategory[] = [
     shortName: "Windows",
     division: "clearview",
     description:
-      "Streak-free interior and exterior window cleaning for homes and storefronts across Petawawa, Pembroke, and the Ottawa Valley.",
+      "Streak-free interior and exterior window cleaning for homes and storefronts across Petawawa, Pembroke, Deep River and Chalk River.",
     icon: Sparkles,
     photos: [
       {
@@ -322,7 +322,7 @@ export const workCategories: WorkCategory[] = [
     shortName: "Lawn",
     division: "lawnpros",
     description:
-      "Recurring lawn mowing, edging, and seasonal cleanups for homes across Petawawa, Pembroke, and the Ottawa Valley.",
+      "Recurring lawn mowing, edging, and seasonal cleanups for homes in Petawawa and Pembroke.",
     icon: Scissors,
     photos: [
       {
@@ -411,8 +411,8 @@ export const workCategories: WorkCategory[] = [
       },
       {
         src: "/images/gallery/lawn-mowing/striped-backyard-evergreens-deep-river.webp",
-        alt: "Striped freshly mowed backyard framed by mature evergreens near Deep River",
-        caption: "Backyard stripes · Deep River",
+        alt: "Striped freshly mowed backyard framed by mature evergreens",
+        caption: "Backyard stripes",
         width: 1201,
         height: 1600,
       },
@@ -720,7 +720,7 @@ export const workCategories: WorkCategory[] = [
     shortName: "Hedges",
     division: "lawnpros",
     description:
-      "Crisp hedge lines, healthy shrubs, and total cleanup across Petawawa, Pembroke, and the Ottawa Valley.",
+      "Crisp hedge lines, healthy shrubs, and total cleanup across Petawawa, Pembroke, Deep River and Chalk River.",
     icon: TreeDeciduous,
     photos: [
       {
@@ -883,7 +883,7 @@ export const workCategories: WorkCategory[] = [
       },
       {
         src: "/images/gallery/landscaping/hillside-garden-refresh-laurentian-valley.webp",
-        alt: "Tidied hillside garden with fresh grading and pines on a Laurentian Valley property",
+        alt: "Tidied hillside garden with fresh grading and pines",
         caption: "Hillside garden refresh",
         width: 1600,
         height: 1201,

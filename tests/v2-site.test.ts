@@ -168,7 +168,7 @@ test("brand wording is the site's own, with dashes written as words", () => {
   assert.ok(flat(read("components/home/hero.tsx")).includes("Locally owned & veteran operated"));
   assert.equal(VETERAN_LINE, "Locally owned and veteran operated");
   assert.equal(HOURS_PLAIN, "Mon to Fri, 8:00am to 5:00pm");
-  assert.equal(SERVICE_AREA_PLAIN, "Petawawa, Pembroke and the Ottawa Valley");
+  assert.equal(SERVICE_AREA_PLAIN, "Petawawa, Pembroke, Deep River and Chalk River");
 });
 
 test("home page wording is copied from the current site, not invented", () => {

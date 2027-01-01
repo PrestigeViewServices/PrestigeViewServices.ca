@@ -144,7 +144,7 @@ export function OurWorkGallery({
     <section className={cn("mx-auto w-full max-w-6xl px-4 py-8 sm:px-6", TEXT_BODY, className)} data-our-work="">
       <Heading className={cn("text-3xl font-bold sm:text-4xl", TEXT_STRONG)}>Our work</Heading>
       <p className={cn("mt-2 max-w-2xl text-base", TEXT_BODY)}>
-        Real photos from our own jobs in Petawawa, Pembroke and the Ottawa Valley. Nothing here is stock.
+        Real photos from our own jobs in Petawawa, Pembroke, Deep River and Chalk River. Nothing here is stock.
       </p>
 
       <div role="group" aria-label="Show photos of" className="mt-6 flex flex-wrap gap-2">

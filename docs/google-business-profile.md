@@ -40,10 +40,6 @@ Petawawa, ON
 Pembroke, ON
 Deep River, ON
 Chalk River, ON
-Cobden, ON
-Renfrew, ON
-Arnprior, ON
-Eganville, ON
 ```
 
 If showing a street address (matches site schema):
@@ -79,7 +75,7 @@ Sunday    Closed
 ## Business description (750 chars max)
 
 ```
-Prestige View Services is the Ottawa Valley's year-round property care company — based in Petawawa and serving Pembroke, Deep River, Chalk River, Cobden, Renfrew, Arnprior, and Eganville. We run three specialist crews under one local, insured team:
+Prestige View Services is the Ottawa Valley's year-round property care company — based in Petawawa and serving Petawawa, Pembroke, Deep River and Chalk River. Snow removal and lawn care are available in Petawawa and Pembroke only. We run three specialist crews under one local, insured team:
 
 PVS LawnPros — Lawn mowing, spring cleanups, aeration, overseeding, and seasonal property maintenance.
 
@@ -128,10 +124,6 @@ Petawawa, ON
 Pembroke, ON
 Deep River, ON
 Chalk River, ON
-Cobden, ON
-Renfrew, ON
-Arnprior, ON
-Eganville, ON
 ```
 
 ---

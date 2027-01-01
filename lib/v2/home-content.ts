@@ -69,7 +69,7 @@ export const HOME_SERVICE_GROUPS: readonly {
   },
   {
     title: "Windows, gutters and washing",
-    body: "Streak-free window cleaning, gutter clearing, pressure washing, and exterior touch-ups across the Ottawa Valley.",
+    body: "Streak-free window cleaning, gutter clearing, pressure washing, and exterior touch-ups in Petawawa, Pembroke, Deep River and Chalk River.",
     photo: "windowLadder",
     focus: "object-[50%_38%]",
     links: [

@@ -63,7 +63,7 @@ export function ActionShots() {
         <SectionHeading
           eyebrow="In the Field"
           title="Action Shots from the Crew"
-          description="Real PVS jobs across Petawawa, Pembroke, and the Ottawa Valley. Swipe to see the work, then book your own."
+          description="Real PVS jobs across Petawawa, Pembroke, Deep River and Chalk River. Swipe to see the work, then book your own."
           align="left"
         />
       </div>
