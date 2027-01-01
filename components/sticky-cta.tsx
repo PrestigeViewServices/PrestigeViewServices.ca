@@ -54,8 +54,10 @@ export function StickyCta() {
   if (isAdmin) return null;
 
   // Pages with their own quote form get sent to it instead of off-page.
+  // Service pages (and their town pages) carry the service along.
+  const service = /^\/services\/([a-z0-9-]+)/.exec(pathname)?.[1];
   const quoteHref =
-    ON_PAGE_FORMS[pathname] ?? "/quote";
+    ON_PAGE_FORMS[pathname] ?? (service ? `/quote?service=${service}` : "/quote");
 
   return (
     <div
@@ -71,7 +73,7 @@ export function StickyCta() {
               Snow removal, junk removal &amp; cleanouts
             </p>
             <p className="text-xs text-muted-foreground">
-              Free quote in one business day · Homes &amp; businesses
+              Free quote in one business day
             </p>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">

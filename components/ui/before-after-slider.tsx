@@ -156,12 +156,9 @@ export function BeforeAfterSlider({
         className="absolute inset-0 overflow-hidden pointer-events-none"
         style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
       >
-        <Image
-          src={beforeSrc}
-          alt={beforeAlt}
-          fill
-          sizes="(min-width: 1024px) 60vw, 100vw"
-          className="object-cover"
+        {/* next/image refuses a width of its own next to `fill`, so the crop is on a box around it. */}
+        <div
+          className="absolute inset-0"
           style={
             beforeCrop
               ? {
@@ -175,7 +172,15 @@ export function BeforeAfterSlider({
                 }
               : undefined
           }
-        />
+        >
+          <Image
+            src={beforeSrc}
+            alt={beforeAlt}
+            fill
+            sizes="(min-width: 1024px) 60vw, 100vw"
+            className="object-cover"
+          />
+        </div>
       </div>
 
       <span className="absolute top-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm pointer-events-none">

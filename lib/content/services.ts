@@ -46,7 +46,7 @@ export const services: Service[] = [
       "Blow-clean of walkways & drive",
     ],
     icon: Scissors,
-    pairsWith: ["landscaping-services", "aeration", "overseeding"],
+    pairsWith: ["aeration", "gutter-cleaning", "snow-removal"],
   },
   {
     slug: "landscaping-services",
@@ -103,7 +103,7 @@ export const services: Service[] = [
       "Full leaf & debris removal",
       "Final cut & lawn cut-down",
       "Perennial & bed cut-back",
-      "Pairs with fall gutter cleaning",
+      "Hauling included",
     ],
     icon: Leaf,
     pairsWith: ["gutter-cleaning", "lawn-mowing", "snow-removal"],
@@ -117,8 +117,7 @@ export const services: Service[] = [
     features: [
       "Core-pull aeration",
       "Even, full-coverage passes",
-      "Recommended pre-overseeding",
-      "Booked seasonally",
+      "Overseeding can go down on the same visit",
     ],
     icon: Wind,
     pairsWith: ["overseeding", "dethatching", "lawn-mowing"],
@@ -132,7 +131,7 @@ export const services: Service[] = [
     features: [
       "Power-rake dethatching",
       "Full debris cleanup",
-      "Pairs with overseeding",
+      "Overseeding can go down on the same visit",
       "Spring or fall service",
     ],
     icon: Leaf,
@@ -147,7 +146,7 @@ export const services: Service[] = [
     features: [
       "Cold-tolerant seed blend",
       "Soil contact prep",
-      "Recommended post-aeration",
+      "Aeration can be done on the same visit",
       "Watering plan included",
     ],
     icon: Recycle,
@@ -285,7 +284,7 @@ export const services: Service[] = [
     features: [
       "Per-storm or recurring",
       "Driveway + apron clearing",
-      "Salt application available",
+      "Tractors on every route",
     ],
     icon: Snowflake,
     pairsWith: ["seasonal-snow-contract", "walkway-clearing"],
@@ -310,11 +309,11 @@ export const services: Service[] = [
     name: "Walkway & Path Clearing",
     division: "snowland",
     shortDescription:
-      "Front walks, steps, and entries shovelled and salted to keep guests safe.",
+      "Front walks, steps, and entries shovelled by hand to keep guests safe.",
     features: [
       "Walkways, steps & entries",
       "Shovel-finish on paths",
-      "Salt / grit application",
+      "Grit on icy days",
       "Add-on to any snow visit",
     ],
     icon: Footprints,
