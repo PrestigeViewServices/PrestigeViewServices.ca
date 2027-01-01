@@ -14,6 +14,7 @@ import {
   serviceInAreaHref,
 } from "@/lib/content/service-areas";
 import { getGalleryForService } from "@/lib/content/work-categories";
+import { servicePhotos, type ServicePhoto } from "@/lib/content/service-photos";
 import { serviceFaqs } from "@/lib/content/faq";
 import { Button } from "@/components/ui/button";
 import { ServiceScene } from "@/components/property-tour/service-scene";
@@ -35,14 +36,6 @@ const SECTION = "container-max scroll-mt-24 pt-16 sm:pt-24";
 
 /** A better first photo than the gallery's own first one. */
 const HERO: Record<string, { src: string; alt: string }> = {
-  "gutter-cleaning": {
-    src: "/images/careers/crew-roof-gutter-work.webp",
-    alt: "A PVS crew member clearing a gutter from a roof",
-  },
-  "landscaping-services": {
-    src: "/images/gallery/landscaping/pool-deck-after-topsoil-pool.webp",
-    alt: "Backyard pool surrounded by freshly graded topsoil after a PVS landscaping rebuild",
-  },
   "junk-removal": {
     src: "/images/gallery/junk-removal/junk-job-04.jpg",
     alt: "PVS trailer loaded with junk and debris ready for disposal",
@@ -217,13 +210,19 @@ export default async function ServiceDetailPage(
   // borrowed from a neighbour (see SERVICE_GALLERY_ALIAS). Services without
   // photos of their own get the drawn property instead, and never show
   // someone else's job as theirs.
-  const ownPhotos = gallery && (gallery.slug === service.slug || service.slug === "landscaping-services") ? gallery.photos : [];
-  const hero = HERO[service.slug] ?? ownPhotos[0];
+  const ownGallery = gallery && (gallery.slug === service.slug || service.slug === "landscaping-services") ? gallery : undefined;
+  const chosen = servicePhotos[service.slug];
+  const hero = chosen?.hero ?? HERO[service.slug] ?? ownGallery?.photos[0];
   const scene = TOUR_SCENES.find((s) => s.services.includes(service.slug));
   const pair = PAIR[service.slug] ? getPair(PAIR[service.slug]) : undefined;
   const pairShots = pair ? pairPhotos(pair) : undefined;
   const shown = new Set([hero?.src, pairShots?.before.src, pairShots?.after.src]);
-  const workPhotos = ownPhotos.filter((p) => !shown.has(p.src)).slice(0, 3);
+  const workPhotos: ServicePhoto[] =
+    chosen?.photos ??
+    (ownGallery?.photos ?? [])
+      .filter((p) => !shown.has(p.src))
+      .slice(0, 3)
+      .map(({ src, alt }) => ({ src, alt }));
   const showBeforeAfter = service.slug === "house-washing";
   const showVideoReel = service.slug === "window-cleaning";
   const hasPhotos = workPhotos.length > 0;
@@ -378,7 +377,7 @@ export default async function ServiceDetailPage(
       </section>
 
       {/* 4. Proof. Only this service's own jobs. */}
-      {hasPhotos && gallery && (
+      {hasPhotos && (
         <section id="photos" className={SECTION}>
           <h2 className="heading-section text-balance">From our own jobs</h2>
           {showBeforeAfter && (
@@ -431,29 +430,35 @@ export default async function ServiceDetailPage(
               ))}
             </div>
           )}
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {chosen?.lead && (
+            <div className="relative mt-8 aspect-[4/3] overflow-hidden rounded-2xl border border-surface-border sm:aspect-[2/1]">
+              <Image src={chosen.lead.src} alt={chosen.lead.alt} fill sizes="(min-width:1200px) 1136px, 100vw" className="object-cover object-top" />
+            </div>
+          )}
+          <div className={`mt-4 grid gap-x-4 gap-y-6 sm:grid-cols-2 ${chosen?.lead ? "" : "sm:mt-8"} ${workPhotos.length % 3 === 0 ? "lg:grid-cols-3" : ""}`}>
             {workPhotos.map((p, i) => (
-              <Link
-                key={p.src}
-                href={`/our-work/${gallery.slug}`}
-                className={`relative aspect-[4/3] overflow-hidden rounded-2xl border border-surface-border bg-surface/50 ${i === 2 ? "sm:hidden lg:block" : ""}`}
-              >
-                <Image
-                  src={p.src}
-                  alt={p.alt}
-                  fill
-                  sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw"
-                  className="object-cover"
-                />
-              </Link>
+              <figure key={p.src} className={workPhotos.length === 3 && i === 2 ? "sm:hidden lg:block" : ""}>
+                <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-surface-border bg-surface/50">
+                  <Image
+                    src={p.src}
+                    alt={p.alt}
+                    fill
+                    sizes={workPhotos.length % 3 === 0 ? "(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw" : "(min-width:1200px) 560px, (min-width:640px) 50vw, 100vw"}
+                    className="object-cover"
+                  />
+                </div>
+                {p.caption && <figcaption className="mt-2 text-sm text-muted-foreground">{p.caption}</figcaption>}
+              </figure>
             ))}
           </div>
-          <Button asChild variant="outline" className="mt-6">
-            <Link href={`/our-work/${gallery.slug}`}>
-              See the full gallery
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
-          </Button>
+          {ownGallery && (
+            <Button asChild variant="outline" className="mt-6">
+              <Link href={`/our-work/${ownGallery.slug}`}>
+                See the full gallery
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+            </Button>
+          )}
         </section>
       )}
 

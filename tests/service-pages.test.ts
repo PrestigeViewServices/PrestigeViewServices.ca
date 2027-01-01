@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { services } from "../lib/content/services";
 import { serviceCopy } from "../lib/content/service-copy";
 import { serviceDetails } from "../lib/content/service-details";
+import { servicePhotos } from "../lib/content/service-photos";
+import { PHOTOS } from "../lib/photos/manifest";
 import { serviceFaqs } from "../lib/content/faq";
 
 // The pages use the automatic JSX runtime under Next; plain Node needs the global.
@@ -78,9 +80,24 @@ test("every page asks for a quote for its own service and shows its answers with
 });
 
 test("a service without photos of its own shows the drawing, not another service's jobs", async () => {
-  for (const slug of ["aeration", "dethatching", "overseeding", "spring-cleanup", "fall-cleanup", "walkway-clearing", "property-cleanouts"]) {
+  for (const slug of ["aeration", "overseeding", "spring-cleanup", "fall-cleanup", "walkway-clearing", "property-cleanouts"]) {
     const page = await html(slug);
     assert.ok(page.includes("ptour-stage"), slug);
     assert.ok(!page.includes("From our own jobs"), slug);
+  }
+});
+
+test("service photos are cleared ones, shown once each, on a real service", () => {
+  const cleared = new Set(PHOTOS.map((p) => p.src));
+  const seen = new Set<string>();
+  for (const [slug, set] of Object.entries(servicePhotos)) {
+    assert.ok(services.some((s) => s.slug === slug), slug);
+    for (const p of [set.hero, set.lead, ...set.photos]) {
+      if (!p) continue;
+      assert.ok(cleared.has(p.src), `${p.src} is not in the manifest`);
+      assert.ok(!seen.has(p.src), `${p.src} is used twice`);
+      seen.add(p.src);
+      assert.doesNotMatch(p.alt + (p.caption ?? ""), /[\u2012-\u2015]/);
+    }
   }
 });
