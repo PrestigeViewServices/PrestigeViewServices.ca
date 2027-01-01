@@ -10,7 +10,6 @@ import {
   Truck,
 } from "lucide-react";
 import { BrandLockup } from "@/components/brand-lockup";
-import { HolidayNote } from "@/components/holiday-note";
 import { ReviewCta } from "@/components/review-cta";
 import { services } from "@/lib/content/services";
 import { serviceAreas } from "@/lib/content/service-areas";
@@ -45,7 +44,6 @@ export function Footer() {
             <p className="mt-4 text-sm text-muted-foreground max-w-xs leading-relaxed">
               {siteConfig.tagline}. Proudly serving {siteConfig.serviceArea}.
             </p>
-            <HolidayNote className="mt-3" />
             {/* Winter chip: snow first, then the work we take on between
                 storms. Two halves that drop onto separate lines when the
                 column is narrow, so it never overflows. */}

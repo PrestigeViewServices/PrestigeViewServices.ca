@@ -14,7 +14,6 @@ import {
   Tractor,
   Radio,
   Truck,
-  Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { siteConfig } from "@/lib/site";
@@ -46,11 +45,8 @@ const ROTATE_MS = 6000;
 
 export function Hero({
   content = DEFAULT_HERO,
-  holidayChip,
 }: {
   content?: HeroContent;
-  /** Short greeting shown above the headline, December 1 to January 2. */
-  holidayChip?: string | null;
 }) {
   const ref = useRef<HTMLElement>(null);
   const prefersReducedMotion = useReducedMotion();
@@ -106,14 +102,6 @@ export function Hero({
           }
           className="min-w-0 max-w-3xl text-center lg:col-span-7 lg:text-left mx-auto lg:mx-0"
         >
-          {holidayChip && (
-            <p className="mb-4 flex justify-center lg:justify-start">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-100 backdrop-blur">
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden />
-                {holidayChip}
-              </span>
-            </p>
-          )}
           <p className="eyebrow mb-5 flex-wrap justify-center gap-y-2 text-sky-200 lg:justify-start">
             <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-sky-300">
               <Snowflake className="h-3 w-3" />

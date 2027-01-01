@@ -24,8 +24,10 @@ type Props = {
 };
 
 /**
- * Animates a number from 0 → `to` when it scrolls into view (once). Uses
- * Framer Motion's `animate` with a spring easing for a natural ramp.
+ * Counts a number up from 0 to `to` when it scrolls into view (once).
+ *
+ * The page is sent with the real number in it, so it is right without
+ * JavaScript, for search engines, and until the count starts.
  */
 export function AnimatedCounter({
   to,
@@ -36,22 +38,22 @@ export function AnimatedCounter({
   className,
 }: Props) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-80px" });
-  const count = useMotionValue(0);
+  const inView = useInView(ref, { once: true, margin: "-60px" });
+  const count = useMotionValue(to);
   const display = useTransform(count, (v) => `${prefix}${format(v)}${suffix}`);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (!inView) return;
-    if (prefersReducedMotion) {
-      count.set(to);
-      return;
-    }
+    if (!inView || prefersReducedMotion) return;
+    count.set(0);
     const controls = animate(count, to, {
       duration,
       ease: [0.16, 1, 0.3, 1], // ease-out expo-ish
     });
-    return () => controls.stop();
+    return () => {
+      controls.stop();
+      count.set(to);
+    };
   }, [inView, to, duration, count, prefersReducedMotion]);
 
   return <motion.span ref={ref} className={className}>{display}</motion.span>;

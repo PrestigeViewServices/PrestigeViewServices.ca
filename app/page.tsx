@@ -8,7 +8,6 @@ import { FallWinterPromo } from "@/components/home/fall-winter-promo";
 import { WhyNumberOne } from "@/components/home/why-number-one";
 import { OffersBand } from "@/components/home/offers-band";
 import { TrustStrip } from "@/components/home/trust-strip";
-import { HolidayGreeting } from "@/components/home/holiday-greeting";
 import { CrewStrip } from "@/components/home/crew-strip";
 import { GalleryStrip } from "@/components/home/gallery-strip";
 import { BeforeAfterSection } from "@/components/home/before-after-section";
@@ -25,8 +24,8 @@ import { WeatherWidget } from "@/components/weather/weather-widget";
 import { PropertyTour } from "@/components/property-tour";
 import { Reveal } from "@/components/ui/reveal";
 import { homeFaqs } from "@/lib/content/faq";
+import { serviceAreas } from "@/lib/content/service-areas";
 import { getSiteContent } from "@/lib/site-content";
-import { holidayGreeting } from "@/lib/content/holiday";
 import { seasonFor } from "@/lib/v2/season";
 import { openGraphFor } from "@/lib/seo";
 
@@ -51,18 +50,12 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const content = await getSiteContent();
-  // Holiday greeting switches itself on Dec 1 and off after Jan 2
-  // (lib/content/holiday.ts). This page is dynamic, so it is read per visit.
-  const holiday = holidayGreeting();
   return (
     <>
-      <SeasonBanner holidayLine={holiday?.bannerLine} />
-      <Hero content={content.hero} holidayChip={holiday?.chip} />
+      <SeasonBanner />
+      <Hero content={content.hero} />
       <TrustMarquee />
       <PropertyTour season={seasonFor()} />
-      <Reveal>
-        <HolidayGreeting />
-      </Reveal>
       <WeatherWidget id="weather" />
       <Reveal>
         <FallWinterPromo />
@@ -105,7 +98,7 @@ export default async function HomePage() {
         </section>
       </Reveal>
       <Reveal>
-        <TrustStrip />
+        <TrustStrip areaCount={serviceAreas.length} />
       </Reveal>
       <Reveal>
         <GalleryStrip />

@@ -41,14 +41,14 @@ const items: {
   },
 ];
 
-export function TrustStrip() {
+export function TrustStrip({ areaCount }: { areaCount: number }) {
   // Static, non-fabricated trust signals. Removed the review-derived counts
   // (we now pull real reviews from Google via the Trustindex embed) and the
   // "Service divisions" stat (PVS is one brand, not three sub-brands).
   const stats = [
     { value: 100, suffix: "%", label: "Insured & guaranteed" },
     { value: 4, label: "Seasons covered" },
-    { value: 9, label: "Ottawa Valley service areas" },
+    { value: areaCount, label: "Ottawa Valley service areas" },
     { value: 3, label: "Local PVS crews" },
   ];
 
