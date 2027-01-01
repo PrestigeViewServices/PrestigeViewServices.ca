@@ -10,7 +10,7 @@ import { CtaBand } from "@/components/cta-band";
 export const metadata: Metadata = {
   title: "Careers, Lawn Care, Property & Snow Removal Jobs in Petawawa",
   description:
-    "Join Prestige View Services and build a year-round career in property care across Petawawa, Pembroke, and the Ottawa Valley. Lawn, exterior, and snow removal jobs hiring now.",
+    "Join Prestige View Services and build a year-round career in property care across Petawawa, Pembroke, Deep River and Chalk River. Lawn, exterior, and snow removal jobs hiring now.",
   alternates: { canonical: "/careers" },
   keywords: [
     "lawn care jobs Petawawa",

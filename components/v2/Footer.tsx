@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { siteConfig } from "@/lib/site";
 import { HOURS_PLAIN, INSURED, SERVICE_AREA_PLAIN, VETERAN_DISCOUNT, VETERAN_LINE } from "@/lib/v2/brand";
+import { HOME_TOWNS_NOTE } from "@/lib/content/service-areas";
 import { footerContactLinks, footerGroups, type FooterLink } from "@/lib/v2/footer-links";
 
 const linkClass =
@@ -45,7 +46,7 @@ export function Footer() {
               className="h-14 w-auto"
             />
             <p className="mt-4 max-w-sm text-pvs-text-body">
-              {siteConfig.tagline}. Proudly serving {SERVICE_AREA_PLAIN}.
+              {siteConfig.tagline}. Proudly serving {SERVICE_AREA_PLAIN}. {HOME_TOWNS_NOTE}
             </p>
             <ul className="mt-4 flex flex-col gap-1 text-sm font-semibold text-pvs-text-strong">
               <li>{VETERAN_LINE}</li>

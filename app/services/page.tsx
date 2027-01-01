@@ -8,7 +8,7 @@ import { openGraphFor } from "@/lib/seo";
 
 const TITLE = "All Services, Lawn, Window Cleaning, Snow Removal & More";
 const DESCRIPTION =
-  "Every Prestige View Services offering, lawn mowing, spring cleanups, aeration, window cleaning, gutter clearing, pressure washing, snow contracts, and more. Petawawa, Pembroke & the Ottawa Valley.";
+  "Every Prestige View Services offering, lawn mowing, spring cleanups, aeration, window cleaning, gutter clearing, pressure washing, snow contracts, and more. Petawawa, Pembroke, Deep River & Chalk River.";
 
 export const metadata: Metadata = {
   title: TITLE,

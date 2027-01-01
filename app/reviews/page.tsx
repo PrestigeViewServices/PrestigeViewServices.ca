@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 export const metadata: Metadata = {
   title: "Reviews, What Petawawa & Pembroke Are Saying",
   description:
-    "Real Google reviews from Prestige View Services customers across Petawawa, Pembroke, and the Ottawa Valley.",
+    "Real Google reviews from Prestige View Services customers across Petawawa, Pembroke, Deep River and Chalk River.",
   alternates: { canonical: "/reviews" },
 };
 

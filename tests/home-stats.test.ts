@@ -11,7 +11,7 @@ test("home stats: the page is sent with the real numbers, not 0", async () => {
   const { serviceAreas } = await import("../lib/content/service-areas");
   const html = renderToStaticMarkup(React.createElement(TrustStrip, { areaCount: serviceAreas.length }));
   const text = html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
-  for (const stat of ["100%|Insured &amp; guaranteed", "4|Seasons covered", `${serviceAreas.length}|Ottawa Valley service areas`, "3|Local PVS crews"]) {
+  for (const stat of ["100%|Insured &amp; guaranteed", "4|Seasons covered", `${serviceAreas.length}|Towns we serve`, "3|Local PVS crews"]) {
     assert.ok(text.includes(`|${stat}|`), stat);
   }
   assert.doesNotMatch(text, /\|0%?\|/);

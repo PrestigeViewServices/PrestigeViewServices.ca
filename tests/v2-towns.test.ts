@@ -32,7 +32,7 @@ type Kind = { name: string; count: number; address: (p: Params) => string; curre
 const KINDS: Kind[] = [
   {
     name: "town",
-    count: 9,
+    count: 4,
     address: (p) => `/service-areas/${p.area}`,
     current: async () => (await import("../app/service-areas/[area]/page")) as unknown as PageModule,
     next: async () => (await import("../app/(v2)/v2/service-areas/[area]/page")) as unknown as PageModule,
@@ -48,12 +48,12 @@ const KINDS: Kind[] = [
   },
   {
     name: "service in a town",
-    count: 150,
+    count: 62,
     address: (p) => `/services/${p.slug}/${p.area}`,
     current: async () => (await import("../app/services/[slug]/[area]/page")) as unknown as PageModule,
     next: async () => (await import("../app/(v2)/v2/services/[slug]/[area]/page")) as unknown as PageModule,
-    // Snow is not offered in Renfrew, so that page does not exist today either.
-    unknown: [{ slug: "snow-removal", area: "renfrew" }, { slug: "window-cleaning", area: "ottawa" }, { slug: "nothing", area: "petawawa" }],
+    // Snow is not offered in Deep River, so that page does not exist today either.
+    unknown: [{ slug: "snow-removal", area: "deep-river" }, { slug: "lawn-mowing", area: "deep-river" }, { slug: "window-cleaning", area: "ottawa" }, { slug: "nothing", area: "petawawa" }],
   },
 ];
 
@@ -118,10 +118,10 @@ test("every address the current pages have goes to its own new page, and none is
       total++;
     }
   }
-  assert.equal(total, 168);
+  assert.equal(total, 75);
   // The sitemap is the outside list of the same addresses.
   const listed = sitemap().map((e) => new URL(e.url).pathname).filter((p) => /^\/(service-areas|our-work)\/|^\/services\/[^/]+\/[^/]+$/.test(p));
-  assert.ok(listed.length >= 100);
+  assert.equal(listed.length, total);
   for (const p of listed) assert.equal(v2TwinFor(p)?.to, `/v2${p}`, p);
 });
 
@@ -239,8 +239,8 @@ test("a page's own local words are on it", async () => {
 
 test("no paragraph is repeated from town to town with the name swapped", async () => {
   const pages = (await all()).filter((p) => p.kind !== "gallery");
-  // The same on every page of the new design: the closing step and the photo note.
-  const shared = [/^Tell us what you need and we will quote it within one business day\.$/, /^Real PVS work from across the Valley, not sorted by town\.$/];
+  // The same on every page of the new design: the closing step, the photo note and where snow and lawn care run.
+  const shared = [/^Tell us what you need and we will quote it within one business day\.$/, /^Real PVS work from across the Valley, not sorted by town\.$/, /^Snow removal and lawn care are available in Petawawa and Pembroke only\.$/];
   for (const slug of ["", ...services.map((s) => s.slug)]) {
     const seen = new Map<string, string>();
     for (const { address, html, params } of pages.filter((p) => (p.params.slug ?? "") === slug)) {
@@ -260,8 +260,7 @@ test("no paragraph is repeated from town to town with the name swapped", async (
 test("the pages that need real local words are the ones listed in docs/decisions/site.md", async () => {
   const doc = readFileSync(join(__dirname, "..", "docs/decisions/site.md"), "utf8");
   const thinTowns = serviceAreas.filter((a) => !a.localNotes?.length).map((a) => a.name);
-  assert.deepEqual(thinTowns, ["Cobden", "Arnprior", "Eganville"]);
-  assert.ok(doc.includes(thinTowns.join(", ")));
+  assert.deepEqual(thinTowns, []);
   const combos = (await KINDS[2].current()).generateStaticParams();
   const thin = combos.filter((p) => !localCopy[`${p.slug}/${p.area}`]);
   assert.ok(doc.includes(`${thin.length} of the ${combos.length}`), `${thin.length} of the ${combos.length}`);
@@ -280,7 +279,7 @@ test("every photo on the new pages is on the cleared list, and towns do not all 
     assert.equal(new Set(photos).size, photos.length, `${address} shows a photo twice`);
   }
   const towns = pages.filter((p) => p.kind === "town").map((p) => shown(p.html)[0]);
-  assert.equal(new Set(towns).size, 9, "a different first photo for each town");
+  assert.equal(new Set(towns).size, serviceAreas.length, "a different first photo for each town");
   assert.deepEqual([0, 1, 2].map((t) => turnTo(["a", "b", "c", "d", "e"], t, 3).join("")), ["abc", "dea", "bcd"]);
   assert.deepEqual(turnTo(["a", "b"], 4, 3), ["a", "b"]);
   assert.deepEqual(turnTo([], 4, 3), []);

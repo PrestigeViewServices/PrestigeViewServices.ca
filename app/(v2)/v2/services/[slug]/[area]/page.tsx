@@ -157,7 +157,7 @@ export default async function V2ServiceInTownPage(props: { params: Promise<{ slu
       ) : null}
 
       {plan && photos.length ? (
-        <Section className="!py-8 sm:!py-10" title={plan.own ? "From our own jobs" : `Photos from our ${label.toLowerCase()} jobs`} intro="Real PVS work from across the Valley, not sorted by town.">
+        <Section className="!py-8 sm:!py-10" title={plan.own ? "From our own jobs" : `Photos from our ${label.toLowerCase()} jobs`} intro="Real PVS work, not sorted by town.">
           <ServicePhotos pairs={[]} photos={photos} service={plan.from} serviceLabel={label} />
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
             {plan.own ? <PhotoCta service={plan.from} id={`service-${service.slug}-${area.slug}`} from="photo" serviceLabel={service.name} /> : null}

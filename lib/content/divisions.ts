@@ -35,7 +35,7 @@ export const divisions: Division[] = [
     shortName: "ClearView",
     tagline: "Window Care, Modernized",
     description:
-      "Streak-free window cleaning, gutter clearing, pressure washing, and exterior touch-ups across the Ottawa Valley.",
+      "Streak-free window cleaning, gutter clearing, pressure washing, and exterior touch-ups in Petawawa, Pembroke, Deep River and Chalk River.",
     longDescription:
       "Brighter windows. Clean gutters. A pressure-washed driveway that looks brand new. ClearView is your exterior crew, scheduled and insured.",
     accent: "clearview",

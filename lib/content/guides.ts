@@ -48,7 +48,7 @@ export const guides: Guide[] = [
     },
     intro: [
       "Every fall we get the same call: water pouring over the front step in the first cold rain, from a gutter that looked fine all summer. Gutters fail quietly, then all at once. The fix is a schedule, not a reaction.",
-      "Here is how we time gutter cleaning across Petawawa, Pembroke, and the wider Valley, and how to tell which schedule your own house needs.",
+      "Here is how we time gutter cleaning across Petawawa, Pembroke, Deep River and Chalk River, and how to tell which schedule your own house needs.",
     ],
     samTip: {
       pose: "gutter",

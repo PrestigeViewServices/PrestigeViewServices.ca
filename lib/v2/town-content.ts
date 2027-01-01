@@ -18,7 +18,6 @@ export type Cut = {
 
 export const CUTS: readonly Cut[] = [
   { said: "photograph anything that needs attention, which on older Pembroke homes is often a seam or a hanger that a ten-dollar fix keeps from becoming a fascia repair.", keep: "photograph anything that needs attention, which on older Pembroke homes is often a seam or a hanger." },
-  { said: "so a loose hanger gets fixed for pocket change instead of pulling a run of trough off the fascia in a thaw.", keep: "so a loose hanger gets fixed instead of pulling a run of trough off the fascia in a thaw." },
   { said: "and washing it off each spring is cheaper than repointing later.", keep: "" },
   { said: "billing is handled by e-transfer or card on file.", keep: "billing is handled by e-transfer or card." },
 ];
@@ -60,7 +59,7 @@ export function photoServiceForCategory(category: string): string {
 
 /**
  * Up to `count` photos, starting at a different place in the list for each
- * town, so nine town pages do not all show the same three.
+ * town, so the town pages do not all show the same three.
  */
 export function turnTo<T>(items: readonly T[], turn: number, count: number): T[] {
   if (!items.length) return [];

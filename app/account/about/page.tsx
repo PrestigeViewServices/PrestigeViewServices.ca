@@ -138,13 +138,12 @@ export default function AboutPvsPage() {
           <h2 className="text-lg font-semibold">Where we work</h2>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Home base is Petawawa, with routes across Pembroke, Deep River, and
-          the wider Ottawa Valley. Snow removal runs in Petawawa and is
-          now running in Pembroke too (tractors on every route), lawn and exterior services
-          cover the whole Valley year-round.
+          Home base is Petawawa. We serve Petawawa, Pembroke, Deep River and
+          Chalk River. Snow removal and lawn care are available in Petawawa
+          and Pembroke only.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {["Petawawa", "Pembroke", "Deep River", "Ottawa Valley"].map((t) => (
+          {["Petawawa", "Pembroke", "Deep River", "Chalk River"].map((t) => (
             <span
               key={t}
               className="rounded-full border border-surface-border bg-surface/60 px-3 py-1 text-xs"

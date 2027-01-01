@@ -10,6 +10,7 @@ import {
   getServiceArea,
   serviceOfferedInArea,
   areasListedForService,
+  isHomeTown,
   isSnowService,
 } from "@/lib/content/service-areas";
 import { getGalleryForService } from "@/lib/content/work-categories";
@@ -98,7 +99,8 @@ export default async function ServiceAreaCombinationPage(
 
   const snowExpanding = isSnowService(service.slug) && area.snowStatus === "expanding";
   const snowLocal = isSnowService(service.slug) ? snowTown(area.slug) : undefined;
-  const categoryLabel = CATEGORY_LABEL[service.division];
+  const categoryLabel =
+    service.division === "lawnpros" && !isHomeTown(area) ? "Yard & Landscaping" : CATEGORY_LABEL[service.division];
   const local = getLocalCopy(service.slug, area.slug);
   const isPetawawa = area.slug === "petawawa";
   const gallery = getGalleryForService(service.slug);
@@ -363,8 +365,8 @@ export default async function ServiceAreaCombinationPage(
         <section className="container-max pb-14 sm:pb-20 relative">
           <SectionHeading
             eyebrow={`Recent ${area.name} Work`}
-            title={`See ${service.name.toLowerCase()} jobs from across the Valley`}
-            description={`Real PVS ${service.name.toLowerCase()} work across Petawawa, Pembroke, and surrounding towns.`}
+            title={`See ${service.name.toLowerCase()} jobs`}
+            description={`Real PVS ${service.name.toLowerCase()} work by our own crews.`}
             align="left"
           />
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -442,8 +444,8 @@ export default async function ServiceAreaCombinationPage(
       {otherAreasForService.length > 0 && (
         <section className="container-max pb-14 sm:pb-20">
           <SectionHeading
-            eyebrow={`${service.name} Elsewhere in the Valley`}
-            title={`${service.name} in Other Ottawa Valley Towns`}
+            eyebrow={`More towns`}
+            title={`${service.name} in Other Towns`}
             align="left"
           />
           <ul className="mt-6 flex flex-wrap gap-2">

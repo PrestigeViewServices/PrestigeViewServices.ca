@@ -10,7 +10,7 @@ import { siteConfig } from "@/lib/site";
 export const metadata: Metadata = {
   title: "About PVS, Locally Owned Ottawa Valley Property Care",
   description:
-    "Prestige View Services is a veteran-operated property care company based in Petawawa, serving Pembroke and the Ottawa Valley year-round. Meet the crew (and Sam).",
+    "Prestige View Services is a veteran-operated property care company based in Petawawa, serving Petawawa, Pembroke, Deep River and Chalk River. Meet the crew (and Sam).",
   alternates: { canonical: "/about" },
 };
 
@@ -78,9 +78,9 @@ export default function AboutPage() {
             notice. They noticed.
           </p>
           <p>
-            Today our crews handle windows, siding, lawns, gutters, and Valley
-            winters for homes across Petawawa, Pembroke, and the
-            wider Ottawa Valley. Same faces, same standard, season after
+            Today our crews handle windows, siding and gutters in Petawawa,
+            Pembroke, Deep River and Chalk River, and snow removal and lawn
+            care in Petawawa and Pembroke. Same faces, same standard, season after
             season.
           </p>
           <p className="flex items-start gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-5 text-sm sm:text-base">

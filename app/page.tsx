@@ -117,7 +117,7 @@ export default async function HomePage() {
           items={homeFaqs}
           eyebrow="Questions Petawawa & Pembroke Homeowners Ask"
           title="Frequently Asked Questions"
-          description="Quick answers about how PVS books, prices, and shows up across the Ottawa Valley."
+          description="Quick answers about how PVS books, prices, and shows up."
         />
       </Reveal>
       <Reveal>

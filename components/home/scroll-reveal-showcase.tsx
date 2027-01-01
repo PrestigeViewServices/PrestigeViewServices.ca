@@ -24,7 +24,7 @@ export function ScrollRevealShowcase() {
             <span className="text-gradient">put our name on</span>
           </h2>
           <p className="mt-4 mx-auto max-w-xl text-base sm:text-lg text-muted-foreground text-balance">
-            Real homes across Petawawa, Pembroke &amp; the Ottawa Valley.
+            Real homes across Petawawa, Pembroke, Deep River &amp; Chalk River.
             Cleaned, cleared, and cared for by the PVS crew.
           </p>
         </>

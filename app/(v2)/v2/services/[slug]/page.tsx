@@ -12,7 +12,7 @@ import { LiveFleetMapSection } from "@/components/winter/live-fleet-map";
 import { PortalStrip } from "@/components/winter/portal-showcase";
 import { serviceFaqs } from "@/lib/content/faq";
 import { getOffer } from "@/lib/content/offers";
-import { areasListedForService, serviceInAreaHref } from "@/lib/content/service-areas";
+import { areasListedForService, HOME_TOWNS_NOTE, isLawnCare, serviceInAreaHref, townsForService } from "@/lib/content/service-areas";
 import { getServiceCopy } from "@/lib/content/service-copy";
 import { getService } from "@/lib/content/services";
 import { getGalleryForService } from "@/lib/content/work-categories";
@@ -65,17 +65,7 @@ export default async function V2ServicePage(props: { params: Promise<{ slug: str
       serviceType: service.name,
       // The business is declared once, in app/layout.tsx.
       provider: BUSINESS_REF,
-      areaServed:
-        service.division === "snowland"
-          ? [
-              { "@type": "City", name: "Petawawa" },
-              { "@type": "City", name: "Pembroke" },
-            ]
-          : [
-              { "@type": "City", name: "Petawawa" },
-              { "@type": "City", name: "Pembroke" },
-              { "@type": "AdministrativeArea", name: "Ottawa Valley" },
-            ],
+      areaServed: areasListedForService(service.slug).map((a) => ({ "@type": "City", name: a.name })),
       offers: {
         "@type": "Offer",
         availability: "https://schema.org/InStock",
@@ -133,7 +123,7 @@ export default async function V2ServicePage(props: { params: Promise<{ slug: str
         <div className="mt-2 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div className="min-w-0">
             <h1 className="text-[2rem] font-extrabold leading-tight tracking-tight text-pvs-text-strong sm:text-5xl">
-              {snow ? `${service.name} in Pembroke & Petawawa` : `${service.name} in the Ottawa Valley`}
+              {snow ? `${service.name} in Pembroke & Petawawa` : `${service.name} in ${townsForService(service.slug)}`}
             </h1>
             <p className="mt-3 max-w-2xl text-lg text-pvs-text-body">{service.shortDescription}</p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -172,7 +162,7 @@ export default async function V2ServicePage(props: { params: Promise<{ slug: str
       ) : null}
 
       {plan && shown ? (
-        <Section title={plan.own ? "From our own jobs" : `Photos from our ${photoLabel.toLowerCase()} jobs`} intro="Real PVS work across Petawawa, Pembroke, and the Ottawa Valley.">
+        <Section title={plan.own ? "From our own jobs" : `Photos from our ${photoLabel.toLowerCase()} jobs`} intro="Real PVS work across Petawawa, Pembroke, Deep River and Chalk River.">
           <ServicePhotos pairs={shown.pairs} photos={shown.photos} service={plan.from} serviceLabel={photoLabel} />
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
             {plan.own ? <PhotoCta service={plan.from} id={`service-${service.slug}`} from="photo" serviceLabel={service.name} /> : null}
@@ -188,7 +178,7 @@ export default async function V2ServicePage(props: { params: Promise<{ slug: str
       {/* The current page's own snow parts, unchanged: the equipment, the live map and the portal. */}
       {snow ? (
         <>
-          <EquipmentByTown id="snow-equipment" className="pb-2" description="Snow routes run in Pembroke and Petawawa, and the machine is set by town. Other Valley towns are not on snow routes yet." />
+          <EquipmentByTown id="snow-equipment" className="pb-2" description="Snow routes run in Pembroke and Petawawa, and the machine is set by town. We do not offer snow removal in other towns." />
           <LiveFleetMapSection />
           <PortalStrip />
         </>
@@ -241,11 +231,13 @@ export default async function V2ServicePage(props: { params: Promise<{ slug: str
 
       {areas.length ? (
         <Section
-          title={`${service.name} across the Ottawa Valley`}
+          title={`Where we do ${service.name.toLowerCase()}`}
           intro={
             snow
-              ? "Snow routes run in Pembroke and Petawawa. Other Valley towns are not on snow routes yet."
-              : `PVS books ${service.name.toLowerCase()} jobs in these Valley towns most often.`
+              ? "Snow routes run in Pembroke and Petawawa. We do not offer snow removal in other towns."
+              : isLawnCare(service.slug)
+                ? HOME_TOWNS_NOTE
+                : undefined
           }
         >
           <ul className="flex flex-wrap gap-2">

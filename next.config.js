@@ -118,6 +118,11 @@ const nextConfig = {
       // Commercial snow removal was discontinued. Old links and search
       // results land on the residential snow plans instead of a 404.
       { source: "/commercial-snow-removal", destination: "/winter-packages", permanent: true },
+      // Towns PVS no longer serves (FORMER_TOWNS in lib/content/service-areas.ts).
+      { source: "/service-areas/:town(renfrew|cobden|arnprior|eganville|laurentian-valley)", destination: "/service-areas", permanent: true },
+      { source: "/services/:slug/:town(renfrew|cobden|arnprior|eganville|laurentian-valley)", destination: "/service-areas", permanent: true },
+      // Lawn care is offered in Petawawa and Pembroke only.
+      { source: "/services/:slug(lawn-mowing|aeration|dethatching|overseeding)/:town(deep-river|chalk-river)", destination: "/services/:slug", permanent: true },
     ];
   },
   async headers() {

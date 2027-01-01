@@ -17,7 +17,7 @@ import { formatPhone } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Privacy Policy, Prestige View Services",
   description:
-    "How Prestige View Services collects, uses, and protects personal information from customers across Petawawa, Pembroke, and the Ottawa Valley.",
+    "How Prestige View Services collects, uses, and protects personal information from customers across Petawawa, Pembroke, Deep River and Chalk River.",
   alternates: { canonical: "/privacy" },
 };
 

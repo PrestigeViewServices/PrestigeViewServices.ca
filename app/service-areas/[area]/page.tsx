@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, MapPin, Check, Medal, Snowflake } from "lucide-react";
 import {
+  HOME_TOWNS_NOTE,
+  isHomeTown,
   serviceAreas,
   getServiceArea,
   serviceInAreaHref,
@@ -51,7 +53,7 @@ export async function generateMetadata(
   if (!area) return {};
   const title = area.snowStatus
     ? `${area.name} Property Care · Lawn, Window & Snow Services`
-    : `${area.name} Property Care · Lawn, Window & Exterior Services`;
+    : `${area.name} Property Care · Window, Gutter & Exterior Services`;
   const description = `${area.intro} Free quote within one business day.`;
   return {
     title,
@@ -333,7 +335,7 @@ export default async function ServiceAreaPage(
         <SectionHeading
           eyebrow="Every Service, Locally"
           title={`All PVS Services in ${area.name}`}
-          description={`Dedicated local pages for every service we run in ${area.name}.`}
+          description={`Dedicated local pages for every service we run in ${area.name}.${isHomeTown(area) ? "" : ` ${HOME_TOWNS_NOTE}`}`}
           align="left"
         />
         <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

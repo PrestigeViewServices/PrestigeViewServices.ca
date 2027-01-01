@@ -45,14 +45,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "window-cleaning/laurentian-valley": {
-    intro: [
-      "Big township lots mean big windows: picture windows facing the fields, patio walls onto the deck, and dormers you have not been able to reach since the house was built. Our Laurentian Valley window routes run right alongside the Pembroke ones, so acreage homes get the same scheduled service as town addresses.",
-      "Open exposure is the local challenge. Wind-driven dust and pollen film windows faster out here than in town, especially on the weather side. A spring and fall clean keeps the view worth the property taxes.",
-    ],
-    faqs: [
-    ],
-  },
   "window-cleaning/deep-river": {
     intro: [
       "Windows in Deep River fight the river. Moist air off the Ottawa carries fine residue that dries onto glass, and homes along Riverside Drive and near the waterfront show it within weeks of a DIY clean. A proper mop and squeegee clean gets the film off and keep it off longer.",
@@ -74,18 +66,6 @@ export const localCopy: Record<string, LocalCopy> = {
       {
         q: "Do you clean cottage windows near Chalk River seasonally?",
         a: "Yes. Plenty of Manitou Lake area cottages book an opening clean in spring and a closing clean in fall, timed with our regular Chalk River runs.",
-      },
-    ],
-  },
-  "window-cleaning/renfrew": {
-    intro: [
-      "Renfrew's century homes around Plaunt Street and the downtown core carry original glass that rewards careful hands: wavy panes, wood muntins, and frames that need drying, not drowning. Our crews detail them properly, then handle the town's newer builds on the same route day.",
-      "Because Renfrew is a scheduled weekly route for us, window packages here are easy to pair with gutter cleaning, and most customers book both for the same visit.",
-    ],
-    faqs: [
-      {
-        q: "Is Renfrew too far for regular window cleaning service?",
-        a: "Not at all. Renfrew is one of our standing weekly routes, so recurring spring and fall window cleaning holds a schedule just like it does in Petawawa.",
       },
     ],
   },
@@ -119,18 +99,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "gutter-cleaning/laurentian-valley": {
-    intro: [
-      "Township homes carry long gutter runs, and long runs hide problems: one plugged elbow can back water up thirty feet of trough before you spot it from the ground. Our Laurentian Valley visits cover the full system on homes, garages, and outbuildings in one stop.",
-      "Fall out here is the main event. Open-country wind strips the trees fast and fills gutters in a weekend, so we time township routes for after the big drop, then check downspouts are running clear before freeze-up.",
-    ],
-    faqs: [
-      {
-        q: "Can you do the gutters on my shop or barn as well?",
-        a: "Yes. Outbuildings are normal work in Laurentian Valley. We quote the house and any garages, shops, or barns together, and clean them in the same visit.",
-      },
-    ],
-  },
   "gutter-cleaning/deep-river": {
     intro: [
       "Deep River's tall pines are relentless: needles year-round and cones in the fall. Add the freeze-thaw swings coming off the river and clogged troughs turn into ice dams.",
@@ -152,18 +120,6 @@ export const localCopy: Record<string, LocalCopy> = {
       {
         q: "Do you service seasonal cottages near Chalk River?",
         a: "Yes. Cottage owners book a spring clean at opening and a late-fall clean at closing, and we coordinate access so you don't need to make a special trip out.",
-      },
-    ],
-  },
-  "gutter-cleaning/renfrew": {
-    intro: [
-      "The century homes around Renfrew's core have steep roofs, high eaves, and gutters that have seen a hundred springs. They need a crew with proper ladders and stand-offs, not a homeowner balancing on the porch roof. That is us, in town on a scheduled weekly route.",
-      "We clean every run by hand, flush the downspouts, and send photos of anything age is catching up with, so a loose hanger gets fixed for pocket change instead of pulling a run of trough off the fascia in a thaw.",
-    ],
-    faqs: [
-      {
-        q: "Can you reach the high gutters on my two-and-a-half-storey Renfrew home?",
-        a: "Yes. Tall century homes are standard work for us. We carry the ladder heights for high Victorian eaves and use stand-offs so the gutters themselves never take our weight.",
       },
     ],
   },
@@ -192,14 +148,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "pressure-washing/laurentian-valley": {
-    intro: [
-      "Township properties collect what the country throws at them: pollen film on siding, algae on the shaded fence line, and driveways streaked with gravel dust.",
-      "Decks, walkways, patio slabs, and the concrete apron in front of the shop all clean up in the same visit. The before-and-after out here is dramatic because the buildup had acreage to work with.",
-    ],
-    faqs: [
-    ],
-  },
   "pressure-washing/deep-river": {
     intro: [
       "Shade and river humidity make Deep River a moss and algae town. Driveways under the pines grow a green film that turns slick every rain, and decks facing the water darken a shade a year. Pressure washing resets all of it.",
@@ -221,18 +169,6 @@ export const localCopy: Record<string, LocalCopy> = {
       {
         q: "Can you wash my deck without stripping the stain?",
         a: "If the stain is sound, yes: low pressure and the right cleaner brighten the wood without cutting through the finish. If the stain is already failing, we will show you before we wash so there are no surprises.",
-      },
-    ],
-  },
-  "pressure-washing/renfrew": {
-    intro: [
-      "Renfrew's hundred-year-old concrete and stone take a practiced hand: enough pressure to lift a century of grime, not so much that the aggregate opens up. Front steps, walkways, and porch decks around the heritage streets are the jobs we get asked about most here.",
-      "Newer driveways up the hill are simpler: winter salt film and tire marks gone in a pass, curb appeal back before supper. Both kinds of job ride the same weekly Renfrew route.",
-    ],
-    faqs: [
-      {
-        q: "Can old concrete steps in Renfrew handle pressure washing?",
-        a: "Yes, with adjusted technique. Aged concrete gets moderate pressure and wider tips. Where the surface is already spalling we lean on cleaners instead of force and tell you what we found.",
       },
     ],
   },
@@ -262,18 +198,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "house-washing/laurentian-valley": {
-    intro: [
-      "Open township exposure means Laurentian Valley siding takes weather from every direction: field dust in summer, algae on the sheltered side, and the general dulling that makes a ten-year-old house look twenty. A soft wash brings the whole envelope back in one visit.",
-      "We are set up for rural properties: long-reach equipment for the tall gables on newer builds, and time in the schedule for the garage and shop to get washed while we are there.",
-    ],
-    faqs: [
-      {
-        q: "Can you wash my house and outbuildings in the same visit?",
-        a: "Yes, and it is the efficient way to do it. House, garage, and shop get quoted together and washed in sequence, one setup, one visit, one bill.",
-      },
-    ],
-  },
   "house-washing/deep-river": {
     intro: [
       "River humidity feeds algae, and Deep River homes know it: the green creep starts low on the shaded side and climbs a little every season. Soft washing kills the growth at the root rather than smearing it, which is why our washes here stay clean for seasons instead of weeks.",
@@ -291,18 +215,6 @@ export const localCopy: Record<string, LocalCopy> = {
       {
         q: "Is the cleaning solution safe for the trees and bush close to my house?",
         a: "Yes. We pre-rinse surrounding plantings, use biodegradable cleaners, and rinse everything down again after. Tight tree lines around Chalk River homes are normal working conditions for us.",
-      },
-    ],
-  },
-  "house-washing/renfrew": {
-    intro: [
-      "Renfrew has both ends of the washing spectrum: century brick and painted wood downtown that want a careful, adjusted wash, and newer vinyl up the hill that wants the standard soft-wash reset. Our crews carry mixes for both on the same truck.",
-      "The town's steel roofs shed onto siding and splash grime up the lower walls all winter. A spring soft wash clears the tide line and gets the house ready to be looked at again.",
-    ],
-    faqs: [
-      {
-        q: "Can you get the winter splash staining off my lower siding?",
-        a: "Yes. That grey-brown tide line along the bottom courses is standard winter fallout and comes off fully with the soft-wash treatment.",
       },
     ],
   },
@@ -335,54 +247,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "lawn-mowing/laurentian-valley": {
-    intro: [
-      "Acreage mowing is its own trade. We cut in clean stripes, with the trim work done properly around fence lines, gardens, and outbuildings.",
-      "Laurentian Valley routes run daily alongside Pembroke, so big lots hold a real weekly schedule.",
-    ],
-    faqs: [
-      {
-        q: "How much does it cost to mow a multi-acre lawn in Laurentian Valley?",
-        a: "It depends on cut area and trim complexity, not just acreage. Send your address and we quote from satellite imagery within a business day, usually without needing a site visit.",
-      },
-    ],
-  },
-  "lawn-mowing/deep-river": {
-    intro: [
-      "Deep River lawns grow under pines and along the river, which means needles on the turf, roots near the surface, and shade patterns that change block by block. Our crews mow around all of it weekly, with cut heights set for the town's mix of sun and shadow.",
-      "Most customers here are commuters, so the service is built to run without you: same crew, same day, gates closed behind us, clippings and needles off the walks before we roll.",
-    ],
-    faqs: [
-      {
-        q: "Do pine needles hurt my Deep River lawn?",
-        a: "A light scatter is harmless, but thick needle mats smother grass and acidify the surface layer. Our spring cleanups clear the winter accumulation, and weekly mowing mulches the light summer drop.",
-      },
-    ],
-  },
-  "lawn-mowing/chalk-river": {
-    intro: [
-      "Chalk River lawns range from village lots to clearings carved out of the bush, and the bush edge always wants its ground back. Weekly or bi-weekly mowing with proper trim work is what keeps the clearing looking intentional.",
-      "We route Chalk River with Deep River, so rural addresses hold a real schedule. Long grass around septic beds, fire pits, and outbuildings gets the string trimmer, not a shrug.",
-    ],
-    faqs: [
-      {
-        q: "Can you handle the rough edges where my lawn meets the bush?",
-        a: "Yes. The mow line gets pushed right to the edge and the transition gets trimmed, which is what keeps the bush from creeping into the yard a foot a year.",
-      },
-    ],
-  },
-  "lawn-mowing/renfrew": {
-    intro: [
-      "Renfrew is a commuter town, and the lawns show who got home too late to mow. Our weekly route takes that off the list: cut, trimmed, edged, and blown clean while you are still on Highway 17. The older streets get careful trim work around gardens; the newer ones get their stripes.",
-      "Spring cleanups matter here because the town's mature trees drop a real winter's worth of debris. Most customers start the season with one, then let the weekly rhythm carry through to the fall cut-down.",
-    ],
-    faqs: [
-      {
-        q: "Do you offer bi-weekly mowing in Renfrew?",
-        a: "Yes. Weekly suits the fast growth of May and June, and plenty of Renfrew customers drop to bi-weekly through the drier stretch of high summer. You can switch mid-season with a text.",
-      },
-    ],
-  },
 
   // ---------------- HEDGE TRIMMING ----------------
   "hedge-trimming/petawawa": {
@@ -409,18 +273,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "hedge-trimming/laurentian-valley": {
-    intro: [
-      "Township hedgerows are measured in tens of metres, not steps. Windbreak cedars, laneway hedges, and the big foundation plantings around country homes all need equipment and stamina that a Saturday with hand shears cannot supply. That is the job we are built for.",
-      "We trim for wind exposure out here: slightly tapered faces that shed snow load and keep density low down where the winter wind bites hardest.",
-    ],
-    faqs: [
-      {
-        q: "Can you handle a very long laneway hedge in Laurentian Valley?",
-        a: "Yes. Long runs are normal township work. We quote by length, height, and condition from photos, and most laneway hedges are done in a single visit with all trimmings hauled away.",
-      },
-    ],
-  },
   "hedge-trimming/deep-river": {
     intro: [
       "Deep River gardens grow well in the river air, and the cedars grow best of all, straight past window height if a season goes missed. Our crews bring the pole trimmers and platform ladders that tall hedges demand, then rake and haul every clipping.",
@@ -442,18 +294,6 @@ export const localCopy: Record<string, LocalCopy> = {
       {
         q: "Half my hedge has gone wild. Can it be saved?",
         a: "Usually. Cedar recovers well if the green growth is still there, and staged cuts over a season or two bring shape back. Where sections are truly dead we say so and suggest patch planting.",
-      },
-    ],
-  },
-  "hedge-trimming/renfrew": {
-    intro: [
-      "Renfrew's older streets frame their century homes with mature hedges and foundation plantings that have outlived several owners. Trimming them well is half horticulture, half respect. We shape for health and form, and the clippings leave with us.",
-      "The town's newer builds want the modern look instead: low boxwood-style lines and tight cedar screens, squared to a string line. Same crew, same route day, both done properly.",
-    ],
-    faqs: [
-      {
-        q: "Do you remove hedges as well as trim them in Renfrew?",
-        a: "Small and mid-size removals, yes: shrubs and hedge sections come out roots-and-all where practical, and the ground is left tidy. Large tree work goes to an arborist, and we will tell you when that is the right call.",
       },
     ],
   },
@@ -482,18 +322,6 @@ export const localCopy: Record<string, LocalCopy> = {
       },
     ],
   },
-  "landscaping-services/laurentian-valley": {
-    intro: [
-      "Country properties want landscaping that can defend itself: windbreak plantings, mulched beds big enough to read from the road, and hardy stock that survives an open-field winter without a burlap wrap. That is the project work we do across the township.",
-      "We also build the practical stuff: gravel pads, stepping-stone paths to outbuildings, and drainage-minded bed edges that keep spring melt away from the foundation.",
-    ],
-    faqs: [
-      {
-        q: "What plantings survive an exposed Laurentian Valley property?",
-        a: "Zone 4 workhorses: cedar and spruce for structure, potentilla, spirea and daylily for colour, and native grasses where the wind is worst. We plant what comes back, not what photographs well for one season.",
-      },
-    ],
-  },
   "landscaping-services/deep-river": {
     intro: [
       "Deep River gardens grow in filtered pine light, and the best ones leaning into it: shade beds of hosta and fern, mulched islands around the big trunks, and moss-tolerant paths down toward the water. We refresh, edge, and plant with the town's canopy in mind.",
@@ -509,24 +337,12 @@ export const localCopy: Record<string, LocalCopy> = {
   "landscaping-services/chalk-river": {
     intro: [
       "Chalk River projects are about drawing the line between kept and wild: defined beds at the house, a mulched edge where the lawn meets the bush, and pathways that make the property feel planned. Modest work, big visual payoff.",
-      "Because we ride the Deep River route, project days are easy to schedule, and follow-up care can fold into a lawn plan afterward.",
+      "Because we ride the Deep River route, project days are easy to schedule.",
     ],
     faqs: [
       {
         q: "Can a small landscaping project really change a bush-lot property?",
         a: "More than anywhere else, honestly. On a wild backdrop, one day of clean edges, mulch, and a few structured plantings reads as a complete transformation.",
-      },
-    ],
-  },
-  "landscaping-services/renfrew": {
-    intro: [
-      "Renfrew's century homes carry garden bones worth keeping: stone borders, established perennials, and mature foundation plantings. Our projects here are restorations more than renovations, edited beds, repaired stone lines, and fresh mulch that makes old gardens look loved again.",
-      "Newer Renfrew streets book the classics: foundation bed builds, sod patches where the builder's lawn gave up, and walkway repairs before the next freeze makes them worse.",
-    ],
-    faqs: [
-      {
-        q: "Can you work around the established perennials in my Renfrew garden?",
-        a: "Yes, that is the point. We divide and reuse what is healthy, edit what is crowded, and the refreshed bed keeps the plants your garden already proved will thrive.",
       },
     ],
   },

@@ -16,7 +16,7 @@ import { Marquee } from "@/components/marquee";
 
 const chips = [
   { icon: ShieldCheck, label: "Fully Insured" },
-  { icon: MapPin, label: "Petawawa · Pembroke · Deep River" },
+  { icon: MapPin, label: "Petawawa · Pembroke · Deep River · Chalk River" },
   { icon: Star, label: "5-Star Average" },
   { icon: HeartHandshake, label: "Veteran Operated" },
   // Service chips, winter order: what the crew is doing right now first.
@@ -26,7 +26,7 @@ const chips = [
   { icon: Sparkles, label: "Window Cleaning" },
   { icon: Leaf, label: "Lawn Care & Landscaping" },
   { icon: Droplets, label: "Pressure Washing" },
-  { icon: MapPin, label: "Ottawa Valley" },
+  { icon: MapPin, label: "Based in Petawawa" },
 ];
 
 /**

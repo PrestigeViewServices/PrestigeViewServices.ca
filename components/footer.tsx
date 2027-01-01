@@ -12,7 +12,7 @@ import {
 import { BrandLockup } from "@/components/brand-lockup";
 import { ReviewCta } from "@/components/review-cta";
 import { services } from "@/lib/content/services";
-import { serviceAreas } from "@/lib/content/service-areas";
+import { HOME_TOWNS_NOTE, serviceAreas } from "@/lib/content/service-areas";
 import { siteConfig } from "@/lib/site";
 import { PORTAL_LOGIN_URL } from "@/lib/content/winter-packages";
 import { formatPhone } from "@/lib/utils";
@@ -42,7 +42,7 @@ export function Footer() {
           <div className="md:col-span-4">
             <BrandLockup />
             <p className="mt-4 text-sm text-muted-foreground max-w-xs leading-relaxed">
-              {siteConfig.tagline}. Proudly serving {siteConfig.serviceArea}.
+              {siteConfig.tagline}. Proudly serving {siteConfig.serviceArea}. {HOME_TOWNS_NOTE}
             </p>
             {/* Winter chip: snow first, then the work we take on between
                 storms. Two halves that drop onto separate lines when the

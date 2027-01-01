@@ -47,7 +47,7 @@ export const metadata: Metadata = {
     title:
       "Junk Removal, Cleanouts & Winter Work | Prestige View Services",
     description:
-      "Between storms, our crew takes on junk removal, property cleanouts and real jobs of any size that fit. Petawawa, Pembroke and the Ottawa Valley.",
+      "Between storms, our crew takes on junk removal, property cleanouts and real jobs of any size that fit. Petawawa, Pembroke, Deep River and Chalk River.",
   }),
 };
 
@@ -67,7 +67,7 @@ const TRUST = [
   },
   { icon: Medal, label: "Locally owned, veteran operated" },
   { icon: CalendarCheck, label: "Free quote in one business day" },
-  { icon: MapPin, label: "Petawawa, Pembroke and the Valley" },
+  { icon: MapPin, label: "Petawawa, Pembroke, Deep River and Chalk River" },
 ];
 
 const STEPS = [
@@ -145,8 +145,8 @@ export default function WinterWorkPage() {
             <p className="mt-4 max-w-xl text-lg text-muted-foreground">
               Between storms, our crew, truck and trailer go to work for you.
               Junk hauled away. Garages, basements and estates cleared out.
-              Real jobs of any size that fit, across Petawawa, Pembroke and
-              the Ottawa Valley.
+              Real jobs of any size that fit, across Petawawa, Pembroke, Deep
+              River and Chalk River.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Button asChild size="lg">

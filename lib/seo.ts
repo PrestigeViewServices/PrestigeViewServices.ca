@@ -42,8 +42,7 @@ export function businessJsonLd() {
     image: `${siteConfig.url}/images/og-default.png`,
     logo: `${siteConfig.url}/images/logo.png`,
     priceRange: "$$",
-    areaServed: [
-      ...serviceAreas.map((a) => ({
+    areaServed: serviceAreas.map((a) => ({
         "@type": "City",
         name: a.name,
         address: {
@@ -52,8 +51,6 @@ export function businessJsonLd() {
           addressCountry: "CA",
         },
       })),
-      { "@type": "AdministrativeArea", name: "Ottawa Valley" },
-    ],
     geo: {
       "@type": "GeoCoordinates",
       latitude: 45.8956,

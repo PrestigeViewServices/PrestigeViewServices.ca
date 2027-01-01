@@ -3,13 +3,13 @@ export const siteConfig = {
   shortName: "PVS",
   tagline: "Raising the Standard Across the Valley",
   description:
-    "Petawawa, Pembroke & Ottawa Valley's year-round property care company: window cleaning, lawn care, landscaping, and snow removal.",
+    "Window cleaning, gutters, washing and landscaping in Petawawa, Pembroke, Deep River & Chalk River. Snow removal and lawn care in Petawawa and Pembroke only.",
   url:
     process.env.NEXT_PUBLIC_SITE_URL || "https://prestigeviewservices.ca",
   phone: process.env.NEXT_PUBLIC_BUSINESS_PHONE || "+1-613-334-5858",
   phoneDisplay: "(613) 334-5858",
   email: "contact@prestigeviewservices.ca",
-  serviceArea: "Petawawa, Pembroke & the Ottawa Valley",
+  serviceArea: "Petawawa, Pembroke, Deep River & Chalk River",
   hours: "Mon–Fri, 8:00am–5:00pm",
   /** Rendered under the hours wherever they appear. */
   hoursNote:

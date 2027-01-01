@@ -125,11 +125,9 @@ test("links: snow is listed for every town where it is offered, top service or n
     areasListedForService(SNOW).map((a) => a.slug),
     serviceAreas.filter((a) => serviceOfferedInArea(SNOW, a)).map((a) => a.slug)
   );
-  // Other services still list only the towns that book them most.
-  assert.deepEqual(
-    areasListedForService("window-cleaning").map((a) => a.slug),
-    serviceAreas.filter((a) => a.topServices.includes("window-cleaning")).map((a) => a.slug)
-  );
+  // Lawn care is the same two towns. Everything else is offered in all of them.
+  assert.deepEqual(areasListedForService("lawn-mowing").map((a) => a.slug), ["petawawa", "pembroke"]);
+  assert.deepEqual(areasListedForService("window-cleaning"), serviceAreas);
 });
 
 test("links: a '{Service} in {Town}' link goes to that page when it exists", () => {
@@ -137,7 +135,7 @@ test("links: a '{Service} in {Town}' link goes to that page when it exists", () 
   const deepRiver = getServiceArea("deep-river");
   assert.ok(petawawa && deepRiver);
   assert.equal(serviceInAreaHref(SNOW, petawawa), PETAWAWA_SNOW);
-  assert.equal(serviceInAreaHref("lawn-mowing", deepRiver), "/services/lawn-mowing/deep-river");
+  assert.equal(serviceInAreaHref("window-cleaning", deepRiver), "/services/window-cleaning/deep-river");
   // No snow page is built for Deep River, so the link falls back.
   assert.equal(serviceInAreaHref(SNOW, deepRiver), `/services/${SNOW}`);
 });
@@ -157,7 +155,7 @@ test("links: each town page links to its own snow page, and only where snow is o
     // Text and target agree: "{Service} in {Town}" opens the service + town page.
     // (Both the "most-booked" cards and the "every service" list say it.)
     const named = links.filter((l) => l.text.includes(` in ${area.name}`) && l.href.startsWith("/services/"));
-    assert.ok(named.length >= area.topServices.length + 7, `${area.name} is missing service links`);
+    assert.ok(named.length >= area.topServices.length + 6, `${area.name} is missing service links`);
     for (const l of named) {
       assert.ok(isBuiltComboRoute(l.href), `"${l.text}" on ${area.name} goes to ${l.href}`);
       assert.ok(l.href.endsWith(`/${area.slug}`), `"${l.text}" on ${area.name} goes to ${l.href}`);
@@ -290,7 +288,7 @@ test("description: every service + town page names its service and its town, wit
       seen.set(d, where);
     }
   }
-  assert.ok(pages > 100, "the service + town pages were not checked");
+  assert.ok(pages > 50, "the service + town pages were not checked");
 });
 
 test("description: the two town snow pages say snow removal and the town", async () => {

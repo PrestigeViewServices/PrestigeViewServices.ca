@@ -161,7 +161,7 @@ const WINTER_FAQS = [
   },
   {
     q: "What areas exactly do you cover?",
-    a: "Snow routes run in Petawawa, our home base, and in Pembroke. Spots on each route are capped so response times hold through a storm. We do not offer snow service in other Valley towns yet, though our lawn and exterior services cover them year-round.",
+    a: "Snow routes run in Petawawa, our home base, and in Pembroke. Spots on each route are capped so response times hold through a storm. We do not offer snow removal in other towns. Lawn care is also Petawawa and Pembroke only; window, gutter and exterior work covers Deep River and Chalk River too.",
   },
   {
     q: "What equipment will clear my driveway?",
@@ -194,7 +194,6 @@ export default function WinterPackagesPage() {
       areaServed: [
         { "@type": "City", name: "Petawawa" },
         { "@type": "City", name: "Pembroke" },
-        { "@type": "AdministrativeArea", name: "Ottawa Valley" },
       ],
       hasOfferCatalog: {
         "@type": "OfferCatalog",
@@ -435,7 +434,7 @@ export default function WinterPackagesPage() {
             Reserve your driveway. Free quote. No payment today.
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-sky-100/85">
-            {siteConfig.tagline}. Serving {siteConfig.serviceArea}.
+            {siteConfig.tagline}. Snow removal in Petawawa and Pembroke only.
           </p>
 
           <div className="mt-7 flex flex-wrap gap-3">

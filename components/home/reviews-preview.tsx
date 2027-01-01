@@ -28,7 +28,7 @@ export function ReviewsPreview() {
       <SectionHeading
         eyebrow="Real Google Reviews"
         title="What Neighbours Are Saying"
-        description="Verified reviews from real PVS customers across Petawawa, Pembroke, and the Ottawa Valley."
+        description="Verified reviews from real PVS customers across Petawawa, Pembroke, Deep River and Chalk River."
       />
 
       {widgetEnabled ? (

@@ -4,7 +4,7 @@ import { Section } from "@/components/ui2";
 import { ClosingCall } from "@/components/v2/PageIntro";
 import { BackLink, GarrisonDiscount, LinkPills, LinkRows, PageHeading, Paragraphs, PlaceList, Questions, QuoteAndCall, TickList, TownSnow } from "@/components/v2/TownParts";
 import { SitePhoto, type SitePhotoKey } from "@/components/v2/photos";
-import { getServiceArea, serviceInAreaHref, serviceOfferedInArea } from "@/lib/content/service-areas";
+import { getServiceArea, HOME_TOWNS_NOTE, isHomeTown, serviceInAreaHref, serviceOfferedInArea } from "@/lib/content/service-areas";
 import { getService } from "@/lib/content/services";
 import { BUSINESS_REF } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
@@ -17,9 +17,6 @@ import { placesIn, plain, plainFaqs, plainList } from "@/lib/v2/town-content";
  * Open Graph are the current page's own functions, and the search-engine
  * markup is the same (tests/v2-towns.test.ts compares them for every town).
  * The words are the current page's, shortened in lib/v2/town-content.ts.
- *
- * Three towns have no local notes or questions yet (docs/decisions/site.md).
- * Their pages are short on purpose: nothing is filled in for them.
  */
 export { generateMetadata, generateStaticParams };
 
@@ -30,13 +27,8 @@ const CORE_SERVICE_SLUGS = ["window-cleaning", "gutter-cleaning", "pressure-wash
 const TOWN_PHOTO: Record<string, { photo: SitePhotoKey; focus?: string }> = {
   petawawa: { photo: "crew" },
   pembroke: { photo: "windowLadder", focus: "object-[50%_38%]" },
-  "laurentian-valley": { photo: "hedgeCrew", focus: "object-[50%_30%]" },
   "deep-river": { photo: "roofGutter", focus: "object-[65%_50%]" },
-  "chalk-river": { photo: "lawnStripes", focus: "object-[50%_60%]" },
-  cobden: { photo: "deckWashed", focus: "object-[50%_70%]" },
-  renfrew: { photo: "sidingAfter", focus: "object-[50%_40%]" },
-  arnprior: { photo: "squeegee" },
-  eganville: { photo: "fenceMower", focus: "object-[50%_58%]" },
+  "chalk-river": { photo: "deckWashed", focus: "object-[50%_70%]" },
 };
 
 export default async function V2TownPage(props: { params: Promise<{ area: string }> }) {
@@ -152,6 +144,7 @@ export default async function V2TownPage(props: { params: Promise<{ area: string
             <LinkPills items={more} />
           </div>
         ) : null}
+        {isHomeTown(area) ? null : <p className="mt-6 text-pvs-text-muted">{HOME_TOWNS_NOTE}</p>}
       </Section>
 
       {faqs.length ? (

@@ -197,7 +197,7 @@ export default async function V2HomePage({ searchParams }: { searchParams: Promi
       </Section>
 
       {/* 8. Where we work. */}
-      <Section title="Across the Ottawa Valley" intro={homeFaqs[0]?.a}>
+      <Section title="Where we work" intro={homeFaqs[0]?.a}>
         <ul className="flex flex-wrap gap-2">
           {serviceAreas.map((area) => (
             <li key={area.slug}>

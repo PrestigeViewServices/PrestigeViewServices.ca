@@ -34,7 +34,7 @@ export function CrewPhotos() {
       <SectionHeading
         eyebrow="The Team"
         title="This Is Who You'd Work With"
-        description="Real crew, real equipment, real jobs across Petawawa, Pembroke, and the Ottawa Valley."
+        description="Real crew, real equipment, real jobs across Petawawa, Pembroke, Deep River and Chalk River."
       />
 
       <figure className="mt-10 relative aspect-[16/9] sm:aspect-[2/1] overflow-hidden rounded-3xl border border-surface-border bg-surface/50">

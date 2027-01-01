@@ -598,7 +598,7 @@ export type WinterTown = (typeof WINTER_TOWNS)[number];
 export const WINTER_TOWN_LABELS: Record<WinterTown, string> = {
   PETAWAWA: "Petawawa",
   PEMBROKE: "Pembroke",
-  OTHER: "Other Ottawa Valley",
+  OTHER: "Another town",
 };
 
 // =============================================================================
