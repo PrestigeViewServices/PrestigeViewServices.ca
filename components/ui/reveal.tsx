@@ -13,6 +13,9 @@ type RevealProps = {
  * Scroll-triggered fade + ~16px upward translate. Fires ONCE per element via
  * IntersectionObserver. Honors prefers-reduced-motion by rendering visible
  * immediately. No animation library, just a CSS transition.
+ *
+ * `data-reveal` keeps the content visible when JavaScript is off: see the
+ * "scripting: none" rule in the global stylesheet.
  */
 export function Reveal({ children, delay = 0, className }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -47,6 +50,7 @@ export function Reveal({ children, delay = 0, className }: RevealProps) {
   return (
     <div
       ref={ref}
+      data-reveal
       style={{
         transitionProperty: "opacity, transform",
         transitionDuration: "350ms",

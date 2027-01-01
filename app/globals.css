@@ -197,3 +197,14 @@ body[data-page-sticky-bar] .site-sticky-cta {
 .bg-primary {
   background-color: hsl(var(--primary-fill));
 }
+
+/* Sections that fade in on scroll are sent hidden, and a script shows them.
+   With JavaScript off, show them straight away: <Reveal> by its attribute,
+   Framer Motion by the inline style it writes. */
+@media (scripting: none) {
+  [data-reveal],
+  main [style*="opacity:0;transform"] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
