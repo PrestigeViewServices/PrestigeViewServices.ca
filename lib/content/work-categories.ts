@@ -50,6 +50,48 @@ export const workCategories: WorkCategory[] = [
     icon: Sparkles,
     photos: [
       {
+        src: "/images/gallery/window-cleaning/hand-washing-window-dark-siding.webp",
+        alt: "Crew member cleaning an exterior window by hand",
+        caption: "Outside glass, by hand",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/window-cleaning/ladder-tall-windows-wood-home.webp",
+        alt: "Crew member on a ladder cleaning tall windows on a wood-sided home",
+        caption: "Tall windows",
+        width: 1546,
+        height: 1160,
+      },
+      {
+        src: "/images/gallery/window-cleaning/wiping-window-frame-cedar-siding.webp",
+        alt: "Crew member wiping down a window frame, squeegee in hand",
+        caption: "Frames wiped down",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/window-cleaning/two-crew-older-two-storey-home.webp",
+        alt: "Two crew members cleaning windows on an older two-storey home",
+        caption: "Both storeys",
+        width: 1512,
+        height: 1134,
+      },
+      {
+        src: "/images/gallery/window-cleaning/squeegee-window-beside-lake.webp",
+        alt: "PVS crew member using a squeegee on a window beside a lake",
+        caption: "Squeegee finish",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/window-cleaning/front-window-beside-porch.webp",
+        alt: "Crew member cleaning a large front window beside a porch",
+        caption: "Front windows",
+        width: 1600,
+        height: 1200,
+      },
+      {
         src: "/images/gallery/window-cleaning/ladder-upper-window-flower-boxes.webp",
         alt: "PVS technician on a ladder cleaning an upper window above bright flower boxes at an Ottawa Valley cottage",
         caption: "Upper window · cottage detail",
@@ -208,6 +250,34 @@ export const workCategories: WorkCategory[] = [
     icon: Droplets,
     photos: [
       {
+        src: "/images/gallery/gutter-cleaning/rinsing-gutter-from-roof.webp",
+        alt: "PVS crew member rinsing out a gutter",
+        caption: "Rinsing the gutter",
+        width: 937,
+        height: 703,
+      },
+      {
+        src: "/images/gallery/gutter-cleaning/scrubbing-porch-gutter-exterior.webp",
+        alt: "Crew member scrubbing the outside of a porch gutter",
+        caption: "Gutter exteriors",
+        width: 1546,
+        height: 1160,
+      },
+      {
+        src: "/images/gallery/gutter-cleaning/harness-rinsing-roof-edge.webp",
+        alt: "Crew member in a harness rinsing a roof edge and gutter",
+        caption: "Harness on the roof",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/gutter-cleaning/harness-hose-gutter-edge.webp",
+        alt: "Crew member in a harness clearing a gutter with a hose",
+        caption: "Flushing with a hose",
+        width: 1600,
+        height: 1200,
+      },
+      {
         src: "/images/gallery/gutter-cleaning/gutter-debris-before.jpg",
         alt: "Residential gutter packed with leaves and shingle grit before a Prestige View Services gutter cleaning in the Ottawa Valley",
         caption: "Clogged gutter · before",
@@ -255,6 +325,41 @@ export const workCategories: WorkCategory[] = [
       "Recurring lawn mowing, edging, and seasonal cleanups for homes across Petawawa, Pembroke, and the Ottawa Valley.",
     icon: Scissors,
     photos: [
+      {
+        src: "/images/gallery/lawn-mowing/striped-backyard-birch-trees.webp",
+        alt: "Freshly mowed backyard with clean stripes",
+        caption: "Clean stripes",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/lawn-mowing/john-deere-zero-turn-mower.webp",
+        alt: "John Deere zero-turn mower",
+        caption: "Our equipment",
+        width: 1082,
+        height: 812,
+      },
+      {
+        src: "/images/gallery/lawn-mowing/striped-lawn-trailer-at-curb.webp",
+        alt: "Striped lawn with a mower and trailer at the curb",
+        caption: "On the route",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/lawn-mowing/mowing-stripes-fenced-backyard.webp",
+        alt: "PVS crew member mowing stripes in a fenced backyard",
+        caption: "Fenced backyard",
+        width: 1449,
+        height: 1087,
+      },
+      {
+        src: "/images/gallery/lawn-mowing/mowing-around-apple-tree.webp",
+        alt: "Mowing around an apple tree beside a brick home",
+        caption: "Around trees",
+        width: 1600,
+        height: 1200,
+      },
       {
         src: "/images/gallery/lawn-mowing/two-person-crew-mow-trim-firepit.webp",
         alt: "Two-person PVS lawn crew mowing with a stand-on mower and string-trimming around a stone fire pit patio",
@@ -520,6 +625,34 @@ export const workCategories: WorkCategory[] = [
     icon: Waves,
     photos: [
       {
+        src: "/images/gallery/pressure-washing/pressure-washing-wood-tone-deck.webp",
+        alt: "PVS crew member pressure washing a wood-toned deck",
+        caption: "Washing a deck",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/pressure-washing/rinsing-deck-railing.webp",
+        alt: "Crew member rinsing a deck railing",
+        caption: "Railings too",
+        width: 1536,
+        height: 1152,
+      },
+      {
+        src: "/images/gallery/pressure-washing/washing-deck-beside-house.webp",
+        alt: "PVS crew member washing a deck beside a house",
+        caption: "Along the house",
+        width: 1512,
+        height: 1134,
+      },
+      {
+        src: "/images/gallery/pressure-washing/washing-front-porch-sun.webp",
+        alt: "Crew member washing a front porch, wet boards shining in the sun",
+        caption: "Front porch",
+        width: 1512,
+        height: 1134,
+      },
+      {
         src: "/images/gallery/pressure-washing/pressure-job-04.jpg",
         alt: "PVS crew member pressure washing a deck in a cloud of mist",
         caption: "Deck wash · Ottawa Valley",
@@ -591,6 +724,34 @@ export const workCategories: WorkCategory[] = [
     icon: TreeDeciduous,
     photos: [
       {
+        src: "/images/gallery/hedge-trimming/two-crew-tall-cedar-hedge.webp",
+        alt: "Two crew members trimming and cleaning up a tall cedar hedge",
+        caption: "Trim and clean up",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/hedge-trimming/ladder-trimming-top-cedar-hedge.webp",
+        alt: "Crew member on a ladder trimming the top of a cedar hedge",
+        caption: "Level tops",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/hedge-trimming/cutting-face-tall-cedar-hedge.webp",
+        alt: "Crew member cutting the face of a tall cedar hedge",
+        caption: "Flat faces",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/hedge-trimming/levelling-low-hedge.webp",
+        alt: "Crew member levelling a low hedge",
+        caption: "Low hedges",
+        width: 1449,
+        height: 1087,
+      },
+      {
         src: "/images/gallery/hedge-trimming/pole-trimmer-tall-cedar-hedge.webp",
         alt: "Crew member trimming a tall cedar hedge with a pole trimmer in the Ottawa Valley",
         caption: "Tall cedars · pole trimmer work",
@@ -643,6 +804,27 @@ export const workCategories: WorkCategory[] = [
       "Interlock walkways, paver patios, and garden bed refreshes. From tear-out to the final compacted stone, all by one local crew.",
     icon: Leaf,
     photos: [
+      {
+        src: "/images/gallery/landscaping/interlock-walkway-front-door.webp",
+        alt: "New interlock walkway leading to a front door",
+        caption: "New walkway",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/landscaping/interlock-driveway-after-rain.webp",
+        alt: "Dark interlock driveway after rain",
+        caption: "Interlock driveway",
+        width: 1600,
+        height: 1200,
+      },
+      {
+        src: "/images/gallery/landscaping/slab-path-white-stone.webp",
+        alt: "Slab path set in white stone beside a house",
+        caption: "Slab path",
+        width: 1600,
+        height: 1200,
+      },
       {
         src: "/images/gallery/landscaping/pool-deck-before-overgrown.webp",
         alt: "Overgrown vines and shifting patio slabs crowding a backyard pool before a PVS landscaping rebuild",
@@ -724,6 +906,27 @@ export const workCategories: WorkCategory[] = [
       "Low-pressure soft washing that lifts algae and grime off siding, soffits, and fascia without damaging the finish.",
     icon: Home,
     photos: [
+      {
+        src: "/images/gallery/house-washing/two-crew-brushing-white-siding.webp",
+        alt: "Two PVS crew members brushing and rinsing white siding",
+        caption: "Brush and rinse",
+        width: 1449,
+        height: 1087,
+      },
+      {
+        src: "/images/gallery/house-washing/crew-washing-tan-siding.webp",
+        alt: "Crew washing the siding and windows of a tan-sided home",
+        caption: "Siding and windows",
+        width: 1512,
+        height: 1134,
+      },
+      {
+        src: "/images/gallery/house-washing/brushing-soffit-blue-home.webp",
+        alt: "Crew member brushing the soffit and gutter of a blue-sided home",
+        caption: "Soffits and gutters",
+        width: 1449,
+        height: 1087,
+      },
       {
         src: "/images/gallery/house-washing/soft-wash-siding-crew-petawawa.webp",
         alt: "PVS crew member in branded shirt soft-washing white siding of a Petawawa home",

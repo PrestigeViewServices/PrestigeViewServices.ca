@@ -16,7 +16,7 @@ Every job, crew, fleet and careers photo is in exactly one list, and
 
 | List | Where | Photos |
 | --- | --- | --- |
-| Shown by the new design (`PHOTOS`) | `lib/photos/manifest.ts` | 124 |
+| Shown by the new design (`PHOTOS`) | `lib/photos/manifest.ts` | 156 |
 | May never be shown (`PRIVATE_PHOTO_PATHS`) | `lib/photos-private.ts` | 78 |
 | On the current pages, not used by the new design (`NOT_USED`) | `lib/photos/manifest.ts` | 2 |
 | The same picture as one already shown (`DUPLICATES`) | `lib/photos/manifest.ts` | 4 |

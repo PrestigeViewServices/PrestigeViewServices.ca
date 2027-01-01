@@ -329,7 +329,7 @@ export const guides: Guide[] = [
       {
         heading: "What a professional visit adds",
         paragraphs: [
-          "Beyond the glass itself: frames and sills wiped, screens washed rather than dusted, tracks vacuumed, and second-storey glass done safely from ladders or water-fed poles. Twice a year, after spring pollen and after fall grime, keeps most Valley homes bright year-round.",
+          "Beyond the glass itself: frames and sills wiped, screens washed rather than dusted, tracks vacuumed, and second-storey glass done safely from ladders. Twice a year, after spring pollen and after fall grime, keeps most Valley homes bright year-round.",
         ],
       },
     ],
